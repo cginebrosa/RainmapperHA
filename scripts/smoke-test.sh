@@ -164,6 +164,7 @@ PY
 
 check_js_syntax() {
   node --check rainmapper-app/app/known-sites.js
+  node tests/known_sites_coordinates_check.mjs || return $?
   node --check rainmapper-app/app/known-sites-circles.js
   node tests/known_sites_circles_check.mjs
   node --check rainmapper-app/app/observation-gbif-import.js

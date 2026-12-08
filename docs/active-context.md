@@ -1,32 +1,54 @@
-# Contexto activo — cierre del 07/11/2026
+# Contexto activo — actualización del 08/12/2026
 
 Leer con [codex-start-here.md](codex-start-here.md); [todo.md](todo.md) sólo para
-ampliar pendientes. La corrección meteorológica está entregada. No hay una nueva
-release ni un trabajo operativo encargado para la siguiente sesión.
+ampliar pendientes. La corrección meteorológica del 07/11 está entregada. La
+ampliación de coordenadas de ambos mapas, el contador de segundos y la espera
+Photon de 60 s están publicados en **HA 0.2.342**, por petición del usuario tras
+las pruebas locales. **Instalación en HA real pendiente**, a cargo del usuario.
 
 ## Estado operativo y evidencia
 
-- **HA 0.2.341 instalada y funcionando**, confirmado por el usuario el 07/11:
+- **Consulta AEMET del 08/12/2026:** el campo `exp` de la clave API guardada
+  en `AEMET_API_KEY` del contenedor local
+  `rainmapper-local-rainmapper-ha-ui-1` es `1801881497`: **06/02/2027 a las
+  03:38:17, Europe/Madrid**. Fuente: lectura de configuración con `docker inspect`
+  y decodificación local del JWT, sin mostrar la clave. No se verificaron la
+  firma, una posible revocación ni la credencial utilizada por HA real.
+  El JWT declara emisión (`iat`) el **29/10/2026 a las 03:38:17**; el contenedor
+  inspeccionado antes de la reconstrucción local se creó el **07/11/2026 a las
+  23:04:46**, ambas horas de Madrid
+  (`docker inspect`, campo `Created`). La clave consta en su configuración
+  desde esa creación; no se ha determinado cuándo se guardó por primera vez
+  en el entorno local. La reconstrucción del 08/12 conservó la misma clave.
+  Renovación pendiente anotada en [TODO](todo.md) **antes del 29/01/2027**,
+  siguiendo los tres meses indicados en la
+  [FAQ oficial de AEMET](https://opendata.aemet.es/centrodedescargas/faqs),
+  consultada el 08/12. Confirmar la caducidad de la clave de HA real antes de
+  aplicar allí el mismo calendario.
+- **Última instalación HA confirmada: 0.2.341**, indicada por el usuario el 07/11:
   «ya esta instalada y ha funcionado». No se inspeccionó remotamente HA real
   ni se recibió su log completo; los tiempos y recuentos siguientes son locales.
-- Release `49c4c025`; confirmación documentada en `bcd6f126`. Ambos estaban
-  publicados en `origin/inicial` antes de este cierre documental. La rama
-  principal es **`inicial`**, no `main`; `origin` es el remoto.
-- Publicación comprobada: `0.2.341` y `latest`, amd64/arm64, digest
-  `sha256:5097c0c05cb5a330d99065d10ad5efef64b67378e71a3bf7a0b77edf64536898`.
-  [Informe y recibo de release](reports/release-ha-0.2.341-2026-11-07.md).
+- **Publicación comprobada el 08/12: `0.2.342` y `latest`**, amd64/arm64, digest
+  `sha256:f91a5df71cddd75f081515b0022d49a31a5c7684632ca7ccbb31217526a79512`.
+  Smoke final: 2.194 tests, 55 omitidos, exit 0; batería Python en 136,686 s.
+  Imagen local reconstruida tras el bump y navegador correcto en ambos mapas.
+  Rama principal **`inicial`**, destino `origin/inicial`; LLM separado.
+  [Informe y recibo de release](reports/release-ha-0.2.342-2026-12-08.md).
 - HA local: `rainmapper-local-rainmapper-ha-ui-1`,
   [panel](http://127.0.0.1:8101/) y
-  [mapa](http://127.0.0.1:8101/protected/maplibre/index.html).
-  `docker ps` confirma el contenedor en ejecución al cerrar; `docker inspect`
-  confirma la imagen `ed414fec20d49dc90f80ba2707ef7a922e7808119d3a6d282ab37be1fafe8a3b`.
+  [setales](http://127.0.0.1:8101/mushrooms/known-sites).
+  Reconstruida y recreada el 08/12 tras el bump 0.2.342, con montajes, credenciales
+  y opciones conservados; `docker inspect` confirma ejecución y etiqueta 0.2.342.
+  Imagen `sha256:e75d1a2ad6b1627d8a272e6c72990e1dfdd9f788e85690e3faf059df03ff3d1c`.
+  Siete archivos efectivos coinciden con el worktree de release.
   La etiqueta visible `local-ha-ui` no representa una versión HA distinta.
 - Configuración local guardada: `max_threads: 1`, agenda desactivada
   (`rainmapper-local/options.local-ha-ui.json`). HA real usa 1 según el usuario;
   el **default para nuevas instalaciones** de `rainmapper-app/config.yaml` sigue
   siendo 3. No cambiar ni confundir esos tres ámbitos.
-- Worker `rainmapper-worker:1.1.6` y MCP separado `rainmapper-mcp:local` figuran
-  ejecutándose y saludables en `docker ps`; no se reiniciaron ni modificaron.
+- Worker `rainmapper-worker:1.1.6` ejecutándose y saludable; el contenedor MCP
+  separado se observó detenido en `docker ps -a` el 08/12. Ninguno se reinició
+  ni modificó.
   HA local usa el compose base, sin extensión MCP. Antes de cualquier operación
   futura del worker, leer y conservar sus coordinadores persistidos.
 
@@ -55,7 +77,7 @@ release ni un trabajo operativo encargado para la siguiente sesión.
   enriquecimientos Google; concatenación Wunderground y fecha ausente GeoJSON.
   Las pruebas recorren agregación, catálogo, captura, archivo y segunda pasada.
 
-## Validación que cierra este trabajo
+## Validación del cierre meteorológico (07/11)
 
 Smoke del código funcional final: **2.194 tests, 55 omitidos, exit 0**. Runner
 local del usuario **22:48:34–22:51:25**, **2 min 51 s**, exit 0, cuatro fuentes
@@ -63,8 +85,63 @@ local del usuario **22:48:34–22:51:25**, **2 min 51 s**, exit 0, cuatro fuente
 necesaria al inventario, 891 fichas de catálogo; las 17 ubicaciones investigadas
 coincidían en CSV, Parquet activo y mapa, sin excepciones AEMET.
 Tras el bump mecánico, imagen local reconstruida/recreada y 15 archivos efectivos
-comprobados. No se cambió código después de publicar; este cierre es documental.
+comprobados. El cierre del 07/11 fue documental; el cambio local del 08/12 se
+describe a continuación.
 [Mediciones, regresiones y límites](reports/weather-coordinates-local-2026-11-04.md).
+
+## Buscador de setales: coordenadas locales (08/12)
+
+- `coordinateQuery`, en `rainmapper-app/app/known-sites.js`, conserva todos los
+  formatos decimales previos y añade grados/minutos/segundos con N/S y E/W/O,
+  comillas normales/tipográficas y validación de minutos, segundos y límites.
+  Coordenadas válidas e inválidas se resuelven localmente; Photon queda para
+  nombres de lugares. Antes, DMS pasaba a Photon como texto.
+- Probado en el navegador sobre HA local reconstruida: centrado decimal/DMS,
+  marcador único, cero llamadas Photon para coordenadas, error local sin mover
+  el mapa y búsqueda de nombres conservada. Geometrías de setales sin cambios.
+- Paridad de `known-sites.js` entre worktree y contenedor comprobada; el worker
+  no requiere cambios. No se publicaron imágenes ni se modificó HA real.
+  Smoke del estado DMS **anterior al ajuste posterior de espera Photon**:
+  **2.194 pruebas, 55 omitidas, exit 0**; batería Python en
+  135,241 s. La primera pasada tuvo siete errores por restricciones del sandbox;
+  la repetición con permisos adecuados pasó. Evidencia conservada en `local/evidence/`,
+  temporales propios retirados.
+  [Alcance y evidencia](reports/known-sites-coordinates-local-2026-12-08.md).
+
+## Photon: latencia y espera de un minuto (08/12)
+
+- Comprobado fuera de Rainmapper: DNS/TLS correctos y portada HTTP 200; varias
+  consultas API agotaron 12 s y una de `can carreras`, 35 s sin respuesta. El
+  usuario obtuvo GeoJSON válido en Safari, con demora superior a 20 s. No se
+  concluye una caída completa ni se conoce la causa de la latencia del servicio.
+- El navegador de setales cancelaba a los 20,001 s; ambos mapas tenían el mismo
+  límite de 20 s en código. A petición del usuario, ahora esperan **60 s** y
+  distinguen timeout de otros errores con textos ES/CA/EN.
+- Validación proporcional posterior: 34 casos de coordenadas, cuatro tests de
+  navegación y seis escenarios de navegador sobre HA local reconstruida. Ambos
+  mapas aceptan una respuesta a los 30 s simulados, cancelan a los 60 s y muestran
+  el mensaje correspondiente; reloj acelerado, sin llamadas Photon en esta prueba.
+  Cinco archivos efectivos coinciden con el worktree. No se repitió el smoke.
+  [Diagnóstico y resultado](reports/photon-search-local-2026-12-08.md).
+- El usuario confirmó una búsqueda local completada en unos 50 s y respuesta
+  inmediata al repetir el lugar. Verificada la caché en memoria de ambos mapas,
+  limitada a 50 consultas y dependiente del centro aproximado; no se ha auditado
+  una caché interna de Photon.
+- Ampliación posterior: contador `0 s`, `1 s`… durante la espera, con reinicio por
+  búsqueda y retirada al completar/cancelar. El usuario detectó que las coordenadas
+  de lluvias aún iban a Photon: ahora ese mapa también resuelve decimales/DMS
+  localmente, incluido `41°24'58.8"N 1°17'42.1"E`.
+- Validación de esta última imagen: 35 casos por parser (70 en total) y navegador
+  en ambos mapas; contador con tiempo real, cancelación, reemplazo, caché y
+  centrado/error de coordenadas sin red. Respuesta tardía, timeout y error de red
+  siguen pasando con respuestas simuladas. Cinco archivos efectivos en paridad;
+  pruebas dirigidas, sin repetir el smoke completo. Evidencia:
+  `local/evidence/photon-progress-20261208.w9dvntzu/`.
+- Comprobación externa posterior a los 51 s comunicados para `DOSRIUS`:
+  HTTP 200 directo en 52,595 s (TLS listo en 0,167 s); con parámetros de proximidad,
+  30,215 s. `can carreras`: 52,037–53,633 s. La demora se reproduce fuera de
+  Rainmapper antes del primer byte; causa interna de Photon no confirmada.
+  [Mediciones y límites](reports/photon-search-local-2026-12-08.md#medición-externa-de-dosrius-0812).
 
 ## Próximos pasos y riesgos
 
