@@ -1,9 +1,21 @@
-# TODO — revisión 07/11/2026
+# TODO — revisión 08/12/2026
 
 Arranque: [codex-start-here](codex-start-here.md) y [active-context](active-context.md).
 Las prioridades ordenan posibles próximos encargos; **no autorizan ejecutarlos**.
 Los datos y medidas antiguos son evidencia fechada, que se revalida al retomar.
 [Contexto y TODO anteriores](reports/session-context-before-close-2026-11-07.md).
+
+## P1 · Renovación de la clave AEMET
+
+- [ ] **Renovar antes del 29/01/2027:** solicitar una nueva clave AEMET OpenData,
+  actualizar `aemet_api_key` en Rainmapper de HA real y `AEMET_API_KEY` en HA
+  local, comprobar el acceso y registrar la nueva caducidad sin guardar la clave
+  en Git. El plazo preventivo sigue los **tres meses desde la emisión** indicados
+  en la [FAQ oficial](https://opendata.aemet.es/centrodedescargas/faqs).
+  La clave local comprobada el 08/12 declara emisión el 29/10/2026 y caducidad
+  el **06/02/2027 a las 03:38:17, hora de Madrid** (100 días). La clave de HA real
+  aún no se ha comprobado: confirmar su caducidad antes de aplicar ese mismo
+  calendario a ambos entornos. [Evidencia local](active-context.md).
 
 ## Completado · Meteorología, coordenadas y HA 0.2.341
 

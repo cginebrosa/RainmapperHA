@@ -1,0 +1,44 @@
+{
+  "version": "0.2.342",
+  "date": "2026-12-08",
+  "branch": "inicial",
+  "base_commit": "af4d2c91c46f737c1f21ad679cf6e81442a3390b",
+  "image": "ghcr.io/cginebrosa/rainmapperha",
+  "tags": [
+    "0.2.342",
+    "latest"
+  ],
+  "digest": "sha256:f91a5df71cddd75f081515b0022d49a31a5c7684632ca7ccbb31217526a79512",
+  "platforms": {
+    "linux/amd64": "sha256:9bb176facce3c88a2685bc51a61b8823739c7fc6c945b7f6c0014926ffd5d8ec",
+    "linux/arm64": "sha256:5f7186b548e73285fa7e2c0cba577205e8aa12446156d05f68cf9ae6683a6068"
+  },
+  "smoke": {
+    "exit_code": 0,
+    "tests": 2194,
+    "skipped": 55,
+    "python_suite_seconds": 136.686
+  },
+  "local": {
+    "image": "sha256:e75d1a2ad6b1627d8a272e6c72990e1dfdd9f788e85690e3faf059df03ff3d1c",
+    "version_label": "0.2.342",
+    "files": {
+      "rainmapper-app/app/known-sites.js": "4d6abcd70f838a8d13eba6b538e005181cded4b768e521ec689bc4ce018af8e5",
+      "rainmapper-app/app/mushroom_known_sites_ui.py": "58b080173d41924d78b40ad085b082980304dd1b268b49cc55915dc4a9ca9b05",
+      "mushroom-data/mushroom_labels.json": "0138a1b30176849c26271655429e7db1c9613da0f3efaac123f57b922cbada19",
+      "rainmapper_core/viewers/maplibre-viewer/app.js": "fabb4bc99142344a87c1d76d046fb7c6bb4e70ca04a170cd8ecf814a1110eb1a",
+      "rainmapper_core/viewers/maplibre-viewer/translations.json": "032008da009a24614172a629bdf399c984650d5c15cf8383a7b08f8595eb316e",
+      "rainmapper_core/viewers/maplibre-viewer/index.html": "a7a487bf34727843b0d3755256d0a6371d1255af1f20022c63b9a87a49a3c0fb",
+      "rainmapper_core/viewers/leaflet-viewer/index.html": "fba6d69bab155fb8fbcb0ec8f5cfaf404dd5c4ac1d965f7e70b5c4abdfd68fd6"
+    },
+    "mounts_preserved": true,
+    "environment_preserved": true,
+    "options_preserved": true,
+    "running": true
+  },
+  "browser": "passed: both maps, simulated Photon, real elapsed counter, decimal/DMS without Photon",
+  "publish_exit_code": 0,
+  "installed_on_real_ha": false,
+  "worker_changed": false,
+  "evidence": "local/evidence/release-ha-0.2.342-20261208"
+}

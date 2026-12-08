@@ -361,7 +361,7 @@ def observation_map_context(observations: dict[str, object], query: dict[str, li
 def render_page(payload: dict[str, object], observations_payload: dict[str, object], query: dict[str, list[str]], flash: str = "", gis_preview: dict[str, object] | None = None, catalogs_payload: dict[str, object] | None = None, soilgrids_health: dict[str, object] | None = None) -> str:
     data = workspace_data(payload, observations_payload)
     data["observation"] = observation_map_context(observations_payload, query, payload, catalogs_payload)
-    data["labels"] = {key: label("ui." + key) for key in ("sites_coordinates_invalid", "sites_coordinates_found", "sites_circle_help", "sites_circle_edge", "sites_circle_complete", "sites_observation_point", "sites_observation_draft_position", "observation_detail")}
+    data["labels"] = {key: label("ui." + key) for key in ("sites_coordinates_invalid", "sites_coordinates_found", "sites_search_loading", "sites_search_timeout", "sites_circle_help", "sites_circle_edge", "sites_circle_complete", "sites_observation_point", "sites_observation_draft_position", "observation_detail")}
     circle_keys = ("sites_draw_circle", "sites_circle_help", "sites_circle_edge", "sites_circle_complete",
                    "sites_circle_choice", "sites_circle_choice_help", "sites_circle_add", "sites_circle_replace",
                    "sites_circle_edit", "sites_circle_edit_help", "sites_circle_center", "sites_circle_radius",

@@ -176,18 +176,44 @@
   // bounded cache, cancellation, safe labels and a single replaceable POI.
   let placeMarker=null,placeController=null,lastSearch=0;const placeCache=new Map();
   function coordinateQuery(query){
+    query=query.replace(/º/g,'°').replace(/[′’‘]/g,"'").replace(/[″“”]/g,'"');
     const decimal='[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)';
     const match=query.match(new RegExp('^\\s*('+decimal+')(?:\\s*[,;]\\s*|\\s+)('+decimal+')\\s*$'));
     const comma=query.match(/^\s*([+-]?\d+(?:,\d+)?)\s*;\s*([+-]?\d+(?:,\d+)?)\s*$/);
     const pair=match?match.slice(1).map(Number):comma?comma.slice(1).map(v=>Number(v.replace(',','.'))):null;
     if(pair)return Math.abs(pair[0])<=90&&Math.abs(pair[1])<=180?pair:false;
-    return /^[+\-\d.,;\s]+$/.test(query)?false:null;
+    // Google Maps-style DMS coordinates are resolved locally, like decimals.
+    // Hemisphere letters identify the axes even if longitude comes first.
+    const component=String.raw`(\d{1,3})\s*°\s*(\d{1,2})\s*'\s*(\d{1,2}(?:[.,]\d+)?)\s*"\s*([NSEWO])`;
+    const dms=query.match(new RegExp(`^\\s*${component}\\s*[,;]?\\s*${component}\\s*$`,'i'));
+    if(dms){
+      const coordinates=[];
+      for(const parts of [dms.slice(1,5),dms.slice(5,9)]){
+        const [degrees,minutes,seconds]=parts.slice(0,3).map(v=>Number(v.replace(',','.')));
+        const hemisphere=parts[3].toUpperCase(),axis=/[NS]/.test(hemisphere)?0:1;
+        const value=degrees+minutes/60+seconds/3600;
+        if(minutes>=60||seconds>=60||value>(axis===0?90:180)||coordinates[axis]!==undefined)return false;
+        coordinates[axis]=/[SWO]/.test(hemisphere)?-value:value;
+      }
+      return coordinates;
+    }
+    // Malformed coordinate input must not fall through to an online place search.
+    return /^[+\-\d.,;\s]+$/.test(query)||/^\s*[+-]?\d+\s*°/.test(query)?false:null;
   }
   function showPlace(place){closeSearch();placeMarker?.remove();const node=document.createElement('div');node.className='sites-place-marker';node.textContent=place.name;for(const ev of ['click','dblclick','pointerdown','touchstart'])node.addEventListener(ev,e=>e.stopPropagation());placeMarker=new maplibregl.Marker({element:node,anchor:'bottom'}).setLngLat([place.lon,place.lat]).addTo(map);map.flyTo({center:[place.lon,place.lat],zoom:place.zoom,duration:800});$('site-search-input').blur();}
   function closeSearch(){$('site-search-panel').hidden=true;$('site-search-toggle').setAttribute('aria-expanded','false');placeController?.abort();}
   $('site-search-toggle').onclick=()=>{if(!$('site-search-panel').hidden){closeSearch();return;}$('site-search-panel').hidden=false;$('site-layer-panel').hidden=true;$('site-search-toggle').setAttribute('aria-expanded','true');$('site-search-input').focus();};
   $('site-search-panel').onkeydown=e=>{if(e.key==='Escape'){closeSearch();$('site-search-toggle').focus();}};
-  $('site-search-form').onsubmit=async e=>{e.preventDefault();const q=$('site-search-input').value.trim().replace(/\s+/g,' ');if(q.length<2||q.length>160)return;placeMarker?.remove();placeMarker=null;placeController?.abort();placeController=null;$('site-search-results').replaceChildren();const coords=coordinateQuery(q);if(coords!==null){e.target.querySelector('button').disabled=false;if(coords===false){$('site-search-status').textContent=text('sites_coordinates_invalid');return;}showPlace({name:coords.map(v=>v.toFixed(6)).join(', '),lat:coords[0],lon:coords[1],zoom:16});message(text('sites_coordinates_found'));return;}const controller=new AbortController();placeController=controller;const c=map.getCenter();const params=new URLSearchParams({q,limit:'8',lat:c.lat.toFixed(1),lon:((((c.lng+180)%360+360)%360)-180).toFixed(1)});$('site-search-results').replaceChildren();$('site-search-status').textContent='Consultando lugares online…';const submit=e.target.querySelector('button');submit.disabled=true;const timeout=setTimeout(()=>controller.abort(),20000);try{let rows=placeCache.get(params.toString());if(!rows){await new Promise(r=>setTimeout(r,Math.max(0,1000-(Date.now()-lastSearch))));if(controller.signal.aborted)return;lastSearch=Date.now();const response=await fetch('https://photon.komoot.io/api/?'+params,{signal:controller.signal,credentials:'omit'});if(!response.ok)throw Error('No se pudo consultar el buscador.');const result=await response.json();if(!Array.isArray(result.features))throw Error('Respuesta no válida del buscador.');rows=result.features.slice(0,8).flatMap(f=>{const p=f.properties,g=f.geometry;if(!p||g?.type!=='Point'||!Array.isArray(g.coordinates))return[];const [lon,lat]=g.coordinates;if(!Number.isFinite(lon)||!Number.isFinite(lat)||Math.abs(lon)>180||Math.abs(lat)>90)return[];const names=[...new Set(['name','city','county','state','country'].map(k=>p[k]).filter(v=>typeof v==='string'&&v.trim()))];return names.length?[{name:names[0],label:names.join(' · '),lon,lat,zoom:({country:5,state:8,county:10,city:12})[p.type]||14}]:[];});if(placeCache.size>=50)placeCache.delete(placeCache.keys().next().value);placeCache.set(params.toString(),rows);}if(controller.signal.aborted||placeController!==controller)return;$('site-search-status').textContent=rows.length?'Selecciona un lugar.':'No se han encontrado lugares.';for(const place of rows){const b=document.createElement('button');b.type='button';b.textContent=place.label;b.onclick=()=>showPlace(place);$('site-search-results').append(b);}}catch(error){if(placeController===controller&&!$('site-search-panel').hidden)$('site-search-status').textContent='No se pudo completar la búsqueda. Inténtalo de nuevo.';}finally{clearTimeout(timeout);if(placeController===controller){submit.disabled=false;placeController=null;}}};
+  $('site-search-form').onsubmit=async e=>{e.preventDefault();const q=$('site-search-input').value.trim().replace(/\s+/g,' ');if(q.length<2||q.length>160)return;placeMarker?.remove();placeMarker=null;placeController?.abort();placeController=null;$('site-search-results').replaceChildren();const coords=coordinateQuery(q);if(coords!==null){e.target.querySelector('button').disabled=false;if(coords===false){$('site-search-status').textContent=text('sites_coordinates_invalid');return;}showPlace({name:coords.map(v=>v.toFixed(6)).join(', '),lat:coords[0],lon:coords[1],zoom:16});message(text('sites_coordinates_found'));return;}const controller=new AbortController();placeController=controller;const c=map.getCenter();const params=new URLSearchParams({q,limit:'8',lat:c.lat.toFixed(1),lon:((((c.lng+180)%360+360)%360)-180).toFixed(1)});$('site-search-results').replaceChildren();const startedAt=performance.now();
+    const updateElapsed=()=>{
+      if(placeController===controller&&!controller.signal.aborted){
+        $('site-search-status').textContent=`${text('sites_search_loading')} (${Math.floor((performance.now()-startedAt)/1000)} s)`;
+      }
+    };
+    updateElapsed();
+    const progress=setInterval(updateElapsed,1000);
+    controller.signal.addEventListener('abort',()=>clearInterval(progress),{once:true});
+    const submit=e.target.querySelector('button');submit.disabled=true;let timedOut=false;const timeout=setTimeout(()=>{timedOut=true;controller.abort();},60000);try{let rows=placeCache.get(params.toString());if(!rows){await new Promise(r=>setTimeout(r,Math.max(0,1000-(Date.now()-lastSearch))));if(controller.signal.aborted)return;lastSearch=Date.now();const response=await fetch('https://photon.komoot.io/api/?'+params,{signal:controller.signal,credentials:'omit'});if(!response.ok)throw Error('No se pudo consultar el buscador.');const result=await response.json();if(!Array.isArray(result.features))throw Error('Respuesta no válida del buscador.');rows=result.features.slice(0,8).flatMap(f=>{const p=f.properties,g=f.geometry;if(!p||g?.type!=='Point'||!Array.isArray(g.coordinates))return[];const [lon,lat]=g.coordinates;if(!Number.isFinite(lon)||!Number.isFinite(lat)||Math.abs(lon)>180||Math.abs(lat)>90)return[];const names=[...new Set(['name','city','county','state','country'].map(k=>p[k]).filter(v=>typeof v==='string'&&v.trim()))];return names.length?[{name:names[0],label:names.join(' · '),lon,lat,zoom:({country:5,state:8,county:10,city:12})[p.type]||14}]:[];});if(placeCache.size>=50)placeCache.delete(placeCache.keys().next().value);placeCache.set(params.toString(),rows);}if(controller.signal.aborted||placeController!==controller)return;$('site-search-status').textContent=rows.length?'Selecciona un lugar.':'No se han encontrado lugares.';for(const place of rows){const b=document.createElement('button');b.type='button';b.textContent=place.label;b.onclick=()=>showPlace(place);$('site-search-results').append(b);}}catch(error){if(placeController===controller&&!$('site-search-panel').hidden)$('site-search-status').textContent=timedOut?text('sites_search_timeout'):'No se pudo completar la búsqueda. Inténtalo de nuevo.';}finally{clearTimeout(timeout);clearInterval(progress);if(placeController===controller){submit.disabled=false;placeController=null;}}};
   map.on('load',()=>{
     ready=true;
     map.addSource('sites',{type:'geojson',data:data.geojson});

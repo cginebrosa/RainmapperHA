@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.342
+
+- Resolve decimal and degrees/minutes/seconds coordinates locally in both the rain map and known-sites map with `coordinateQuery`; validate input before querying Photon.
+- Allow up to 60 seconds for Photon place searches, show elapsed seconds while waiting, and distinguish timeouts from other errors in English, Spanish and Catalan.
+- Stop the search counter on completion or cancellation and reset it for each new query.
+
 ## 0.2.341
 
 - Protect accepted station coordinates across all weather sources and pending history batches: record jumps beyond 1 km without aborting the runner, and recover only from valid fresh provider metadata.

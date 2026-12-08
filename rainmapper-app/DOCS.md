@@ -12,6 +12,16 @@ preferencia guardada. Una predicción experimental no garantiza presencia de set
 La lupa entre Ajustes y 3D busca municipios/topónimos mediante Photon desde el
 navegador. Elegir un resultado centra el mapa y muestra su nombre; otra búsqueda
 válida retira el marcador. Hay ayuda y créditos ES/CA/EN en el propio visor.
+**Desde 0.2.342:** tanto este visor como
+el mapa de setales esperan hasta 60 segundos por Photon. Al superar ese plazo,
+el mensaje indica expresamente que se agotó el tiempo de espera; los fallos de
+conexión o respuestas inválidas conservan un mensaje distinto.
+Mientras espera, ambos mapas muestran los segundos transcurridos junto a
+«Buscando lugares online…», desde `0 s`, y detienen el contador al terminar o
+cancelar. Las coordenadas decimales y grados/minutos/segundos se resuelven también
+en el mapa de lluvias, directamente en el navegador; sólo los nombres consultan
+Photon. Repetir una consulta con el mismo centro aproximado reutiliza la caché
+en memoria de esa página (hasta 50 consultas).
 
 La app se queda abierta como un servicio ligero. Sirve una webUI para Home Assistant, permite lanzar ejecuciones manuales, muestra los mapas generados y puede ejecutar un schedule interno.
 
@@ -36,6 +46,15 @@ si coinciden varios polígonos, el mapa permite elegir cuál abrir. Los setales 
 polígono siguen accesibles en la lista. Hay filtros de texto y estado, fondos
 satélite/híbrido/topográfico, relieve 3D, norte, encuadre y búsqueda Photon con un
 único marcador que se sustituye al buscar de nuevo.
+
+El buscador centra directamente las coordenadas decimales, en orden latitud,
+longitud: `42.15, 1.44`, `42.15 1.44` o `42,15; 1,44`.
+**Desde 0.2.342:** también admite
+grados, minutos y segundos, por ejemplo `41°23'21.2"N 1°15'37.8"E`, con comillas
+normales o tipográficas. Las letras N/S y E/W/O identifican los hemisferios.
+Ambos formatos se convierten y validan en el navegador, sin consultar Photon;
+las coordenadas incompletas o fuera de rango muestran un error local. Los
+nombres de lugares utilizan la búsqueda online.
 
 «+ Área» y «+ Microárea» abren un borrador en la ficha e inician el dibujo. Una
 microárea toma el área seleccionada como padre. Guardar mantiene la selección y

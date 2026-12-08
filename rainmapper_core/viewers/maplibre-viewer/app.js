@@ -4154,6 +4154,33 @@ function parsePlaceSearchResults(payload) {
   return results;
 }
 
+// Same coordinate formats as known-sites.js; both parsers share the regression cases.
+function coordinateQuery(query){
+  query=query.replace(/º/g,'°').replace(/[′’‘]/g,"'").replace(/[″“”]/g,'"');
+  const decimal='[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)';
+  const match=query.match(new RegExp('^\\s*('+decimal+')(?:\\s*[,;]\\s*|\\s+)('+decimal+')\\s*$'));
+  const comma=query.match(/^\s*([+-]?\d+(?:,\d+)?)\s*;\s*([+-]?\d+(?:,\d+)?)\s*$/);
+  const pair=match?match.slice(1).map(Number):comma?comma.slice(1).map(v=>Number(v.replace(',','.'))):null;
+  if(pair)return Math.abs(pair[0])<=90&&Math.abs(pair[1])<=180?pair:false;
+  // Google Maps-style DMS coordinates are resolved locally, like decimals.
+  // Hemisphere letters identify the axes even if longitude comes first.
+  const component=String.raw`(\d{1,3})\s*°\s*(\d{1,2})\s*'\s*(\d{1,2}(?:[.,]\d+)?)\s*"\s*([NSEWO])`;
+  const dms=query.match(new RegExp(`^\\s*${component}\\s*[,;]?\\s*${component}\\s*$`,'i'));
+  if(dms){
+    const coordinates=[];
+    for(const parts of [dms.slice(1,5),dms.slice(5,9)]){
+      const [degrees,minutes,seconds]=parts.slice(0,3).map(v=>Number(v.replace(',','.')));
+      const hemisphere=parts[3].toUpperCase(),axis=/[NS]/.test(hemisphere)?0:1;
+      const value=degrees+minutes/60+seconds/3600;
+      if(minutes>=60||seconds>=60||value>(axis===0?90:180)||coordinates[axis]!==undefined)return false;
+      coordinates[axis]=/[SWO]/.test(hemisphere)?-value:value;
+    }
+    return coordinates;
+  }
+  // Malformed coordinate input must not fall through to an online place search.
+  return /^[+\-\d.,;\s]+$/.test(query)||/^\s*[+-]?\d+\s*°/.test(query)?false:null;
+}
+
 function renderPlaceSearch() {
   const toggle = document.getElementById('place-search-toggle');
   const panel = document.getElementById('place-search-panel');
@@ -4185,6 +4212,23 @@ function renderPlaceSearch() {
     placeSearchMarker?.remove();
     placeSearchMarker = null;
     placeSearchController?.abort();
+    placeSearchController = null;
+    options.replaceChildren();
+    const coords = coordinateQuery(query);
+    if (coords !== null) {
+      submit.disabled = false;
+      if (coords === false) {
+        status.textContent = t('placeSearchCoordinatesInvalid');
+        return;
+      }
+      const label = coords.map(value => value.toFixed(6)).join(', ');
+      status.textContent = label;
+      closePlaceSearch();
+      showPlaceSearchMarker({name:label, label, lat:coords[0], lon:coords[1]});
+      map.flyTo({center:[coords[1],coords[0]], zoom:16, duration:1000});
+      input.blur();
+      return;
+    }
     const controller = new AbortController();
     placeSearchController = controller;
     const center = map.getCenter();
@@ -4193,8 +4237,17 @@ function renderPlaceSearch() {
     const cacheKey = params.toString();
     submit.disabled = true;
     options.replaceChildren();
-    status.textContent = t('placeSearchLoading');
-    const timeout = setTimeout(()=>controller.abort(), 20000);
+    const startedAt = performance.now();
+    const updateElapsed = () => {
+      if (placeSearchController === controller && !controller.signal.aborted) {
+        status.textContent = `${t('placeSearchLoading')} (${Math.floor((performance.now()-startedAt)/1000)} s)`;
+      }
+    };
+    updateElapsed();
+    const progress = setInterval(updateElapsed, 1000);
+    controller.signal.addEventListener('abort', () => clearInterval(progress), {once:true});
+    let timedOut = false;
+    const timeout = setTimeout(()=>{ timedOut = true; controller.abort(); }, 60000);
     try {
       let results = placeSearchCache.get(cacheKey);
       if (!results) {
@@ -4221,9 +4274,10 @@ function renderPlaceSearch() {
         options.append(button);
       }
     } catch (error) {
-      if (placeSearchController===controller && !panel.hidden) status.textContent=t('placeSearchError');
+      if (placeSearchController===controller && !panel.hidden) status.textContent=t(timedOut?'placeSearchTimeout':'placeSearchError');
     } finally {
       clearTimeout(timeout);
+      clearInterval(progress);
       if (placeSearchController===controller) { submit.disabled=false; placeSearchController=null; }
     }
   });

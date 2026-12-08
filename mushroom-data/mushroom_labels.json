@@ -8784,6 +8784,16 @@
     "ca": "Coordenades localitzades",
     "en": "Coordinates located"
   },
+  "ui.sites_search_loading": {
+    "en": "Searching places online…",
+    "es": "Buscando lugares online…",
+    "ca": "Cercant llocs en línia…"
+  },
+  "ui.sites_search_timeout": {
+    "es": "Tiempo de espera agotado: Photon no ha respondido en 60 segundos. Vuelve a intentarlo.",
+    "ca": "Temps d’espera esgotat: Photon no ha respost en 60 segons. Torna-ho a provar.",
+    "en": "Search timed out: Photon did not respond within 60 seconds. Try again."
+  },
   "ui.sites_circle_edit": {
     "es": "Editar círculo",
     "ca": "Editar cercle",
