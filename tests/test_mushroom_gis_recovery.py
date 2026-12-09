@@ -102,6 +102,36 @@ class RecoveryFormTests(unittest.TestCase):
                 self.assertEqual(saved['site_context'].get('gis_recovery'),
                                  RecoveryTests().report() if lat == 42. else None)
 
+    def test_map_applies_point_microarea_and_recovery_together(self):
+        handler = self.web.RainmapperHandler.__new__(self.web.RainmapperHandler)
+        report = RecoveryTests().report()
+        report['altitude_m'] = 925
+        for micro_id in ('micro_test', ''):
+            with self.subTest(micro_id=micro_id):
+                row = {'observation_id': 'map_move', 'species_id': 'boletus_edulis',
+                       'micro_area_id': 'old', 'location': {'lat': 41., 'lon': 1.},
+                       'site_context': {'observed_host_ids': ['host_quercus_spp']}}
+                store = Mock()
+                store.load.return_value = {'observations': [row]}
+                store.replace.return_value.ok = True
+                with (patch.object(self.web, 'default_store', return_value=store),
+                      patch.object(self.web, 'process_observation_media_cleanup_queue', return_value=([], [])),
+                      patch.object(self.web.mushroom_gis_lab, 'sample_dem', side_effect=AssertionError('already recovered')),
+                      patch.object(self.web.mushroom_known_sites, 'load_payload', return_value={
+                          'micro_areas': [{'micro_area_id': 'micro_test'}]}),
+                      patch.object(self.web.mushroom_model_state, 'mark_species_pending'),
+                      patch.object(self.web, 'set_mushroom_profiles_flash')):
+                    handler.handle_mushroom_profiles_post({
+                        'profile_action': ['update_observation_coordinates'], 'observation_id': ['map_move'],
+                        'location_lat': ['42'], 'location_lon': ['2'], 'micro_area_id': [micro_id],
+                        'gis_recovery_json': [json.dumps(report)]})
+                store.replace.assert_called_once()
+                saved = store.replace.call_args.args[1]['observations'][0]
+                self.assertEqual(saved['micro_area_id'], micro_id or None)
+                self.assertEqual(saved['altitude']['meters'], 925)
+                self.assertEqual(saved['site_context']['gis_recovery'], report)
+                self.assertEqual(saved['site_context']['observed_host_ids'], ['host_quercus_spp'])
+
     def test_save_keeps_field_and_gis_separate_and_discards_moved_evidence(self):
         form={'observation_species_id':['boletus_edulis'], 'observed_at':['2026-09-20'],
               'location_lat':['42'], 'location_lon':['2'], 'observed_host_ids':['host_quercus_spp'],

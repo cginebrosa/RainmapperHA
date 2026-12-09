@@ -6038,12 +6038,6 @@ def html_page(title: str, body: str, auto_refresh: bool = True, page_class: str 
       overflow: hidden;
     }}
     .observation-exif-preview-map [data-observation-exif-map] {{ height:100%;width:100%; }}
-    .observation-draft-map-modal[hidden] {{ display: none; }}
-    .observation-draft-map-modal {{ align-items:center;background:rgba(0,0,0,.74);display:flex;inset:0;justify-content:center;padding:18px;position:fixed;z-index:1550; }}
-    .observation-draft-map-dialog {{ background:var(--card);border:1px solid var(--line);border-radius:8px;display:grid;gap:10px;height:min(860px,calc(100vh - 36px));padding:14px;width:min(1450px,calc(100vw - 36px)); }}
-    .observation-draft-map-head,.observation-draft-map-actions {{ align-items:center;display:flex;gap:10px;justify-content:space-between; }}
-    #observation-draft-map {{ border:1px solid var(--line);border-radius:6px;min-height:0;overflow:hidden; }}
-    .observation-draft-map-status {{ color:var(--muted);margin:0; }}
     .observation-notes {{
       border-top: 1px solid rgba(45, 58, 71, .62);
       display: grid;
@@ -7176,13 +7170,7 @@ def html_page(title: str, body: str, auto_refresh: bool = True, page_class: str 
       </div>
     </section>
   </div>
-  <div id="observation-draft-map-modal" class="observation-draft-map-modal" hidden>
-    <section class="observation-draft-map-dialog" role="dialog" aria-modal="true" aria-labelledby="observation-draft-map-title">
-      <header class="observation-draft-map-head"><div><h2 id="observation-draft-map-title">Mapa de la observación</h2><p class="observation-draft-map-status">Selecciona una microárea visible.</p></div><button type="button" data-observation-draft-map-close>Cerrar</button></header>
-      <div id="observation-draft-map"></div>
-      <footer class="observation-draft-map-actions"><span data-observation-draft-site>Sin microárea seleccionada</span><div><button type="button" data-observation-draft-map-close>Cancelar</button><button class="primary" type="button" data-observation-draft-map-assign disabled>Asignar al formulario</button></div></footer>
-    </section>
-  </div>
+
   <div id="observation-image-replace-modal" class="observation-exif-preview-modal" hidden>
     <section class="modal-card observation-media-confirm" role="dialog" aria-modal="true"><h2>Sustituir imagen/video asociado</h2><p>La observación ya tiene un archivo multimedia. Para asociar el nuevo debes desasociar el anterior. Esta operación no se puede deshacer.</p><div class="observation-image-replace-preview"><div data-existing-media-preview></div><div class="observation-exif-preview-data-rows"></div></div><div class="profile-action-bar"><button type="button" data-image-replace-cancel>Cancelar</button><button type="button" class="danger" data-image-replace-action="unlink">Desasociar archivo anterior</button><button type="button" class="danger" data-image-replace-action="delete">Desasociar y borrar anterior</button></div></section>
   </div>
@@ -7661,41 +7649,31 @@ def html_page(title: str, body: str, auto_refresh: bool = True, page_class: str 
     function observationKnownSitesMapEndpoint() {{
       return mushroomApiBasePath() + "/api/mushrooms/known-sites-map";
     }}
-    var observationDraftMapState = {{ form:null, map:null, marker:null, selectedId:"", selectedName:"" }};
     var observationDraftFullState = {{ form:null, modal:null, returnHash:"", unsaved:false }};
-    function closeObservationDraftMap() {{
-      var modal=document.getElementById("observation-draft-map-modal");if(modal)modal.hidden=true;
-      if(observationDraftMapState.map){{observationDraftMapState.map.remove();}}
-      observationDraftMapState={{form:null,map:null,marker:null,selectedId:"",selectedName:""}};
-    }}
     async function openObservationDraftMap(form) {{
       var latField=form&&form.querySelector("[name='location_lat']"),lonField=form&&form.querySelector("[name='location_lon']");
-      var lat=latField?Number(latField.value):NaN,lon=lonField?Number(lonField.value):NaN;
-      if(!Number.isFinite(lat)||!Number.isFinite(lon)){{window.alert("Informa unas coordenadas válidas antes de abrir el mapa.");return;}}
-      var observationIdField=form.querySelector("[name='observation_id']"),observationId=observationIdField?observationIdField.value:"",sourceIdField=form.querySelector("[name='draft_map_source_observation_id']"),mapSourceId=observationId||(sourceIdField?sourceIdField.value:"");
-      if(mapSourceId){{
-        var modalId="observation-map-"+mapSourceId.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,""),fullModal=document.getElementById(modalId);
-        if(fullModal){{
-          var dataNode=fullModal.querySelector(".observation-site-map-data"),mapNode=fullModal.querySelector(".observation-site-map"),payload=JSON.parse(dataNode.textContent),microField=form.querySelector("[name='micro_area_id']"),summary=fullModal.querySelector("[data-observation-map-summary]");
-          payload.lat=lat;payload.lon=lon;payload.assigned_micro_area_id=microField?microField.value:"";if(!observationId)payload.observation_id="Nueva observación sin guardar";dataNode.textContent=JSON.stringify(payload).replace(/</g,"\\u003c");
-          if(summary){{if(!summary.dataset.originalText)summary.dataset.originalText=summary.textContent;summary.textContent=(observationId||"Nueva observación sin guardar")+" · "+lat.toFixed(6)+", "+lon.toFixed(6);}}
-          var oldMap=window.rainmapperObservationMaps&&window.rainmapperObservationMaps.get(modalId);if(oldMap){{oldMap.remove();window.rainmapperObservationMaps.delete(modalId);}}
-          mapNode.removeAttribute("data-ready");mapNode.innerHTML="";observationDraftFullState={{form:form,modal:fullModal,returnHash:"#"+(form.closest(".modal-layer")?form.closest(".modal-layer").id:""),unsaved:!observationId}};
-          window.location.hash=modalId;return;
-        }}
-      }}
-      var modal=document.getElementById("observation-draft-map-modal"),assign=modal.querySelector("[data-observation-draft-map-assign]"),label=modal.querySelector("[data-observation-draft-site]");
-      modal.hidden=false;assign.disabled=true;label.textContent="Cargando setales...";observationDraftMapState.form=form;
-      var response=await fetch(observationKnownSitesMapEndpoint(),{{credentials:"same-origin"}}),payload=await response.json();
-      var features=(payload.known_sites||[]).map(function(site){{return {{type:"Feature",properties:{{kind:site.kind,id:site.id,name:site.name,area_id:site.area_id||""}},geometry:site.geometry}};}});
-      var style={{version:8,sources:{{imagery:{{type:"raster",tiles:["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{{z}}/{{y}}/{{x}}"],tileSize:256,maxzoom:19}}}},layers:[{{id:"imagery",type:"raster",source:"imagery"}}]}};
-      var map=new maplibregl.Map({{container:"observation-draft-map",style:style,center:[lon,lat],zoom:15,maxPitch:85}});observationDraftMapState.map=map;
-      map.addControl(new maplibregl.NavigationControl(),"bottom-right");
-      map.on("load",function(){{map.addSource("draft-sites",{{type:"geojson",data:{{type:"FeatureCollection",features:features}}}});map.addLayer({{id:"draft-area-fill",type:"fill",source:"draft-sites",filter:["==",["get","kind"],"area"],paint:{{"fill-color":"#e9aa3b","fill-opacity":.08}}}});map.addLayer({{id:"draft-area-line",type:"line",source:"draft-sites",filter:["==",["get","kind"],"area"],paint:{{"line-color":"#e9aa3b","line-width":2,"line-dasharray":[3,2]}}}});map.addLayer({{id:"draft-micro-fill",type:"fill",source:"draft-sites",filter:["==",["get","kind"],"micro_area"],paint:{{"fill-color":"#16b8f4","fill-opacity":.2}}}});map.addLayer({{id:"draft-micro-line",type:"line",source:"draft-sites",filter:["==",["get","kind"],"micro_area"],paint:{{"line-color":"#16b8f4","line-width":2}}}});observationDraftMapState.marker=new maplibregl.Marker({{color:"#ef4444"}}).setLngLat([lon,lat]).addTo(map);label.textContent="Haz clic sobre una microárea para seleccionarla.";}});
-      map.on("click",function(event){{var rows=map.queryRenderedFeatures(event.point,{{layers:["draft-micro-fill"]}});if(!rows.length)return;var props=rows[0].properties||{{}};observationDraftMapState.selectedId=String(props.id||"");observationDraftMapState.selectedName=String(props.name||props.id||"");label.textContent="Microárea seleccionada: "+observationDraftMapState.selectedName;assign.disabled=!observationDraftMapState.selectedId;}});
-    }}
-    function assignObservationDraftSite() {{
-      var form=observationDraftMapState.form,id=observationDraftMapState.selectedId;if(!form||!id)return;var field=form.querySelector("[name='micro_area_id']");if(field){{field.value=id;field.dispatchEvent(new Event("change",{{bubbles:true}}));}}closeObservationDraftMap();
+      var lat=latField&&latField.value.trim()?Number(latField.value):NaN,lon=lonField&&lonField.value.trim()?Number(lonField.value):NaN;
+      var hasLocation=Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180;
+      var observationId=form.querySelector("[name='observation_id']")?.value||"",sourceId=observationId||form.querySelector("[name='draft_map_source_observation_id']")?.value||"";
+      var fullModal=document.getElementById("observation-map-draft"),modalId=fullModal.id;
+      var oldMap=window.rainmapperObservationMaps?.get(modalId);if(oldMap){{oldMap.remove();window.rainmapperObservationMaps.delete(modalId);}}
+      // Restore pristine controls, including when a drawing was cancelled by closing the map.
+      if(!fullModal.rainmapperControlTemplates)fullModal.rainmapperControlTemplates=['.observation-map-controls','.observation-map-footer','.observation-search-panel'].map(function(selector){{return {{selector:selector,node:fullModal.querySelector(selector).cloneNode(true)}};}});
+      fullModal.rainmapperControlTemplates.forEach(function(template){{fullModal.querySelector(template.selector).replaceWith(template.node.cloneNode(true));}});
+      var card=fullModal.querySelector('.observation-map-workspace');card.classList.remove('is-coordinate-editing','gis-inspecting');
+      var dataNode=fullModal.querySelector('.observation-site-map-data'),mapNode=fullModal.querySelector('.observation-site-map'),microId=form.querySelector("[name='micro_area_id']")?.value||"";
+      var label=observationId||window.rainmapperObservationMapWorkspace.t('draft');
+      dataNode.textContent=JSON.stringify({{lat:hasLocation?lat:null,lon:hasLocation?lon:null,location_missing:!hasLocation,observation_id:label,assigned_micro_area_id:microId}});
+      fullModal.querySelector('[data-observation-map-summary]').textContent=label+' · '+(hasLocation?lat.toFixed(6)+', '+lon.toFixed(6):window.rainmapperObservationMapWorkspace.t('point_missing'));
+      fullModal.querySelector('.observation-site-assignment [name=micro_area_id]').value=microId;
+      fullModal.querySelector('.observation-site-map-legend').hidden=!hasLocation;
+      if(hasLocation)fullModal.querySelector('.observation-site-map-legend a').href='https://www.google.com/maps?q='+lat+','+lon;
+      var source=document.getElementById('observation-map-'+sourceId.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''));
+      fullModal.querySelector('.observation-map-photo-strip')?.remove();var photo=source?.querySelector('.observation-map-photo-strip');if(photo)fullModal.querySelector('.modal-header').append(photo.cloneNode(true));
+      fullModal.querySelector('.observation-search-panel').hidden=true;fullModal.querySelector('.observation-search-results').replaceChildren();fullModal.querySelector('.observation-search-status').textContent='';
+      mapNode.removeAttribute('data-ready');mapNode.innerHTML='';fullModal.rainmapperDraftForm=form;
+      observationDraftFullState={{form:form,modal:fullModal,returnHash:'#'+(form.closest('.modal-layer')?.id||''),unsaved:!observationId}};
+      window.location.hash=modalId;
     }}
     var observationExifPreviewState = {{
       input: null,
@@ -9168,11 +9146,21 @@ def html_page(title: str, body: str, auto_refresh: bool = True, page_class: str 
       }}
     }});
     document.addEventListener("submit", function(event) {{
-      if(observationDraftFullState.unsaved&&observationDraftFullState.modal&&event.target.matches&&event.target.matches(".observation-coordinate-form")&&observationDraftFullState.modal.contains(event.target)){{
-        event.preventDefault();var draft=observationDraftFullState.form,lat=event.target.querySelector("[name='location_lat']").value,lon=event.target.querySelector("[name='location_lon']").value,altitude=event.target.querySelector("[name='altitude_m']").value;[["location_lat",lat],["location_lon",lon],["altitude_m",altitude],["location_input",lat+", "+lon],["location_source","manual_decimal"],["altitude_source","dem"],["source_type","personal_observation"],["source_label",""]].forEach(function(pair){{var field=draft.querySelector("[name='"+pair[0]+"']");if(field){{field.value=pair[1];field.dispatchEvent(new Event("change",{{bubbles:true}}));}}}});var returnHash=observationDraftFullState.returnHash;observationDraftFullState={{form:null,modal:null,returnHash:"",unsaved:false}};window.location.hash=returnHash||"";return;
+      if(observationDraftFullState.form&&observationDraftFullState.modal&&event.target.matches?.('.observation-coordinate-form')&&observationDraftFullState.modal.contains(event.target)){{
+        event.preventDefault();var draft=observationDraftFullState.form,fields=event.target.elements;
+        var changes={{location_lat:fields.location_lat.value,location_lon:fields.location_lon.value,altitude_m:fields.altitude_m.value,location_input:fields.location_lat.value+', '+fields.location_lon.value,location_source:'manual_decimal',altitude_source:fields.altitude_m.value?'dem':'',micro_area_id:fields.micro_area_id.value}};
+        Object.entries(changes).forEach(function(pair){{var field=draft.elements.namedItem(pair[0]);if(field)field.value=pair[1];}});
+        // Invalidate previous point evidence only after both coordinates are updated.
+        window.rainmapperObservationGIS?.coordinatesChanged(draft);
+        var recovery=draft.elements.namedItem('gis_recovery_json');if(recovery)recovery.value=fields.gis_recovery_json.value;
+        Object.keys(changes).forEach(function(name){{draft.elements.namedItem(name)?.dispatchEvent(new Event('change',{{bubbles:true}}));}});
+        window.rainmapperObservationGIS?.refresh(draft);
+        event.target.rainmapperCoordinateApplied?.();return;
       }}
-      if(observationDraftFullState.modal&&event.target.classList&&event.target.classList.contains("observation-site-assignment")&&observationDraftFullState.modal.contains(event.target)&&!event.target.querySelector("[name='new_site_kind']").value){{
-        event.preventDefault();var selected=event.target.querySelector("[name='micro_area_id']"),target=observationDraftFullState.form.querySelector("[name='micro_area_id']");if(selected&&target){{target.value=selected.value;target.dispatchEvent(new Event("change",{{bubbles:true}}));}}var returnHash=observationDraftFullState.returnHash;observationDraftFullState={{form:null,modal:null,returnHash:"",unsaved:false}};window.location.hash=returnHash||"";return;
+      if(observationDraftFullState.form&&observationDraftFullState.modal&&event.target.matches?.('.observation-site-assignment')&&observationDraftFullState.modal.contains(event.target)&&!event.target.elements.new_site_kind.value){{
+        event.preventDefault();var selected=event.target.elements.micro_area_id,target=observationDraftFullState.form.elements.namedItem('micro_area_id');
+        if(target){{target.value=selected.value;target.dispatchEvent(new Event('change',{{bubbles:true}}));}}
+        event.target.querySelector('[data-site-proposal]').textContent=window.rainmapperObservationMapWorkspace.t('site_assigned');event.target.querySelector('[data-site-assign]').hidden=true;return;
       }}
       if (event.target && event.target.querySelector("input[name='profile_return_tab']")) {{
         setProfileReturnTabs();
@@ -9189,7 +9177,7 @@ def html_page(title: str, body: str, auto_refresh: bool = True, page_class: str 
       rememberSpeciesModalNavigation(event);
     }}, true);
     document.addEventListener("click", function(event) {{
-      if(observationDraftFullState.modal&&observationDraftFullState.modal.contains(event.target)){{var draftClose=event.target.closest("[data-modal-history-close],.modal-backdrop");if(draftClose){{event.preventDefault();event.stopImmediatePropagation();var returnHash=observationDraftFullState.returnHash;observationDraftFullState={{form:null,modal:null,returnHash:"",unsaved:false}};window.location.hash=returnHash||"";return;}}}}
+      if(observationDraftFullState.modal&&observationDraftFullState.modal.contains(event.target)){{var draftClose=event.target.closest("[data-modal-history-close],.modal-backdrop");if(draftClose){{event.preventDefault();event.stopImmediatePropagation();var returnHash=observationDraftFullState.returnHash;delete observationDraftFullState.modal.rainmapperDraftForm;observationDraftFullState={{form:null,modal:null,returnHash:"",unsaved:false}};window.location.hash=returnHash||"";return;}}}}
       closeSpeciesModalWithHistory(event);
       if (event.defaultPrevented) {{
         return;
@@ -9200,8 +9188,6 @@ def html_page(title: str, body: str, auto_refresh: bool = True, page_class: str 
       if(photoFullscreenButton){{event.preventDefault();openObservationPhotoFullscreen(photoFullscreenButton);return;}}
       var draftMapButton=event.target.closest("[data-observation-draft-map]");
       if(draftMapButton){{event.preventDefault();openObservationDraftMap(draftMapButton.closest("form"));return;}}
-      if(event.target.closest("[data-observation-draft-map-close]")){{event.preventDefault();closeObservationDraftMap();return;}}
-      if(event.target.closest("[data-observation-draft-map-assign]")){{event.preventDefault();assignObservationDraftSite();return;}}
       if(event.target.closest("[data-image-replace-cancel]")){{event.preventDefault();document.getElementById("observation-image-replace-modal").hidden=true;return;}}
       var replaceAction=event.target.closest("[data-image-replace-action]");if(replaceAction&&!replaceAction.disabled){{event.preventDefault();document.getElementById("observation-image-replace-modal").hidden=true;applySelectedObservationExifPreview(replaceAction.dataset.imageReplaceAction,observationExifPreviewState.pendingMode);return;}}
       var exifPreviewCancel = event.target.closest("[data-observation-exif-preview-cancel]");
@@ -24967,10 +24953,30 @@ class RainmapperHandler(BaseHTTPRequestHandler):
                     raise ValueError("Valid latitude and longitude are required.") from exc
                 if not (-90 <= lat <= 90 and -180 <= lon <= 180):
                     raise ValueError("Coordinates are outside the valid latitude/longitude range.")
-                dem_result = mushroom_gis_lab.sample_dem(lon, lat, None)
-                if dem_result.get("status") != "ok":
-                    raise ValueError(f"DEM altitude could not be recovered: {dem_result.get('status', 'unknown error')}.")
-                altitude_m = round(float(dem_result["elevation_m"]))
+                from rainmapper_core.mushroom_gis_recovery import valid_recovery
+                report_text = catalog_form_string(form, "gis_recovery_json")
+                report = {}
+                if report_text:
+                    if len(report_text.encode("utf-8")) > 60000:
+                        raise ValueError("GIS recovery result is too large.")
+                    report = valid_recovery(json.loads(report_text), {"lat": lat, "lon": lon})
+                    if not report:
+                        raise ValueError("GIS recovery does not match the selected point.")
+                if report and report.get("altitude_m") is not None:
+                    altitude_m = round(float(report["altitude_m"]))
+                else:
+                    dem_result = mushroom_gis_lab.sample_dem(lon, lat, None)
+                    if dem_result.get("status") != "ok":
+                        raise ValueError(f"DEM altitude could not be recovered: {dem_result.get('status', 'unknown error')}.")
+                    altitude_m = round(float(dem_result["elevation_m"]))
+                if "micro_area_id" in form:
+                    micro_id = catalog_form_string(form, "micro_area_id")
+                    if micro_id:
+                        sites = mushroom_known_sites.load_payload()
+                        if not any(str(row.get("micro_area_id", "")) == micro_id and not row.get("archived")
+                                   for row in sites.get("micro_areas", []) if isinstance(row, dict)):
+                            raise ValueError(f"Micro-area {micro_id} was not found or is archived.")
+                    observation["micro_area_id"] = micro_id or None
                 location = observation.get("location") if isinstance(observation.get("location"), dict) else {}
                 if (location.get("lat"), location.get("lon")) != (lat, lon):
                     location.update(precision_m=0, precision_origin="legacy_default_zero")
@@ -24983,11 +24989,14 @@ class RainmapperHandler(BaseHTTPRequestHandler):
                 observation["location"] = location
                 # GIS evidence is tied to its sampled point. Keep field notes,
                 # but discard recovery from the old coordinates before validation.
-                from rainmapper_core.mushroom_gis_recovery import valid_recovery
                 context = observation.get("site_context")
                 if isinstance(context, dict) and context.get("gis_recovery"):
                     if not valid_recovery(context["gis_recovery"], location):
                         context.pop("gis_recovery", None)
+                if report:
+                    context = dict(context) if isinstance(context, dict) else {}
+                    context["gis_recovery"] = report
+                    observation["site_context"] = context
                 observation["altitude"] = {
                     "meters": altitude_m,
                     "source": "dem",

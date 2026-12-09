@@ -1,0 +1,75 @@
+.modal-layer.observation-map-layer{padding:12px;box-sizing:border-box}
+html:has(.observation-map-layer:target),body:has(.observation-map-layer:target){overflow:hidden;max-width:100%;min-width:0}
+.observation-map-workspace [hidden]{display:none!important}
+.modal-card.observation-map-workspace {
+  width:calc(100vw - 24px);max-width:none;height:calc(100dvh - 24px);max-height:none;
+  padding:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:0;overflow:hidden;
+  border:1px solid var(--line,#ccd5dd);border-radius:14px;background:var(--card,#fff);
+  box-shadow:0 24px 80px #0007;color:var(--fg,#18232c);
+}
+.modal-card.observation-map-workspace>.modal-header,
+.modal-card.observation-map-workspace.gis-inspecting>.modal-header {
+  display:flex;align-items:center;gap:16px;margin:0;padding:12px 18px;border-bottom:1px solid var(--line,#ccd5dd);
+}
+.modal-card.observation-map-workspace>.modal-header>div:first-child{flex:1;align-self:center;min-width:0}
+.modal-card.observation-map-workspace>.modal-header h2{font-size:19px;margin:0 0 3px}
+.observation-map-workspace [data-observation-map-summary]{margin:0;font-size:12px;color:var(--muted,#55616a);overflow-wrap:anywhere}
+.modal-card.observation-map-workspace>.modal-header>.observation-map-photo-strip{flex:none;margin:0;order:-1}
+.observation-map-workspace .observation-map-photo-strip .observation-photo-link{width:52px;height:52px;border-radius:9px}
+.modal-card.observation-map-workspace>.modal-header>[data-modal-history-close]{margin:0;flex:none}
+.observation-map-workspace>.observation-site-map-shell{height:auto;min-height:0;border:0;border-radius:0}
+.observation-map-workspace>.observation-map-footer{padding:10px 16px;background:var(--card,#fff);border-top:1px solid var(--line,#ccd5dd);max-height:34dvh;overflow:auto}
+.observation-map-workspace .observation-coordinate-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 8px}
+.observation-map-workspace .observation-coordinate-toolbar button{min-height:36px;font-size:12px;padding:7px 12px;border-radius:8px}
+.observation-map-workspace:not(.is-coordinate-editing) [data-coordinate-confirm],
+.observation-map-workspace:not(.is-coordinate-editing) [data-coordinate-cancel]{display:none}
+.observation-map-workspace .observation-coordinate-toolbar [data-coordinate-value]{flex:1;min-width:180px;font-size:12px;color:var(--muted,#55616a)}
+.observation-map-workspace .observation-site-assignment{margin:0;padding:0;border:0;background:none}
+.observation-map-workspace .observation-site-modes{gap:4px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:3px}
+.observation-map-workspace .observation-site-modes button{flex:none;border-radius:7px;font-size:12px;padding:7px 10px;min-height:34px}
+.observation-map-workspace .observation-site-context{margin-top:5px;padding-top:7px;min-height:32px;font-size:13px;border-color:var(--line,#ccd5dd)}
+.observation-map-workspace .observation-site-context p{color:var(--muted,#55616a)}
+.observation-map-workspace .observation-site-context button{padding:8px 14px;border-radius:8px}
+.observation-map-workspace.is-coordinate-editing .observation-site-assignment{display:none}
+.observation-map-workspace .observation-site-map-legend{left:12px;right:auto;top:auto;bottom:12px;max-width:calc(100% - 78px);padding:8px 12px;gap:10px;background:var(--card,#fff);color:var(--fg,#18232c);border-color:var(--line,#ccd5dd);border-radius:9px;box-shadow:0 3px 14px #0002}
+.observation-map-workspace .observation-site-map-legend a{font-size:11px;padding:4px 8px;min-height:0}
+.observation-map-workspace .observation-map-controls{top:12px;right:12px;gap:6px}
+.observation-map-workspace .observation-map-control{width:42px;height:42px;border-radius:9px;background:var(--card,#fff);color:var(--fg,#18232c);border-color:var(--line,#ccd5dd);box-shadow:0 3px 12px #0002}
+.observation-map-workspace .observation-map-control[aria-pressed=true],.observation-map-workspace .observation-map-control[aria-expanded=true]{background:#e2f5ff;color:#006e9d;border-color:#65bfea}
+.observation-map-workspace .observation-layer-panel{right:50px;background:var(--card,#fff);color:var(--fg,#18232c);border-color:var(--line,#ccd5dd);border-radius:10px;box-shadow:0 8px 28px #0003}
+.observation-map-workspace .observation-layer-panel button{color:inherit}
+.observation-map-workspace .observation-layer-panel button.active{background:#e2f5ff;color:#006e9d}
+.observation-map-workspace .observation-site-map-shell .maplibregl-ctrl-top-left{top:12px}
+.observation-map-workspace .observation-map-gis-panel{position:absolute;left:12px;top:12px;z-index:5;width:min(340px,calc(100% - 78px));max-height:calc(100% - 70px);box-shadow:0 8px 28px #0004}
+.observation-search-panel{position:absolute;top:12px;right:64px;z-index:6;width:min(390px,calc(100% - 80px));box-sizing:border-box;padding:14px;background:var(--card,#fff);color:var(--fg,#18232c);border:1px solid var(--line,#ccd5dd);border-radius:12px;box-shadow:0 10px 32px #0004}
+.observation-search-panel[hidden]{display:none}
+.observation-search-panel label{display:block;font-size:13px;font-weight:650;margin-bottom:8px}
+.observation-search-row{display:flex;gap:7px}
+.observation-search-row input{min-width:0;flex:1;width:100%;font-size:14px;padding:10px;border-radius:8px;box-sizing:border-box}
+.observation-search-row button{padding:8px 12px;border-radius:8px}
+.observation-search-status{font-size:12px;color:var(--muted,#55616a);margin:10px 0;line-height:1.5}
+.observation-search-results{display:grid;gap:6px;max-height:min(310px,42dvh);overflow:auto}
+.observation-search-results button{text-align:left;white-space:normal;line-height:1.4;padding:9px 10px;font-size:13px;border-radius:7px}
+.observation-search-credit{font-size:11px;margin:10px 0 0;color:var(--muted,#55616a)}
+.observation-search-marker{padding:5px 9px;background:#fff;color:#143448;border:2px solid #148cbe;border-radius:8px;font-size:12px;box-shadow:0 3px 12px #0004;max-width:230px}
+.observation-point-preview{position:absolute;left:12px;top:12px;z-index:5;width:min(330px,calc(100% - 80px));box-sizing:border-box;padding:14px;border-radius:12px;background:var(--card,#fff);color:var(--fg,#18232c);border:1px solid var(--line,#ccd5dd);box-shadow:0 8px 28px #0004;max-height:calc(100% - 70px);overflow:auto;font-size:13px}
+.observation-point-preview[hidden]{display:none}
+.observation-point-preview h3{margin:0 0 10px;font-size:14px}.observation-point-preview p{margin:7px 0;line-height:1.45}
+.observation-point-preview select{max-width:100%;margin-top:7px}.observation-point-preview dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;margin:10px 0}
+.observation-point-preview dd{margin:0;overflow-wrap:anywhere}.observation-point-preview dt{color:var(--muted,#55616a)}
+.observation-point-preview small{display:block;color:var(--muted,#55616a);line-height:1.4}
+@media(max-width:700px){
+  .modal-layer.observation-map-layer{padding:0}
+  .modal-card.observation-map-workspace{width:100vw;height:100dvh;border:0;border-radius:0}
+  .modal-card.observation-map-workspace>.modal-header,.modal-card.observation-map-workspace.gis-inspecting>.modal-header{padding:8px 10px;gap:9px}
+  .observation-map-workspace .observation-map-photo-strip .observation-photo-link{width:38px;height:38px}
+  .modal-card.observation-map-workspace>.modal-header h2{font-size:16px}
+  .observation-map-workspace>.observation-map-footer{padding:8px 10px}
+  .observation-map-workspace .observation-site-map-legend{bottom:56px;left:8px;font-size:11px;gap:6px;max-width:calc(100% - 65px)}
+  .observation-map-workspace .observation-site-map-legend a{display:none}
+  .observation-map-workspace .observation-map-controls{right:8px;top:8px}
+  .observation-map-workspace .observation-map-control{width:36px;height:36px}
+  .observation-search-panel{right:52px;top:8px;width:calc(100% - 60px);padding:11px}
+  .observation-map-workspace .observation-coordinate-toolbar [data-coordinate-value]{flex-basis:100%}
+  .observation-point-preview{left:8px;top:8px;width:calc(100% - 60px);max-height:calc(100% - 65px);padding:10px}
+}

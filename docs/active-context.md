@@ -1,10 +1,31 @@
-# Contexto activo — actualización del 08/12/2026
+# Contexto activo — actualización del 09/12/2026
 
 Leer con [codex-start-here.md](codex-start-here.md); [todo.md](todo.md) sólo para
-ampliar pendientes. La corrección meteorológica del 07/11 está entregada. La
-ampliación de coordenadas de ambos mapas, el contador de segundos y la espera
-Photon de 60 s están publicados en **HA 0.2.342**, por petición del usuario tras
-las pruebas locales. **Instalación en HA real pendiente**, a cargo del usuario.
+ampliar pendientes. Última publicación comprobada: **HA 0.2.343**, del 09/12,
+con el mapa de observaciones ampliado y apertura sin coordenadas previas.
+Incluye las búsquedas de coordenadas y espera Photon de 60 s de 0.2.342.
+**Instalación en HA real pendiente**, a cargo del usuario.
+
+## Mapa de observaciones — publicado en 0.2.343 el 09/12
+
+Implementado el mapa ampliado, buscador de lugares/coordenadas y aplicación
+conjunta al borrador de coordenadas, microárea y GIS/DEM. Confirmar y asignar una
+microárea mantienen abierto el mapa; cerrar vuelve al formulario. Crear, editar
+y duplicar usan el mismo espacio. Las acciones de geometría guardan el setal sin
+guardar ni descartar el borrador de observación.
+
+HA local reconstruido, paridad de archivos comprobada y flujo validado en
+navegador, escritorio y móvil. Consulta GIS real del punto de la captura correcta.
+Mapa permite abrir una observación con coordenadas vacías,
+encuadra la microárea o los setales y activa la elección de punto sin inventar
+coordenadas. Smoke final de release sobre todo el código: **2.195 tests, 55
+omitidos**, exit 0 (Python: **101,707 s**). Tras el bump se reconstruyó HA local,
+se verificaron siete archivos efectivos y se repitió el recorrido de navegador,
+incluido el clic real desde una observación vacía.
+Publicado por petición expresa del usuario («pues publicamos, no?»).
+No se ha actualizado HA real ni el worker.
+[Resultado, límites y pruebas](reports/observation-map-local-2026-12-09.md).
+[Recibo de publicación](reports/release-ha-0.2.343-2026-12-09.md).
 
 ## Estado operativo y evidencia
 
@@ -28,20 +49,20 @@ las pruebas locales. **Instalación en HA real pendiente**, a cargo del usuario.
 - **Última instalación HA confirmada: 0.2.341**, indicada por el usuario el 07/11:
   «ya esta instalada y ha funcionado». No se inspeccionó remotamente HA real
   ni se recibió su log completo; los tiempos y recuentos siguientes son locales.
-- **Publicación comprobada el 08/12: `0.2.342` y `latest`**, amd64/arm64, digest
-  `sha256:f91a5df71cddd75f081515b0022d49a31a5c7684632ca7ccbb31217526a79512`.
-  Smoke final: 2.194 tests, 55 omitidos, exit 0; batería Python en 136,686 s.
-  Imagen local reconstruida tras el bump y navegador correcto en ambos mapas.
+- **Publicación comprobada el 09/12: `0.2.343` y `latest`**, amd64/arm64, digest
+  `sha256:889ae3e5fd55410fca50d21eb764fcf3a519abd92fb8d3051a820a20e5634b98`.
+  Smoke final: 2.195 tests, 55 omitidos, exit 0; batería Python en 101,707 s.
+  Imagen local reconstruida tras el bump y navegador correcto en observaciones.
   Rama principal **`inicial`**, destino `origin/inicial`; LLM separado.
-  [Informe y recibo de release](reports/release-ha-0.2.342-2026-12-08.md).
+  [Informe y recibo de release](reports/release-ha-0.2.343-2026-12-09.md).
 - HA local: `rainmapper-local-rainmapper-ha-ui-1`,
   [panel](http://127.0.0.1:8101/) y
   [setales](http://127.0.0.1:8101/mushrooms/known-sites).
-  Reconstruida y recreada el 08/12 tras el bump 0.2.342, con montajes, credenciales
-  y opciones conservados; `docker inspect` confirma ejecución y etiqueta 0.2.342.
-  Imagen `sha256:e75d1a2ad6b1627d8a272e6c72990e1dfdd9f788e85690e3faf059df03ff3d1c`.
-  Siete archivos efectivos coinciden con el worktree de release.
-  La etiqueta visible `local-ha-ui` no representa una versión HA distinta.
+  Reconstruida y recreada el **09/12** con el mapa de observaciones del worktree,
+  conservando montajes y entorno. Imagen
+  `sha256:fca8eea202e9f6dfa210ec5e0fae50622bcf4d540c156bfaa22114a71e2559ad`.
+  Siete archivos efectivos coinciden con el worktree probado en navegador.
+  Metadatos de versión 0.2.343; la etiqueta visible continúa siendo `local-ha-ui`.
 - Configuración local guardada: `max_threads: 1`, agenda desactivada
   (`rainmapper-local/options.local-ha-ui.json`). HA real usa 1 según el usuario;
   el **default para nuevas instalaciones** de `rainmapper-app/config.yaml` sigue
