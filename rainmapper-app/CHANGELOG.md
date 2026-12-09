@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.343
+
+- Expand the observation map into a responsive workspace shared by new, edited and duplicated observations.
+- Add place search with a 60-second timeout and elapsed counter; resolve decimal and degrees/minutes/seconds coordinates locally.
+- Apply coordinates, the containing microarea and recovered GIS/DEM together to the observation draft while keeping the map open and preserving manual evidence.
+- Open the map for observations with empty coordinates, frame known sites and let the user choose a point without saving a placeholder location.
+- Preserve the observation draft when assigning microareas or editing site geometry, and discard stale GIS responses after changing the selected point.
+
 ## 0.2.342
 
 - Resolve decimal and degrees/minutes/seconds coordinates locally in both the rain map and known-sites map with `coordinateQuery`; validate input before querying Photon.

@@ -127,6 +127,8 @@ check_ha_app_contains_only_ha_specific_code() {
       ! -name observation-gis.js \
       ! -name observation-gbif-import.js \
       ! -name observation-map-gis.js \
+      ! -name observation-map-workspace.js \
+      ! -name observation-map-workspace.css \
       ! -name __pycache__ \
       -print
   )"
@@ -171,6 +173,7 @@ check_js_syntax() {
   node --check local-apps/gbif/code/gbif-export.js
   node --check rainmapper-app/app/observation-gis.js
   node --check rainmapper-app/app/observation-map-gis.js
+  node --check rainmapper-app/app/observation-map-workspace.js
   node --check rainmapper_core/viewers/leaflet-viewer/app.js
   node --check rainmapper_core/viewers/leaflet-viewer/config.js
   node --check rainmapper_core/viewers/maplibre-viewer/app.js

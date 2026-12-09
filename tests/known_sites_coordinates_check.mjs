@@ -5,6 +5,7 @@ import vm from 'node:vm';
 // Exercise the actual browser parser without a map, network or duplicate parser.
 for(const [file,nextFunction] of [
   ['../rainmapper-app/app/known-sites.js','showPlace'],
+  ['../rainmapper-app/app/observation-map-workspace.js','attachSearch'],
   ['../rainmapper_core/viewers/maplibre-viewer/app.js','renderPlaceSearch'],
 ]){
 const source=fs.readFileSync(new URL(file,import.meta.url),'utf8');
@@ -53,3 +54,22 @@ for(const query of ['Girona',"Coll de l'Àliga",'Carrer 41',"L'Hospitalet de l'I
 }
 console.log(`PASS ${file}: ${valid.length} valid decimal/DMS inputs, ${invalid.length} invalid inputs, 4 place names`);
 }
+
+// Microarea assignment uses full geometry, independent of visible map tiles.
+const context=vm.createContext({window:{},document:{getElementById:()=>({textContent:'{}'})}});
+vm.runInContext(fs.readFileSync(new URL('../rainmapper-app/app/observation-map-workspace.js',import.meta.url),'utf8'),context);
+const contains=context.window.rainmapperObservationMapWorkspace.containsPoint;
+const outer=[[0,0],[4,0],[4,4],[0,4],[0,0]],hole=[[1,1],[3,1],[3,3],[1,3],[1,1]];
+const polygon={type:'Polygon',coordinates:[outer,hole]};
+for(const [lng,lat,expected] of [[.5,.5,true],[2,2,false],[0,2,true],[1,2,true],[5,2,false]])assert.equal(contains(polygon,{lat,lng}),expected);
+assert.equal(contains({type:'MultiPolygon',coordinates:[polygon.coordinates,[[[5,5],[6,5],[6,6],[5,6],[5,5]]]]},{lat:5.5,lng:5.5}),true);
+assert.equal(contains({type:'LineString',coordinates:outer},{lat:2,lng:2}),false);
+console.log('PASS observation microarea geometry: polygon holes, boundaries, multipolygons and unsupported geometry');
+
+const view=context.window.rainmapperObservationMapWorkspace.initialView;
+const sites=[{kind:'micro_area',id:'chosen',geometry:polygon}];
+assert.deepEqual(JSON.parse(JSON.stringify(view({location_missing:true,known_sites:sites,assigned_micro_area_id:'chosen'},{}).bounds)),[[0,0],[4,4]]);
+assert.equal(view({location_missing:true,known_sites:sites},{}).maxZoom,9);
+assert.deepEqual(JSON.parse(JSON.stringify(view({location_missing:true,known_sites:[]},{}).center)),[1.7,41.8]);
+assert.deepEqual(JSON.parse(JSON.stringify(view({location_missing:false},{lat:0,lon:0}).center)),[0,0]);
+console.log('PASS empty observation camera: selected microarea, all sites, empty catalog fallback and valid zero coordinates');

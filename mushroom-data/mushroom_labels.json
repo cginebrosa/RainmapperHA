@@ -9251,5 +9251,215 @@
     "en": "Update failed",
     "es": "Actualización fallida",
     "ca": "Actualització fallida"
+  },
+  "ui.observation_map_search": {
+    "es": "Buscar",
+    "ca": "Cercar",
+    "en": "Search"
+  },
+  "ui.observation_map_online": {
+    "es": "Búsqueda online",
+    "ca": "Cerca en línia",
+    "en": "Online search"
+  },
+  "ui.observation_map_point_start": {
+    "es": "Cambiar ubicación",
+    "ca": "Canviar ubicació",
+    "en": "Change location"
+  },
+  "ui.observation_map_point_apply": {
+    "es": "Aplicar ubicación",
+    "ca": "Aplicar ubicació",
+    "en": "Apply location"
+  },
+  "ui.observation_map_point_cancel": {
+    "es": "Cancelar",
+    "ca": "Cancel·lar",
+    "en": "Cancel"
+  },
+  "ui.observation_map_point_persist_warning": {
+    "es": "Esta acción modifica la observación guardada.",
+    "ca": "Aquesta acció modifica l’observació desada.",
+    "en": "This changes the saved observation."
+  },
+  "ui.observation_map_point_hint": {
+    "es": "Pulsa un punto del mapa para situar la observación.",
+    "ca": "Prem un punt del mapa per situar l’observació.",
+    "en": "Click a point on the map to locate the observation."
+  },
+  "ui.observation_map_point_loading": {
+    "es": "Consultando GIS / DEM…",
+    "ca": "Consultant GIS / DEM…",
+    "en": "Loading GIS / DEM…"
+  },
+  "ui.observation_map_point_failed": {
+    "es": "No se pudo recuperar GIS / DEM. Pulsa de nuevo el punto para reintentar.",
+    "ca": "No s’ha pogut recuperar GIS / DEM. Torna a prémer el punt per reintentar-ho.",
+    "en": "Could not retrieve GIS / DEM. Click the point again to retry."
+  },
+  "ui.observation_map_point_ready": {
+    "es": "Ubicación preparada",
+    "ca": "Ubicació preparada",
+    "en": "Location ready"
+  },
+  "ui.observation_map_point_applied": {
+    "es": "Ubicación aplicada al borrador. Puedes seguir en el mapa o cerrar para guardar la observación.",
+    "ca": "Ubicació aplicada a l’esborrany. Pots seguir al mapa o tancar per desar l’observació.",
+    "en": "Location applied to the draft. Continue on the map or close it to save the observation."
+  },
+  "ui.observation_map_point_draft_hint": {
+    "es": "Coordenadas, microárea y GIS/DEM se aplicarán al borrador; se guardarán al guardar la observación.",
+    "ca": "Les coordenades, la microàrea i GIS/DEM s’aplicaran a l’esborrany; es desaran en desar l’observació.",
+    "en": "Coordinates, microarea and GIS/DEM will be applied to the draft and saved when you save the observation."
+  },
+  "ui.observation_map_micro_none": {
+    "es": "Sin microárea en este punto",
+    "ca": "Sense microàrea en aquest punt",
+    "en": "No microarea at this point"
+  },
+  "ui.observation_map_micro_multiple": {
+    "es": "Varias microáreas: elige una",
+    "ca": "Diverses microàrees: tria’n una",
+    "en": "Multiple microareas: choose one"
+  },
+  "ui.observation_map_micro_label": {
+    "es": "Microárea",
+    "ca": "Microàrea",
+    "en": "Microarea"
+  },
+  "ui.observation_map_altitude": {
+    "es": "Altitud DEM",
+    "ca": "Altitud DEM",
+    "en": "DEM elevation"
+  },
+  "ui.observation_map_hosts": {
+    "es": "Árboles",
+    "ca": "Arbres",
+    "en": "Trees"
+  },
+  "ui.observation_map_forest": {
+    "es": "Bosque",
+    "ca": "Bosc",
+    "en": "Forest"
+  },
+  "ui.observation_map_soil": {
+    "es": "Suelo",
+    "ca": "Sòl",
+    "en": "Soil"
+  },
+  "ui.observation_map_habitat": {
+    "es": "Hábitat",
+    "ca": "Hàbitat",
+    "en": "Habitat"
+  },
+  "ui.observation_map_missing": {
+    "es": "Sin datos",
+    "ca": "Sense dades",
+    "en": "No data"
+  },
+  "ui.observation_map_gis_gaps": {
+    "es": "Capas sin datos",
+    "ca": "Capes sense dades",
+    "en": "Layers without data"
+  },
+  "ui.observation_map_site_select": {
+    "es": "Seleccionar microárea",
+    "ca": "Seleccionar microàrea",
+    "en": "Select microarea"
+  },
+  "ui.observation_map_site_new_area": {
+    "es": "Nueva área",
+    "ca": "Nova àrea",
+    "en": "New area"
+  },
+  "ui.observation_map_site_edit_area": {
+    "es": "Editar área",
+    "ca": "Editar àrea",
+    "en": "Edit area"
+  },
+  "ui.observation_map_site_new_micro": {
+    "es": "Nueva microárea",
+    "ca": "Nova microàrea",
+    "en": "New microarea"
+  },
+  "ui.observation_map_site_edit_micro": {
+    "es": "Editar microárea",
+    "ca": "Editar microàrea",
+    "en": "Edit microarea"
+  },
+  "ui.observation_map_site_hint": {
+    "es": "Pulsa una microárea para seleccionarla.",
+    "ca": "Prem una microàrea per seleccionar-la.",
+    "en": "Click a microarea to select it."
+  },
+  "ui.observation_map_site_assign": {
+    "es": "Asignar a la observación",
+    "ca": "Assignar a l’observació",
+    "en": "Assign to observation"
+  },
+  "ui.observation_map_site_assigned": {
+    "es": "Microárea aplicada al borrador",
+    "ca": "Microàrea aplicada a l’esborrany",
+    "en": "Microarea applied to the draft"
+  },
+  "ui.observation_map_draft": {
+    "es": "Nueva observación sin guardar",
+    "ca": "Nova observació sense desar",
+    "en": "New unsaved observation"
+  },
+  "ui.observation_map_search_empty": {
+    "es": "No se encontraron lugares.",
+    "ca": "No s’han trobat llocs.",
+    "en": "No places found."
+  },
+  "ui.observation_map_search_error": {
+    "es": "No se pudo completar la búsqueda. Inténtalo de nuevo.",
+    "ca": "No s’ha pogut completar la cerca. Torna-ho a provar.",
+    "en": "Could not complete the search. Try again."
+  },
+  "ui.observation_map_search_choose": {
+    "es": "Elige un lugar para centrar el mapa.",
+    "ca": "Tria un lloc per centrar el mapa.",
+    "en": "Choose a place to centre the map."
+  },
+  "ui.observation_map_search_label": {
+    "es": "Lugar o coordenadas",
+    "ca": "Lloc o coordenades",
+    "en": "Place or coordinates"
+  },
+  "ui.observation_map_site_failed": {
+    "es": "No se pudo guardar el setal.",
+    "ca": "No s’ha pogut desar el setal.",
+    "en": "Could not save the site."
+  },
+  "ui.observation_map_site_contains_point": {
+    "es": "La microárea debe contener el punto de la observación.",
+    "ca": "La microàrea ha de contenir el punt de l’observació.",
+    "en": "The microarea must contain the observation point."
+  },
+  "ui.observation_map_site_saving": {
+    "es": "Guardando setal…",
+    "ca": "Desant el setal…",
+    "en": "Saving site…"
+  },
+  "ui.observation_map_site_saved": {
+    "es": "Setal guardado. La observación sigue en el borrador.",
+    "ca": "Setal desat. L’observació continua a l’esborrany.",
+    "en": "Site saved. The observation remains a draft."
+  },
+  "ui.observation_map_site_refresh_failed": {
+    "es": "El setal se guardó, pero no se pudo refrescar el mapa.",
+    "ca": "El setal s’ha desat, però no s’ha pogut actualitzar el mapa.",
+    "en": "The site was saved, but the map could not be refreshed."
+  },
+  "ui.observation_map_point_missing": {
+    "es": "Ubicación pendiente: elige un punto en el mapa",
+    "ca": "Ubicació pendent: tria un punt al mapa",
+    "en": "Location pending: choose a point on the map"
+  },
+  "ui.observation_map_point_set": {
+    "es": "Elegir ubicación",
+    "ca": "Triar ubicació",
+    "en": "Choose location"
   }
 }
