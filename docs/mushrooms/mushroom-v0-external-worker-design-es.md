@@ -1,5 +1,12 @@
 # Plataforma privada de computo externo para reconstruccion y ML
 
+**Actualización de diseño 09/12/2026:** [retención y presupuesto de selección
+histórica](#85-caché-de-selección-histórica--09122026), instalados en el worker
+1.1.7 tras reconstrucción, paridad y pruebas dentro de la imagen. La selección
+lanzada después por el usuario terminó correctamente en HA real, con recepción
+y activación verificadas. Los estados de versiones e instalaciones
+de la introducción siguiente son el snapshot histórico de agosto.
+
 Estado: **reconstrucción y entrenamiento altitude V2 validados en HA+M1; Biology V3 empaquetado solo para benchmark local, sin job ni modelo operativo**
 
 Fecha inicial: 2026-07-18
@@ -1314,6 +1321,130 @@ incremental compleja sin esa medicion.
   grandes bajo `/share` se evaluara su impacto en backups; los artefactos
   voluminosos podrian usar una ruta privada bajo `/media` o almacenamiento
   privado adicional, manteniendo en HA el indice y los hashes.
+
+### 8.5 Caché de selección histórica — 09/12/2026
+
+[VIGENTE · DISEÑO; instalado en worker 1.1.7 el 09/12/2026]
+
+La evaluación de selección/comparación conserva ajustes temporales privados
+para reutilizarlos entre trabajos. Estos modelos no son el catálogo de modelos
+operativos instalado en HA. Una historia de evaluación puede necesitar muchos
+ajustes: candidatos científicos y particiones temporales distintos. Cambiar sólo
+la población evaluada no debe invalidar un ajuste con idénticos datos de entrenamiento.
+
+**Almacenamiento y autoridad.** El worker mantiene `units.sqlite` y
+`comparison.sqlite` en `competing-history/<storage_coordinator_id>/`, dentro de
+su volumen persistente. El coordinador primario usa el sufijo vacío por
+compatibilidad; cada adicional usa su identificador de almacenamiento. Son cachés
+derivadas, separadas por coordinador. La limpieza nunca modifica observaciones,
+credenciales, datasets originales, modelos operativos ni evidencia publicada en HA.
+No se ejecuta desde un clic del mapa, heartbeat o fallo de conexión.
+
+**Retención: dos historias como máximo.**
+
+1. En reposo se conservan las dos últimas historias completadas localmente.
+2. Al empezar una historia nueva se conserva la última completada y se reserva
+   el segundo lugar para la preparación actual. No se conserva una tercera
+   generación completa como respaldo adicional.
+3. Las unidades terminadas se anotan por revisión en `retention_units`. Una
+   interrupción conserva ese avance al reanudar la misma revisión. Una revisión
+   distinta abandona ese avance; una unidad aún no anotada puede tener que
+   repetirse. El diario respeta el máximo existente de 10.000 unidades por historia.
+4. `retention_completed` registra la finalización sólo después de validar la
+   comparación y escribir su salida. Finalización local no equivale a recibo de
+   promoción en HA. Si se solicita una historia antigua aún retenida, se protege
+   junto con la última completada mientras se reproduce.
+5. Antes y después del trabajo se derivan las referencias de las historias
+   conservadas. Se validan sus metadatos antes de borrar, sin deserializar modelos.
+   Una transacción SQLite sobre ambas bases retira historias antiguas, paneles,
+   recetas, unidades, alias y ajustes no referenciados. Los ajustes compartidos
+   sobreviven mientras al menos una historia retenida los necesite.
+6. La migración de cachés sin diario parte del orden de inserción de sus últimas
+   historias guardadas; ese dato no prueba recepción en HA. La evidencia activa
+   publicada sigue en HA aunque se retire su caché privada. Pedir de nuevo una
+   historia retirada puede exigir reconstruirla mediante el trabajo correspondiente.
+
+SQLite reutiliza las páginas liberadas; no se borra el fichero entero ni se
+ejecuta `VACUUM`. Por eso el tamaño físico puede permanecer igual tras una
+limpieza correcta. La caché de inputs meteorológicos conserva su contrato propio;
+no se vacía para liberar modelos.
+
+**Presupuestos por coordinador.**
+
+| Recurso | Límite |
+| --- | --- |
+| Payload agregado de ajustes históricos comprimidos | **128 MiB** por defecto; opción 64 MiB |
+| Modelo individual sin comprimir | 32 MiB |
+| Paquete de modelo comprimido | 8 MiB |
+| Base `units.sqlite`, compartida con unidades e inputs | 256 MiB; la admisión de modelos deja una reserva de 32 MiB |
+| Base independiente `comparison.sqlite` | 96 MiB |
+| Historias retenidas | Dos, contando la preparación en curso |
+
+Los **128 MiB de modelos están incluidos en los 256 MiB de `units.sqlite`**:
+el resto de esa base contiene unidades e inputs. `comparison.sqlite` es una
+base distinta; los dos archivos principales suman un techo de **352 MiB por
+coordinador**, excluyendo diarios transaccionales y otros datos del volumen.
+No debe describirse 256 MiB como límite total de todas las bases del worker.
+
+La variable del contenedor `RAINMAPPER_HISTORY_FIT_CACHE_MIB` admite únicamente
+`64` o `128`; `rainmapper-local/docker-compose.worker.yml` la propaga con default
+128. Es una opción de proceso aplicada a cada caché de coordinador, no una bolsa
+global compartida. Cambiarla exige recrear el contenedor cuando se autorice,
+conservando exactamente sus destinos persistidos. Aplicada con valor 128 al worker
+1.1.7 tras autorización expresa del usuario el 09/12. Estos límites son de disco;
+no reservan esa cantidad de RAM ni aumentan los presupuestos de HA.
+
+**Motivo y alternativas.** La inspección del 09/12 encontró 2.083 ajustes y
+63,9444 MiB acumulados, frente al límite anterior de 64 MiB. La última historia
+completada necesitaba 1.617 ajustes / 46,7075 MiB; las tres últimas compartían
+esos mismos modelos. Retención sola libera margen, pero dos conjuntos disjuntos
+de ese tamaño sumarían 93,415 MiB mientras se prepara un reemplazo. Se elige
+retención más 128 MiB, autorizada por el usuario, conservando el techo de `units.sqlite`.
+Subir el límite sin retención sólo aplaza el fallo. No se justifica 256 MiB de
+modelos ni almacenamiento ilimitado. Procesar por bloques queda como alternativa
+si un conjunto imprescindible supera el presupuesto; no está implementado aquí.
+Los 93,415 MiB son una estimación, no una medición del próximo trabajo.
+
+**Diagnóstico y compatibilidad.** `history_fit_cache_budget` incluye motivo
+(`model_raw_limit`, `packet_limit`, `total_payload_limit`, `database_reserve`
+o `serialization_failed`), tamaños y límites. No deriva a reconstruir todas
+las semanas como fallback. El progreso comunica referencias y bytes
+retenidos/liberados. La identidad del procedimiento cambia, pero se mantiene
+compatibilidad explícita con el procedimiento anterior revisado de HA 0.2.343
+y con sus unidades exactas. La huella de los productores meteorológicos permanece
+igual; no se acepta código desconocido como equivalente.
+
+**Validación y alcance.** Nueve pruebas específicas cubren referencias compartidas,
+alias, reanudación, abandono, replay antiguo, corrupción, rollback de ambas bases,
+reutilización de páginas y presupuesto/errores. La suite de selección histórica
+completa pasa 142 pruebas, y las siete pruebas de empaquetado del worker pasan.
+En la actualización posterior del 09/12 se reconstruyó la imagen 1.1.7, se verificó
+paridad de código y pasaron 24 pruebas dirigidas dentro de ella. Smoke completo:
+2.204 pruebas, 55 omitidas, OK. Por sí solas estas pruebas no acreditan el resultado
+operativo, comprobado después en el trabajo indicado abajo. Implementación:
+`mushroom_competing_retention.py`, `mushroom_competing_fits.py`,
+`mushroom_competing_panels.py` y `run-mushroom-competing-history.py`.
+[Medición, alternativas y resultado](../reports/history-fit-cache-review-2026-12-09.md).
+
+**Despliegue de esta corrección: sólo worker.** No exige una actualización HA:
+el runner nuevo acepta explícitamente los trabajos v2 del procedimiento anterior
+`a8b31f5b…0421`, conserva las revisiones solicitadas y entrega el mismo contrato
+de evidencia. Coincide con el procedimiento efectivo del HA local comprobado el
+09/12 y con el de los trabajos reales diagnosticados. La prueba dirigida del
+runner con coordinador anterior pasó nuevamente (1 prueba, 1,853 s), y quedó
+cubierta también por las 24 pruebas dentro de la imagen 1.1.7. Se conservaron
+todas las URLs y credenciales persistidas. El check autenticado de HA real pasa;
+HA local rechaza su credencial adicional conservada, por lo que no se acredita
+recepción/promoción mediante un trabajo local en esta actualización. No se
+reempareja ni se relanza ningún trabajo operativo. Esta compatibilidad concreta
+no autoriza a aceptar cualquier revisión futura.
+
+**Comprobación operativa posterior.** El usuario lanzó
+`worker_job_DWG-34L9MVocwiv-` desde HA real y terminó correctamente en 127 s.
+Los metadatos persistidos confirman recibo, revisión activa igual a deseada,
+estado `ready` y K=4 preparado. La retención retiró 466 modelos antiguos; después
+de preparar los necesarios quedan dos historias y 1.866 modelos / 57,1160 MiB.
+Es evidencia de esa ejecución concreta, no una garantía de cualquier carga futura.
 
 ## 9. Protocolo de jobs
 

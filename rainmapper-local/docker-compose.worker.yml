@@ -6,8 +6,8 @@ services:
       context: ..
       dockerfile: rainmapper-worker/Dockerfile
       args:
-        RAINMAPPER_WORKER_VERSION: ${RAINMAPPER_WORKER_VERSION:-1.1.6}
-    image: rainmapper-worker:${RAINMAPPER_WORKER_VERSION:-1.1.6}
+        RAINMAPPER_WORKER_VERSION: ${RAINMAPPER_WORKER_VERSION:-1.1.7}
+    image: rainmapper-worker:${RAINMAPPER_WORKER_VERSION:-1.1.7}
     pull_policy: never
     container_name: rainmapper-worker
     logging:
@@ -23,6 +23,7 @@ services:
       RAINMAPPER_WORKER_HOST_NAME: ${RAINMAPPER_WORKER_HOST_NAME:-}
       RAINMAPPER_WORKER_HEARTBEAT_INTERVAL: "5"
       RAINMAPPER_HISTORY_FIT_WORKERS: ${RAINMAPPER_HISTORY_FIT_WORKERS:-4}
+      RAINMAPPER_HISTORY_FIT_CACHE_MIB: ${RAINMAPPER_HISTORY_FIT_CACHE_MIB:-128}
     command:
       - serve
       - --host

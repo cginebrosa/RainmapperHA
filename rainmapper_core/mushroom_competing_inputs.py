@@ -15,6 +15,10 @@ from rainmapper_core.mushroom_map_competing import identity
 # _weather_requirements/_interpretation_features helpers. Real Builder parity
 # covers V2--V6 fixed/lag inputs; an unknown future file hash is never aliased.
 _REVIEWED_RUNTIME_FILE_HASHES = {
+    # Retention accounts for reusable SQLite pages; numerical Builder unchanged.
+    ('mushroom_competing_panels.py',
+     '17babdc580308ecde3a876edbf95f14a04a5afc36ab53784a87d1397659d4c7e'):
+    '61cebf96aef1b51fd39b3134cff54ef281a531cde75499765a6372e75b7c0ca5',
     ('mushroom_ml_multiversion_comparison.py',
      '2194d3aa92755919df9c728ba3e1dfcbc656a8b34c399f4678e7e8c93d353f31'):
     '1e97478f1838a0a426fac53f454c08820adc971fcbdbfea971abb6e52b522a32',
@@ -54,6 +58,7 @@ def runtime_feature_revision():
         'mushroom_competing_batch.py', 'mushroom_competing_parallel.py',
         'mushroom_competing_evidence.py', 'mushroom_competing_fits.py',
         'mushroom_competing_fit_scheduler.py',
+        'mushroom_competing_retention.py',
         'mushroom_competing_history.py', 'mushroom_competing_inputs.py',
         'mushroom_competing_replay.py', 'mushroom_competing_tuning.py',
         'mushroom_map_competing.py', 'mushroom_map_prediction.py',

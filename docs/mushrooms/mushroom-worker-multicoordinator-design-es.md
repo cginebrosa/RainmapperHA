@@ -1,5 +1,10 @@
 # Worker multicoordinador
 
+**Actualización de diseño 09/12/2026:** el aislamiento y los presupuestos de la
+caché histórica se concretan en [4.1](#41-retención-histórica-por-coordinador--09122026).
+Corrección instalada en el worker 1.1.7 con paridad y pruebas en su imagen. Las
+referencias de versiones/despliegue de la introducción son históricas.
+
 Estado: **runtime multicoordinador implementado y probado; administración CLI
 incompleta y pendiente de versionado/despliegue**
 
@@ -166,6 +171,37 @@ normaliza hacia otra dirección ni se reemplaza por la del laboratorio.
 - La caché GIS/DEM puede compartirse únicamente por manifests y hashes
   verificados. Snapshots vivos, resultados y candidatos no se comparten entre
   coordinadores.
+
+### 4.1 Retención histórica por coordinador — 09/12/2026
+
+La caché de selección/comparación se ubica bajo
+`/var/lib/rainmapper-worker/competing-history/`: el primario conserva la raíz
+legacy y cada adicional utiliza `<storage_coordinator_id>/`. Las bases
+`units.sqlite` y `comparison.sqlite`, sus diarios y la limpieza pertenecen
+exclusivamente a ese ámbito. Compartir worker físico no autoriza a compartir
+ajustes históricos ni a retirar referencias de otro coordinador.
+
+Se retienen como máximo dos historias: última completada y preparación actual;
+en reposo, las dos últimas completadas. La reanudación conserva las unidades
+anotadas de la misma revisión. El límite por defecto de modelos comprimidos es
+128 MiB **por coordinador**, configurable a 64 mediante
+`RAINMAPPER_HISTORY_FIT_CACHE_MIB`; esa variable tiene un único valor de proceso
+aplicado separadamente a cada caché. Permanecen 256 MiB para `units.sqlite` y
+96 MiB para `comparison.sqlite`, también por coordinador. No equivalen a un
+presupuesto global del volumen ni a una reserva de RAM.
+
+Los 128 MiB son un sublímite dentro de los 256 MiB de `units.sqlite`, no un
+presupuesto adicional. Los dos archivos principales admiten hasta **352 MiB por
+coordinador** en conjunto; diarios transaccionales y demás datos van aparte.
+
+La retirada ocurre en el trabajo de selección, con referencias verificadas y
+transacción entre las dos bases; nunca por timeout, revocación, heartbeat o al
+abrir el mapa. No altera URL/token, estado v0, modelos instalados ni resultados
+publicados en HA. No se modifica la planificación de carriles.
+Actualización del 09/12: ambos destinos y hashes de configuración permanecen
+idénticos. El check de HA real pasa; el adicional HA local rechaza la credencial
+conservada. No se cambian credenciales ni se lanza selección para verificarlo.
+[Contrato completo, migración, límites y aceptación](mushroom-v0-external-worker-design-es.md#85-caché-de-selección-histórica--09122026).
 
 ## 5. Revocación y olvido
 

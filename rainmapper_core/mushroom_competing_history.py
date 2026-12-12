@@ -29,6 +29,8 @@ SOURCE_FIELDS = ('observation_id', 'species_id', 'target_date', 'horizon_days',
 # Only aggregation/cache lookup changed since these revisions; numerical fits
 # and feature producers are identical. Do not add unreviewed code revisions.
 COMPATIBLE_ROW_PROCEDURES = (
+    # HA 0.2.343: retention/budgets only; numerical inputs and fits unchanged.
+    'a8b31f5b7be370026a8d16fd3bf1e5ebf06071cd53c46e89091a52e826e70421',
     # HA 0.2.336: only configurable species scope and delivery/UI changed.
     # Training inputs, folds, fits and exact row cache keys are unchanged.
     'ba26a72beb218bb81d5b41ac8b95269c358b8aae9a32d2434ba9f97a4521b561',
@@ -281,7 +283,7 @@ def unit_key(reference, benchmark, train, test, *, implementation_id, tensor_cac
 
 
 class UnitCache:
-    """Private worker cache. Bounded, transactional; no automatic deletion."""
+    """Private worker cache; retention is explicit between historical jobs."""
 
     def __init__(self, path):
         self.path = Path(path)
@@ -630,7 +632,8 @@ def fit_temporal_unit(reference, benchmark, train, test, key, *, panel_builder=N
     if panel_builder is not None:
         deferred = defer_panels and panel_builder.defer(reference, key, fit_cache, fit_key)
         if defer_panels and not deferred:
-            raise ValueError('history_fit_cache_budget: cannot defer historical models within the cache limit')
+            from rainmapper_core.mushroom_competing_fits import budget_error
+            raise budget_error(fit_cache)
         if not deferred:
             panel_builder(bundle, reference, test, key)
     return {'rows': rows, 'missing': missing, 'fit_config': bundle['fit_config'],

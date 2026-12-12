@@ -43,6 +43,7 @@ COMPATIBLE_V1_JOB_PROCEDURES = (
 # HA 0.2.336 may share this worker with the updated local coordinator.
 # Its v2 job already declares species_ids; numerical producers are identical.
 COMPATIBLE_V2_JOB_PROCEDURES = (
+    'a8b31f5b7be370026a8d16fd3bf1e5ebf06071cd53c46e89091a52e826e70421',
     'ba26a72beb218bb81d5b41ac8b95269c358b8aae9a32d2434ba9f97a4521b561',
 )
 
@@ -259,7 +260,7 @@ def implementation_id():
     return procedure_revision()
 
 
-def prepare_generation(root, spec, cache_dir, progress, panels, code_id, *, deferred=False):
+def prepare_generation(root, spec, cache_dir, progress, panels, code_id, *, deferred=False, retention=None):
     prepared = build_features(root, root / 'history-inputs', spec, progress)
     from rainmapper_core import mushroom_ml_runtime_trainer as trainer
     from rainmapper_core import mushroom_ml_benchmark_io as benchmark_io
@@ -287,6 +288,8 @@ def prepare_generation(root, spec, cache_dir, progress, panels, code_id, *, defe
         fractions = {}
         def publish(unit):
             if callable(unit): unit=unit()
+            if retention is not None:
+                retention.record(unit['unit_key'])
             if unit['missing']:
                 raw=history.canonical({k:unit[k] for k in ('family','year','unit_key','missing')})+b'\n'
                 audit.write(raw)
@@ -463,6 +466,11 @@ def main():
     from rainmapper_core.mushroom_competing_replay import Replay
     panels = panel_cache.Panels(args.cache_dir / 'comparison.sqlite')
     try:
+        from rainmapper_core.mushroom_competing_retention import Retention
+        from rainmapper_core.mushroom_competing_fits import cache_budget
+        budget = cache_budget()  # Reject invalid configuration before pruning or fitting.
+        retention = Retention(panels, args.cache_dir / 'units.sqlite', spec['history_revision'])
+        progress({'phase': 'Retaining historical cache', 'fit_cache_limit_bytes': budget, **retention.prune()})
         saved = panels.generation(spec['history_revision'])
         reused_generation = saved is not None
         if saved is None:
@@ -471,7 +479,8 @@ def main():
                 if v['species_id'] in spec['species_ids'] and str(v.get('observed_at', ''))[:10] < spec['cutoff']], deferred=True)
             del observations
             progress({'phase': 'Planning historical complete weeks', 'overall_percent': 5, **planned})
-            saved = prepare_generation(root, spec, args.cache_dir, progress, panels, code_id, deferred=True)
+            saved = prepare_generation(root, spec, args.cache_dir, progress, panels, code_id,
+                                       deferred=True, retention=retention)
             # Pack once: persistence and comparison share the same columns.
             saved['evidence'] = evidence.to_wire(saved['evidence'])
             panels.save_generation(spec['history_revision'], saved)
@@ -533,14 +542,16 @@ def main():
                     panels.materialize_missing = None
             evaluated_comparisons.append(comparison.validate(evaluated))
         result['comparisons'] = evaluated_comparisons
+        result = evidence.to_wire(result)
+        evidence.validate(result)
+        raw = evidence.encode(result)
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        temporary = args.output.with_suffix('.tmp')
+        temporary.write_bytes(raw); temporary.replace(args.output)
+        retention.complete()
+        progress({'phase': 'Historical cache retained', **retention.prune()})
     finally:
         panels.close()
-    result = evidence.to_wire(result)
-    evidence.validate(result)
-    raw = evidence.encode(result)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    temporary = args.output.with_suffix('.tmp')
-    temporary.write_bytes(raw); temporary.replace(args.output)
     progress({'phase': 'Historical evaluation completed', 'overall_percent': 95,
               'seconds': round(time.monotonic() - started, 3), 'size_bytes': len(raw), **result['summary']})
     return 0

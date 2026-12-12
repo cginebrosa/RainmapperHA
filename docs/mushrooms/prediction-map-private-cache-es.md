@@ -3,6 +3,15 @@
 Estado 15/09/2026: implementado y validado en HA local y worker existente, con
 imágenes reconstruidas y sin montajes privados del Mac. No aplicado a HA real.
 
+**Ámbito adicional, 09/12/2026:** la caché privada de ajustes de
+selección/comparación tiene un [contrato propio de retención y
+presupuestos](mushroom-v0-external-worker-design-es.md#85-caché-de-selección-histórica--09122026).
+Conserva dos historias por coordinador y admite 128 MiB de modelos comprimidos
+(configurable a 64), dentro de `units.sqlite` de 256 MiB. Esa corrección está
+instalada en el worker 1.1.7, con paridad y pruebas dentro de la imagen. Aplicada
+en la selección del usuario del 09/12, terminada y recibida en HA real. No sustituye las
+leases, sincronización y retención de objetos del mapa descritas aquí.
+
 ## Qué significa preparar antes del clic
 
 HA sigue siendo la autoridad para fichas, catálogos, mappings y modelos instalados.

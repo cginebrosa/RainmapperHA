@@ -1,5 +1,37 @@
 # Decisions
 
+## 2026-12-09 — [VIGENTE][WORKER] Retención histórica y presupuesto medido
+
+El usuario acepta corregir la retención y permite ampliar los 64 MiB cuando sea
+necesario. Se elige retener dos historias privadas como máximo: última completada
+y preparación actual; al terminar, las dos últimas completadas. Se conserva el
+avance anotado al reanudar la misma revisión. Los modelos compartidos sólo se
+retiran cuando no pertenecen a ninguna historia conservada; no se toca evidencia
+publicada en HA ni se borran las bases completas.
+
+El presupuesto de modelos comprimidos pasa a **128 MiB**, configurable a 64.
+Está **incluido** en el techo de **256 MiB de `units.sqlite`**. La base separada
+`comparison.sqlite` mantiene 96 MiB: hasta 352 MiB entre los dos archivos
+principales por coordinador, sin contar diarios y otros datos. No es RAM reservada
+ni el límite de todo el volumen. Se mantienen los límites individuales y el error
+ante desbordamiento, ahora con motivo y tamaños; no hay expansión cartesiana.
+
+Medición: la última historia usa 1.617 ajustes / 46,7075 MiB frente a 2.083 /
+63,9444 MiB acumulados. Dos conjuntos disjuntos de tamaño similar necesitarían
+93,415 MiB; esta estimación justifica margen de transición, no garantiza el próximo
+trabajo. Aumentar sin retención sólo aplaza el fallo; 256 MiB de modelos no se
+justifican. Revisar el diseño por bloques si el conjunto imprescindible supera
+el presupuesto, conservando los límites de HA y la equivalencia científica.
+
+Actualización autorizada e instalada en el worker 1.1.7 el 09/12: paridad de código,
+smoke y pruebas dirigidas dentro de la imagen OK. Se conservan destinos y
+credenciales; HA no requiere actualización. El usuario lanzó selección/comparación:
+terminó correctamente, HA `ready`, dos historias y 1.866 modelos / 57,1160 MiB.
+Codex no lanzó trabajos operativos. El check del
+coordinador real pasa; el adicional local rechaza su credencial conservada.
+[Contrato de diseño](mushrooms/mushroom-v0-external-worker-design-es.md#85-caché-de-selección-histórica--09122026),
+[mediciones, opciones y pruebas](reports/history-fit-cache-review-2026-12-09.md).
+
 ## 2026-11-07 — [VIGENTE][CONTINUIDAD] Cierre meteorológico y evidencia por entorno
 
 Arranque sólo con `codex-start-here.md` y `active-context.md`; TODO opcional.

@@ -85,7 +85,8 @@ class FitScheduler:
             if panel_builder is not None:
                 deferred = defer_panels and panel_builder.defer(reference,key,self.fit_cache,fit_key)
                 if defer_panels and not deferred:
-                    raise ValueError('history_fit_cache_budget: cannot defer historical models within the cache limit')
+                    from rainmapper_core.mushroom_competing_fits import budget_error
+                    raise budget_error(self.fit_cache)
                 if not deferred:
                     supported = {s['metadata']['species_id'] for s in train}
                     panel_builder(bundle,reference,[s for s in test

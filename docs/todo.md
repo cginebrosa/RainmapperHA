@@ -1,21 +1,54 @@
-# TODO — revisión 08/12/2026
+# TODO — revisión 09/12/2026
 
 Arranque: [codex-start-here](codex-start-here.md) y [active-context](active-context.md).
 Las prioridades ordenan posibles próximos encargos; **no autorizan ejecutarlos**.
 Los datos y medidas antiguos son evidencia fechada, que se revalida al retomar.
 [Contexto y TODO anteriores](reports/session-context-before-close-2026-11-07.md).
 
+## P1 · Caché de modelos de selección histórica
+
+- [x] Revisar opciones e implementar en el worktree retención de dos historias
+  privadas como máximo (última completada y preparación actual), reanudación,
+  diagnóstico del rechazo y presupuesto de modelos de 128 MiB, configurable a
+  64 MiB. El usuario permite ampliar el presupuesto cuando sea necesario.
+  Medición: 2.083 modelos / 63,9444 MiB acumulados; la última comparación usa
+  1.617 / 46,7075 MiB. Dos conjuntos disjuntos de ese tamaño sumarían 93,415 MiB.
+  Los 128 MiB están incluidos en los 256 MiB de `units.sqlite`;
+  `comparison.sqlite` mantiene aparte 96 MiB. La retención se aplica en el trabajo.
+- [x] Reconstruir e instalar worker 1.1.7 con autorización del usuario: paridad,
+  smoke (2.204 pruebas, 55 omitidas) y 24 pruebas dentro de la imagen OK.
+  Salud y conexión autenticada con HA real verificadas; no requiere actualizar HA.
+- [x] Verificar selección/comparación lanzada por el usuario desde HA real:
+  `worker_job_DWG-34L9MVocwiv-` completado en 127 s; HA `ready`, revisión activa
+  igual a deseada y K=4 preparado. Retención aplicada: dos historias, 1.866
+  modelos / 57,1160 MiB. Codex sólo consultó el resultado. HA local rechaza la
+  credencial adicional conservada; integración operativa local no comprobada.
+  [Diagnóstico del 09/12](reports/history-fit-cache-review-2026-12-09.md).
+
+## Plan · Alta rápida desde el mapa de lluvias
+
+- [x] Escribir el [plan de captura de campo](mushrooms/field-observation-capture-plan-es.md).
+- [ ] Implementar el alta con foto, datos mínimos y estado pendiente de revisión;
+  completar ubicación desde foto, dispositivo o mapa, sin exigir microárea.
+  La cola sin cobertura queda fuera de la primera versión. No implementado ni
+  autorizado para publicación por el mero hecho de registrar este plan.
+
 ## P1 · Renovación de la clave AEMET
 
-- [ ] **Renovar antes del 29/01/2027:** solicitar una nueva clave AEMET OpenData,
-  actualizar `aemet_api_key` en Rainmapper de HA real y `AEMET_API_KEY` en HA
-  local, comprobar el acceso y registrar la nueva caducidad sin guardar la clave
-  en Git. El plazo preventivo sigue los **tres meses desde la emisión** indicados
-  en la [FAQ oficial](https://opendata.aemet.es/centrodedescargas/faqs).
-  La clave local comprobada el 08/12 declara emisión el 29/10/2026 y caducidad
-  el **06/02/2027 a las 03:38:17, hora de Madrid** (100 días). La clave de HA real
-  aún no se ha comprobado: confirmar su caducidad antes de aplicar ese mismo
-  calendario a ambos entornos. [Evidencia local](active-context.md).
+- [x] **Renovación realizada el 09/12/2026:** nueva clave guardada en
+  `AEMET_API_KEY` del Mac y aplicada al contenedor de HA local mediante
+  recreación, conservando imagen, datos y el resto del entorno. AEMET devuelve
+  HTTP 200 y `estado: 200` tanto con la clave del Mac como con la efectiva del
+  proceso de la aplicación local. El usuario confirma que también ha actualizado
+  la clave en HA real; no se ha inspeccionado ni probado remotamente ese entorno.
+- [ ] **Próxima renovación antes del 09/03/2027:** solicitar una nueva clave,
+  actualizar `aemet_api_key` en HA real y `AEMET_API_KEY` en el Mac/HA local,
+  recrear el contenedor local, comprobar el acceso y registrar la nueva caducidad
+  sin guardar la clave en Git. Se conserva el criterio preventivo de tres meses
+  desde la emisión usado para la tarea anterior. El JWT de la clave comprobada
+  en Mac/HA local declara emisión el **09/12/2026 a las 02:33:15** y vencimiento
+  el **19/03/2027 a las 02:33:15, hora de Madrid** (100 días).
+  [Evidencia y alcance de las comprobaciones](active-context.md).
 
 ## Completado · Meteorología, coordenadas y HA 0.2.341
 

@@ -80,6 +80,11 @@ class Panels:
     def close(self):
         self.db.close()
 
+    def used_bytes(self):
+        pages = self.db.execute('PRAGMA page_count').fetchone()[0]
+        free = self.db.execute('PRAGMA freelist_count').fetchone()[0]
+        return (pages - free) * self.db.execute('PRAGMA page_size').fetchone()[0]
+
     def write(self, unit, sid, oid, rows, *, merge=False, commit=True):
         compact = []
         for day, horizon, member in rows:
@@ -98,7 +103,7 @@ class Panels:
         if len(raw) > MAX_PACKET:
             raise ValueError('comparison_panel_packet_limit')
         raw = b'RMP1' + zlib.compress(raw, 1)
-        if self.db.execute('PRAGMA page_count').fetchone()[0] * 4096 + len(raw) > self.max_bytes:
+        if self.used_bytes() + len(raw) > self.max_bytes:
             raise ValueError('comparison_panel_cache_limit')
         from contextlib import nullcontext
         with self.db if commit else nullcontext():
@@ -126,7 +131,7 @@ class Panels:
 
     def save_fit(self, unit, reference, fit_key):
         raw = canonical({'reference': reference.as_dict(), 'fit_key': fit_key})
-        if len(raw) > 4096 or self.db.execute('PRAGMA page_count').fetchone()[0] * 4096 + len(raw) > self.max_bytes:
+        if len(raw) > 4096 or self.used_bytes() + len(raw) > self.max_bytes:
             raise ValueError('comparison_panel_cache_limit')
         with self.db:
             self.db.execute('INSERT OR REPLACE INTO panel_fits VALUES (?,?,?)',
@@ -190,7 +195,7 @@ class Panels:
         encoded = _encode(value, 128 * 1024 * 1024, 'comparison_generation_limit')
         raw = b'RMG1' + hashlib.sha256(encoded).digest() + zlib.compress(encoded, 1)
         if (len(raw) > 32 * 1024 * 1024 or
-                self.db.execute('PRAGMA page_count').fetchone()[0]*4096 + len(raw) > MAX_BYTES):
+                self.used_bytes() + len(raw) > self.max_bytes):
             raise ValueError('comparison_generation_limit')
         with self.db:
             self.db.execute('INSERT OR REPLACE INTO generations VALUES (?,?)', (revision, raw))

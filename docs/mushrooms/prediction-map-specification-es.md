@@ -1,5 +1,14 @@
 # Mapa de predicción — especificación central
 
+## Retención de selección histórica en el worker · 09/12/2026
+
+Corrección instalada en el worker 1.1.7, con paridad y pruebas dentro de la imagen:
+dos historias privadas como máximo, reanudación del trabajo actual
+y presupuesto de modelos comprimidos de 128 MiB, configurable a 64. Conserva
+los límites de los artefactos publicados y las reglas de selección A/B/C/D/K.
+La limpieza no modifica evidencia activa en HA ni inicia trabajos desde el mapa.
+[Diseño del worker, motivos y límites](mushroom-v0-external-worker-design-es.md#85-caché-de-selección-histórica--09122026).
+
 ## Modelos actuales para consultas retrospectivas · acuerdo 10/10/2026
 
 Modo histórico y «Comprobar predicción» usan los modelos instalados actuales.

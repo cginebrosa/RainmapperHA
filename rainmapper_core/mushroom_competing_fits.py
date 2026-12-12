@@ -2,12 +2,13 @@
 
 Only models fitted by this worker are serialized here. Installed weights and
 incoming artefacts are never loaded through this cache. It shares the existing
-unit database budget; a full cache simply declines new memo entries.
+unit database budget. Retention runs between jobs; live fits are never evicted.
 """
 from __future__ import annotations
 
 import hashlib
 import io
+import os
 from importlib.metadata import version
 import pickle
 import sys
@@ -15,9 +16,25 @@ import zlib
 
 from rainmapper_core import mushroom_competing_history as history
 
-MAX_BYTES = 64 * 1024 * 1024
+MAX_BYTES = 128 * 1024 * 1024
 MAX_MODEL_BYTES = 32 * 1024 * 1024
 MAX_PACKET_BYTES = 8 * 1024 * 1024
+
+
+def cache_budget():
+    value = os.environ.get('RAINMAPPER_HISTORY_FIT_CACHE_MIB')
+    if value is None:
+        return MAX_BYTES
+    if value not in ('64', '128'):
+        raise ValueError('invalid_history_fit_cache_mib: expected 64 or 128')
+    return int(value) * 1024 * 1024
+
+
+def budget_error(cache):
+    detail = getattr(cache, 'last_rejection', None)
+    return ValueError('history_fit_cache_budget: ' + (
+        history.canonical(detail).decode() if detail else
+        'cannot defer historical models within the cache limit'))
 
 
 class _BoundedBuffer(io.BytesIO):
@@ -43,6 +60,8 @@ class Fits:
         self.db.execute('CREATE TABLE IF NOT EXISTS historical_fits '
                         '(key TEXT PRIMARY KEY, payload BLOB NOT NULL, sha TEXT NOT NULL)')
         self.used = self.db.execute('SELECT coalesce(sum(length(payload)),0) FROM historical_fits').fetchone()[0]
+        self.max_bytes = cache_budget()
+        self.last_rejection = None
         self.stats = dict(fits_built=0, fits_reused=0, fits_not_cached=0)
         self.sealed = None
         self.row_fingerprints = None
@@ -111,10 +130,12 @@ class Fits:
 
     def write(self, key, bundle, diagnostics):
         self.stats['fits_built'] += 1
+        self.last_rejection = None
         if self.db.execute('SELECT 1 FROM historical_fits WHERE key=?', (key,)).fetchone():
             return
         packet = None
-        if self.used < MAX_BYTES:
+        reason = 'total_payload_limit'
+        if self.used < self.max_bytes:
             try:
                 with _BoundedBuffer() as stream:
                     pickle.dump({'key': key, 'producer': self.producer,
@@ -125,15 +146,25 @@ class Fits:
                         packet = b'RMF2' + len(raw).to_bytes(4,'big') + pa.compress(raw,codec='zstd').to_pybytes()
                     finally:
                         raw.release()
-            except (OverflowError, pickle.PicklingError, TypeError, AttributeError):
-                pass
+            except OverflowError:
+                reason = 'model_raw_limit'
+            except (pickle.PicklingError, TypeError, AttributeError):
+                reason = 'serialization_failed'
         page_size = self.db.execute('PRAGMA page_size').fetchone()[0]
         pages = self.db.execute('PRAGMA page_count').fetchone()[0]
         free = self.db.execute('PRAGMA freelist_count').fetchone()[0]
-        if (packet is None or len(packet) > MAX_PACKET_BYTES or
-                self.used + len(packet) > MAX_BYTES or
-                (pages - free) * page_size + len(packet) > history.MAX_CACHE_BYTES - 32 * 1024 * 1024):
+        database_used = (pages - free) * page_size
+        database_limit = history.MAX_CACHE_BYTES - 32 * 1024 * 1024
+        if packet is not None:
+            reason = ('packet_limit' if len(packet) > MAX_PACKET_BYTES else
+                      'total_payload_limit' if self.used + len(packet) > self.max_bytes else
+                      'database_reserve' if database_used + len(packet) > database_limit else None)
+        if reason is not None:
             self.stats['fits_not_cached'] += 1
+            self.last_rejection = dict(reason=reason, used_bytes=self.used, limit_bytes=self.max_bytes,
+                packet_bytes=len(packet) if packet is not None else None,
+                database_used_bytes=database_used, database_limit_bytes=database_limit,
+                model_limit_bytes=MAX_MODEL_BYTES, packet_limit_bytes=MAX_PACKET_BYTES)
             return
         with self.db:
             self.db.execute('INSERT INTO historical_fits VALUES (?,?,?)',

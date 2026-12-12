@@ -27,11 +27,85 @@ No se ha actualizado HA real ni el worker.
 [Resultado, límites y pruebas](reports/observation-map-local-2026-12-09.md).
 [Recibo de publicación](reports/release-ha-0.2.343-2026-12-09.md).
 
+## Alta desde el mapa y revisión del fallo histórico — 09/12
+
+Plan escrito, todavía sin implementar: [alta rápida de observaciones desde el
+mapa de lluvias](mushrooms/field-observation-capture-plan-es.md). Foto, especie,
+ubicación, fecha y observador; pendientes de revisión, microárea opcional y
+GIS/DEM sin bloquear el registro. Coordenadas obligatorias al guardar.
+
+Diagnóstico inicial mediante el SMB ya montado de HA real y consultas de solo lectura al
+worker: las observaciones recientes están guardadas (603 entradas en total).
+El aviso v0 mantiene siete especies pendientes por `observations_changed`.
+La selección histórica `worker_job_nxCtwuB4FHcZfZG_` falló con
+`history_fit_cache_budget`; la caché del coordinador real contiene 2.083 modelos,
+63,9444 MiB de payload frente a 64 MiB, con unos 57 KiB libres. El precálculo
+`worker_job_CBTOxPLniq5w`, revisión 845, terminó correctamente. Aviso v0, selección
+histórica y precálculo son estados distintos. No se borraron cachés ni se lanzaron
+trabajos operativos.
+
+A petición posterior del usuario se revisaron las opciones y se preparó la
+corrección en el worktree: máximo dos historias privadas (última completada y
+preparación actual; al terminar, las dos últimas completadas), diario de unidades
+para reanudar, retirada conjunta de referencias/modelos y errores con motivo y
+tamaños. Última historia comprobada: **1.617 modelos / 46,7075 MiB**; las tres
+últimas comparten modelos. Hay 17,2368 MiB de modelos fuera de ese conjunto.
+Presupuesto nuevo **128 MiB**, opcionalmente 64 mediante
+`RAINMAPPER_HISTORY_FIT_CACHE_MIB`, incluido dentro del techo de **256 MiB de
+`units.sqlite`**, sin cambios. `comparison.sqlite` conserva aparte 96 MiB:
+352 MiB entre los dos archivos principales por coordinador, no un límite global
+del volumen del worker.
+Justificación: coexistir con un reemplazo disjunto del tamaño actual exige
+93,415 MiB; es margen de transición, no una medición de la próxima ejecución.
+Worker **1.1.7 reconstruido e instalado el 09/12**, autorizado por el usuario.
+Paridad de los siete archivos afectados verificada en la imagen y en el contenedor
+final. Smoke OK: 2.204 pruebas, 55 omitidas; 24 pruebas dirigidas dentro de la
+imagen nueva OK.
+Contrato incorporado al [diseño del worker](mushrooms/mushroom-v0-external-worker-design-es.md#85-caché-de-selección-histórica--09122026),
+al diseño multicoordinador y a `decisions.md`; no sólo al informe de diagnóstico.
+Alcance de despliegue aclarado: **sólo worker**, sin necesidad de actualizar HA
+para esta corrección. El runner admite el procedimiento v2 anterior `a8b31f5b…0421`,
+comprobado en HA local efectivo; prueba dirigida de compatibilidad OK (1,853 s).
+Worker saludable y autenticación con HA real comprobada. URLs, credenciales,
+identidad, volumen y recursos conservados. HA local rechaza la credencial
+adicional conservada; no se ha reemparejado. La compatibilidad con su procedimiento
+está probada con fixtures dentro de la imagen, no mediante un trabajo operativo
+recibido por HA local. El usuario lanzó desde HA real
+`worker_job_DWG-34L9MVocwiv-`: **complete**, 100 %, sin error, de 03:30:24 a
+03:32:31 CET (127 s; cálculo comunicado 124 s). Estado persistido HA **ready**,
+revisión activa igual a deseada `6623a360…66d1`, K=4 preparado y ninguno pendiente.
+Retención inicial: 466 modelos retirados / 17,2368 MiB liberados; resultado final:
+dos historias, **1.866 modelos / 57,1160 MiB**, bajo el límite de 128 MiB.
+No se lanzaron trabajos desde Codex. La retención se aplica durante la selección,
+no al reiniciar; los archivos SQLite conservan páginas libres reutilizables.
+[Evidencia, límites y propuesta de corrección](reports/history-fit-cache-review-2026-12-09.md).
+
 ## Estado operativo y evidencia
 
+- **Nueva clave AEMET del Mac, comprobada el 09/12/2026:** leída como literal
+  de `AEMET_API_KEY` en `~/.zshrc:5`, sin mostrarla ni ejecutar el archivo.
+  Consulta autenticada a `https://opendata.aemet.es/opendata/api/observacion/convencional/todas`:
+  **HTTP 200, `estado: 200` y URL de datos presente**, en 0,29 s.
+  No se descargó el payload meteorológico ni se ejecutó el runner.
+  El JWT declara emisión el **09/12/2026 a las 02:33:15** y vencimiento el
+  **19/03/2027 a las 02:33:15**, Europe/Madrid. La API aceptó esta clave durante
+  la prueba; las fechas se obtuvieron decodificando sus campos `iat` y `exp`.
+  A petición del usuario, después se recreó exclusivamente
+  `rainmapper-local-rainmapper-ha-ui-1` con esa clave y la misma imagen, sin build.
+  Se comprobaron montajes, puertos, redes y todas las demás variables sin cambios.
+  La variable efectiva `RAINMAPPER_AEMET_API_KEY` del proceso `web_server.py`
+  coincide con la nueva clave: consulta desde el contenedor con **HTTP 200 y
+  `estado: 200` en 0,34 s**; interfaz local también HTTP 200. No se lanzó el
+  runner ni se tocó el worker. Recibo sin secretos en
+  `local/evidence/aemet-key-20261209/local-container-verification.json`.
+  El usuario confirma el 09/12 que **también ha actualizado la clave en HA real**;
+  no se ha inspeccionado ni probado remotamente. [TODO](todo.md) actualizado:
+  renovación actual completada y próxima renovación preventiva **antes del
+  09/03/2027**. La consulta del 08/12 siguiente es evidencia histórica de la
+  clave anterior.
 - **Consulta AEMET del 08/12/2026:** el campo `exp` de la clave API guardada
   en `AEMET_API_KEY` del contenedor local
-  `rainmapper-local-rainmapper-ha-ui-1` es `1801881497`: **06/02/2027 a las
+  `rainmapper-local-rainmapper-ha-ui-1` era `1801881497`: **06/02/2027 a las
   03:38:17, Europe/Madrid**. Fuente: lectura de configuración con `docker inspect`
   y decodificación local del JWT, sin mostrar la clave. No se verificaron la
   firma, una posible revocación ni la credencial utilizada por HA real.
@@ -41,11 +115,10 @@ No se ha actualizado HA real ni el worker.
   (`docker inspect`, campo `Created`). La clave consta en su configuración
   desde esa creación; no se ha determinado cuándo se guardó por primera vez
   en el entorno local. La reconstrucción del 08/12 conservó la misma clave.
-  Renovación pendiente anotada en [TODO](todo.md) **antes del 29/01/2027**,
+  El calendario preventivo inicial era **antes del 29/01/2027**,
   siguiendo los tres meses indicados en la
   [FAQ oficial de AEMET](https://opendata.aemet.es/centrodedescargas/faqs),
-  consultada el 08/12. Confirmar la caducidad de la clave de HA real antes de
-  aplicar allí el mismo calendario.
+  consultada el 08/12. Sustituido en el TODO tras la renovación del 09/12.
 - **Última instalación HA confirmada: 0.2.341**, indicada por el usuario el 07/11:
   «ya esta instalada y ha funcionado». No se inspeccionó remotamente HA real
   ni se recibió su log completo; los tiempos y recuentos siguientes son locales.
@@ -67,9 +140,10 @@ No se ha actualizado HA real ni el worker.
   (`rainmapper-local/options.local-ha-ui.json`). HA real usa 1 según el usuario;
   el **default para nuevas instalaciones** de `rainmapper-app/config.yaml` sigue
   siendo 3. No cambiar ni confundir esos tres ámbitos.
-- Worker `rainmapper-worker:1.1.6` ejecutándose y saludable; el contenedor MCP
-  separado se observó detenido en `docker ps -a` el 08/12. Ninguno se reinició
-  ni modificó.
+- Worker `rainmapper-worker:1.1.7` ejecutándose y saludable, actualizado el 09/12
+  para la retención histórica. Primario `http://100.111.77.48:8100` accesible;
+  adicional `http://rainmapper-ha-ui:8100` rechaza la credencial conservada.
+  El contenedor MCP separado se observó detenido el 08/12; no se modificó.
   HA local usa el compose base, sin extensión MCP. Antes de cualquier operación
   futura del worker, leer y conservar sus coordinadores persistidos.
 
