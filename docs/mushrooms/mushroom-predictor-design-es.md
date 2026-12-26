@@ -921,10 +921,11 @@ Para introducir nuevas especies, el flujo recomendado es:
 
 Estas fuentes deben tratarse como material de referencia para revisar especies existentes o introducir especies nuevas.
 
-El manifiesto local vive en `docs/mushrooms/literature/README.md`. En esta fase no hay PDFs locales validados porque las fuentes open access detectadas devuelven bloqueos anti-bot/403 desde terminal o repositorios con challenge, y las demás fuentes aparecen como no open access en OpenAlex. No se han guardado páginas de bloqueo ni HTML de landing como si fueran papers.
+El [inventario de fuentes](literature/README.md) y el [índice de fenología y floradas](literature/fruiting-phenology/README.md) recogen las copias locales consultadas y las referencias pendientes de obtener.
 
 | Fuente | Utilidad para Rainmapper |
 | --- | --- |
+| Kälin y Ayer (1983), [10.5169/seals-1036453](https://doi.org/10.5169/seals-1036453) | [Camagroc](literature/fruiting-phenology/cantharellus_lutescens.md). Distinguir aparición, crecimiento y persistencia individual al interpretar visitas repetidas. |
 | Martínez-Peña et al. 2012, `10.1016/j.foreco.2012.06.034` | Base para Boletus/Lactarius, pinares, rendimiento y variables forestales |
 | Bonet et al. 2004, `10.1016/j.foreco.2004.07.063` | Relación entre edad/orientación y producción en `Pinus sylvestris` |
 | Bonet et al. 2008, `10.1051/forest:2007089` | Modelos empíricos de producción en pinares del Pirineo central |
@@ -937,7 +938,7 @@ El manifiesto local vive en `docs/mushrooms/literature/README.md`. En esta fase 
 | Nepote Valentin et al. 2023, `10.7717/peerj.14651` | Justificación de modelos GIS/SDM con clima, suelo, vegetación y elevación |
 | CABI, *Cantharellus cibarius*, `10.1079/cabicompendium.33373661` | Ficha monográfica para revisar Cantharellus sensu lato |
 
-Queda pendiente crear una bibliografía más operativa por especie. Esa bibliografía debería vivir en documentación o en un futuro campo de metadatos de especie, no mezclada con los parámetros predictivos.
+Las [revisiones por especie](literature/prediction/) documentan las fuentes y sus limitaciones. Convertir una cifra publicada en un parámetro predictivo requiere comprobar qué se midió y validar su aplicación local.
 
 ## 11. Cambios candidatos futuros
 
@@ -1112,13 +1113,20 @@ Para responder "cual es el mejor dia de la semana que viene", el predictor
 ejecuta la consulta por micro_area para cada dia de la ventana y devuelve
 una vista de calendario.
 
-**No se necesita forecast meteorologico.** El modelo aprende el tiempo que
-tarda en salir una florada desde que se dan las condiciones: el efecto
-meteorologico relevante ya ha ocurrido dias o semanas antes de la florada.
-Para predecir si pasado manana es buen dia, el modelo usa los 30 dias
-anteriores a esa fecha, de los cuales 28 ya han pasado y estan en los
-historicos. El modelo nunca necesita saber que va a pasar meteorologicamente
-en el futuro: aprende patrones del pasado reciente que anticipan la florada.
+**Qué significa un día favorable.** El objetivo V0 se deriva de la
+[abundancia observada en la visita](mushroom-observations-schema-es.md).
+Por ejemplo, encontrar muy pocos ejemplares (`very_scarce`) indica presencia
+y sigue siendo un resultado desfavorable para la salida.
+
+En el [estudio del camagroc](literature/fruiting-phenology/cantharellus_lutescens.md)
+los ejemplares pudieron persistir varias semanas. Dos visitas favorables al
+mismo setal pueden corresponder a una única florada. Acertar ambas fechas
+no demuestra que el modelo haya aprendido cuándo aparecieron los ejemplares
+ni qué lluvia desencadenó su aparición.
+
+Para evaluar una predicción futura, distinguir qué parte de la ventana
+meteorológica ya se conocía al emitirla. Por ejemplo, de los 30 días previos
+a pasado mañana, solo 28 son días completos ya transcurridos.
 
 ### 12.2 Validacion retrospectiva (backtesting)
 

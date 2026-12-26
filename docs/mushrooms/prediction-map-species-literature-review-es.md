@@ -169,7 +169,7 @@ Se contrastan las fichas locales con:
 | [Marc: conclusiones](literature/marc-estevez-species-conclusions-es.md) y [normalización](literature/marc-estevez-v0-source-normalized.json) | Origen de muchos campos y descripción regional por especie | Una normalización no es una segunda fuente independiente. El PDF escaneado permite comprobar la redacción original. |
 | [Informe local de Sporas](literature/sporas_especies_informe_rainmapper.md) | Comparación de 15 fichas, tablas mensuales y descripciones | Síntesis divulgativa local; no equivale a validación científica de cada intervalo ni a una inspección nueva de la web. |
 | [Revisiones por especie](literature/prediction/) | Las 21 revisiones correspondientes a las fichas; evidencia, limitaciones y bibliografía | Las afirmaciones de una revisión local se identifican como tales cuando el original no se ha contrastado directamente. |
-| [Fenología y floradas](literature/fruiting-phenology/README.md) | Ocho notas y cinco PDF científicos locales | Distinguir comunidad/especie, clima/fructificación y resultado mensual/respuesta diaria. |
+| [Fenología y floradas](literature/fruiting-phenology/README.md) | Ocho notas y cinco PDF al corte de septiembre. Ampliación del 26/12/2026 en §4.7. | Distinguir comunidad/especie, clima/fructificación y resultado mensual/respuesta diaria. |
 | Fuentes primarias señaladas al pie | Comprobaciones de los casos con mayor efecto sobre exclusiones, hospedadores y pH | No se certifica la totalidad de referencias externas citadas por los 21 informes. |
 
 **Evidencia directa** significa texto, tabla o resultado primario comprobado.
@@ -313,6 +313,8 @@ ID conservado: `cantharellus_lutescens`. **R07: [revisión por especie](literatu
 **pH.** Tolerancia edáfica amplia o preferencia numérica no resuelta. Marc describe calizos y silíceos; Sporas reconoce explícitamente diferencias norte de Europa/Iberia y destaca musgo/humedad. No hay aquí contradicción que deba resolverse eligiendo solo ácido o básico.
 
 **Revisión propuesta.** Priorizar hábitat húmedo y época; no construir una exclusión por pH. Los ceros de afinidad de pinos no significan ausencia de afinidad.
+
+**Ampliación documental del 26/12/2026.** La [ficha de fenología](literature/fruiting-phenology/cantharellus_lutescens.md) amplía la referencia de Kälin y Ayer ya incluida en R07. La mayoría de los ejemplares estudiados apareció entre el 26 y el 28 de julio de 1979 en una parcela suiza. Según el criterio de unión de meses, queda **julio como candidato secundario** para la próxima revisión del perfil, sin rellenar meses intermedios. Sigue pendiente valorar su relevancia mediterránea. Los 49 días de media corresponden a la longevidad individual. El retardo tras la lluvia queda sin determinar.
 
 ### 4.8. Craterellus cornucopioides
 

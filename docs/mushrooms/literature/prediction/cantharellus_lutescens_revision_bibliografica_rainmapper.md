@@ -8,6 +8,8 @@
 **Alcance:** literatura científica que menciona y estudia explícitamente *Cantharellus lutescens* o *Craterellus lutescens* y aporta información útil sobre fructificación, fenología, hábitat, clima, gestión forestal o perturbación.  
 **Extensión prevista:** menos de 10 páginas en formato de lectura normal.
 
+**Ampliación del 26 de diciembre de 2026.** Se ha revisado el texto completo de Kälin y Ayer (1983). La [ficha de fenología del camagroc](../fruiting-phenology/cantharellus_lutescens.md) recoge los resultados, las páginas y los límites del estudio.
+
 ---
 
 # Resumen ejecutivo
@@ -22,7 +24,7 @@ Las conclusiones más sólidas son:
 
 3. **La fructificación se concentra principalmente entre final de verano, otoño e inicio del invierno, según región.** La fenología varía con latitud, altitud y condiciones anuales.
 
-4. **Existe evidencia específica de relación con factores climáticos, pero la literatura accesible no permite convertirla en reglas numéricas universales.** El trabajo clásico de Kälin y Ayer estudió expresamente el desarrollo de los carpóforos y la descarga de esporas en relación con el clima. La relevancia del estudio es alta, pero sus resultados deben interpretarse dentro del bosque y periodo investigados.
+4. **Una visita puede encontrar camagrocs aparecidos semanas antes.** Kälin y Ayer observaron una vida media de 49 días por ejemplar en una parcela protegida de Suiza. La relación meteorológica que cuantificaron corresponde a la descarga de esporas. El tiempo desde la lluvia hasta la aparición sigue sin determinarse.
 
 5. **La estructura y gestión del bosque afectan a la producción.** Estudios de aclareo citados en la literatura especializada muestran que la reducción de la producción tras tratamientos forestales puede ser temporal y que las diferencias entre intensidades de aclareo pueden desaparecer en menos de seis años.
 
@@ -93,17 +95,11 @@ No todos esos nombres se han utilizado siempre con el mismo criterio. Rainmapper
 
 ## 2.2. Relación específica con factores climáticos
 
-Kälin y Ayer publicaron un estudio expresamente dedicado a la descarga de esporas y el desarrollo de los cuerpos fructíferos de *Cantharellus lutescens* en relación con factores climáticos.
+Kälin y Ayer (1983, pp. 71–75) siguieron 31 carpóforos en La Chanéaz, Suiza. Vivieron entre **16 y 58 días**, con una media de **49 días**. Los autores atribuyen parte de esa longevidad a la protección de la reserva (p. 77). La figura 9 ilustra el crecimiento de un solo ejemplar.
 
-Es la referencia más directamente orientada a la pregunta predictiva. El trabajo confirma que:
+La descarga de esporas comenzó al aparecer los carpóforos. Respecto a la tendencia asociada a la edad, fue mayor con tiempo cálido y seco y menor con tiempo fresco o lluvioso (pp. 75–78). Estos datos no permiten inferir que el tiempo seco favorezca la aparición de nuevos camagrocs.
 
-- el desarrollo del carpóforo puede seguirse en relación con el clima;
-- la maduración y la liberación de esporas responden a las condiciones ambientales;
-- la fructificación no es un evento instantáneo, sino un proceso de desarrollo.
-
-La publicación es antigua y no se ha localizado una versión digital completa de acceso abierto que permita extraer con seguridad todos sus resultados cuantitativos. Por esta razón, esta revisión no reproduce cifras ni umbrales.
-
-**Conclusión útil:** existe evidencia específica de dependencia climática, pero no se deben inventar valores numéricos a partir de referencias secundarias.
+**Aplicación a Rainmapper.** Dos visitas positivas al mismo setal pueden reflejar la persistencia de los mismos ejemplares, nuevas apariciones o ambas cosas. La fecha de detección por sí sola no identifica el inicio de la florada.
 
 ## 2.3. Fenología
 
@@ -121,7 +117,7 @@ La duración de la campaña depende de:
 - persistencia de humedad;
 - régimen térmico del bosque.
 
-La literatura específica revisada no permite establecer una fecha fija de inicio o final aplicable a toda Europa.
+En La Chanéaz la mayoría de los ejemplares estudiados apareció entre el 26 y el 28 de julio de 1979 (Kälin y Ayer, p. 72). Esta observación amplía el calendario documentado en Europa. Sigue sin establecerse una fecha fija de inicio o final aplicable a todas las regiones.
 
 **Conclusión útil:** Rainmapper debe utilizar una ventana fenológica amplia y regional, ajustada por observaciones y anomalías climáticas.
 
@@ -191,6 +187,8 @@ Los autores propusieron que el pisoteo podría destruir primordios próximos a l
 Egli et al. compararon durante décadas la recolección mediante corte, arranque y ausencia de recolección.
 
 No observaron una reducción de la producción futura atribuible al método de recogida. Esta conclusión se refiere a la extracción del carpóforo y debe separarse del pisoteo asociado al acceso.
+
+Kälin y Ayer (p. 78) plantean que un ejemplar recogido pronto habrá liberado solo una fracción de sus esporas potenciales. Su estudio deja abierta la repercusión sobre la producción de años posteriores.
 
 **Conclusión útil:** Rainmapper no debería penalizar automáticamente una zona por el hecho de que se recolecten setas, salvo que exista alteración física del suelo.
 
@@ -318,7 +316,7 @@ No se ha localizado un umbral validado y transferible.
 
 ## 4.2. Número fijo de días después de la lluvia
 
-La literatura específica confirma relación climática, pero no un retardo universal.
+El seguimiento de Kälin y Ayer empezó con los carpóforos visibles. Usar sus 49 días de vida media como retardo tras la lluvia o como duración de la florada carecería de respaldo.
 
 ## 4.3. Temperatura óptima
 
@@ -418,6 +416,8 @@ Cada registro debería incluir:
 - meteorología previa;
 - esfuerzo de búsqueda.
 
+Como ampliación opcional, convendría registrar la fase de desarrollo visible, incluso si es mixta o desconocida, y la última visita comparable sin detecciones. La abundancia describe cuánto se encontró y deja abierta la edad de los ejemplares.
+
 ---
 
 # 6. Variables recomendadas por nivel de prioridad
@@ -471,7 +471,7 @@ Cada registro debería incluir:
 
 4. El microhábitat húmedo y musgoso es una asociación ecológica consistente.
 
-5. Existe un estudio clásico específico que relaciona desarrollo del carpóforo y descarga de esporas con factores climáticos.
+5. La persistencia individual observada en Suiza permite que varias visitas detecten los mismos camagrocs. La asociación con el tiempo se cuantificó para la descarga de esporas.
 
 6. La literatura accesible no permite extraer de forma fiable umbrales meteorológicos universales.
 
@@ -491,15 +491,14 @@ Cada registro debería incluir:
 
 # 8. Bibliografía seleccionada
 
-## 1. Kälin, I. y Ayer, F. (1983/1984)
+## 1. Kälin, I. y Ayer, F. (1983)
 
 **Título:** Sporenabwurf und Fruchtkörperentwicklung des Goldstieligen Pfifferlings (*Cantharellus lutescens*) im Zusammenhang mit Klimafaktoren.  
-**Revista:** Mycologia Helvetica, 1, 67–88.  
-**Referencia bibliográfica accesible en:** https://research.fs.usda.gov/download/treesearch/5298.pdf
+*Mycologia Helvetica*, 1(2), 67–88. [Artículo original en E-Periodica](https://doi.org/10.5169/seals-1036453).
 
 **Aportación:** estudio específico sobre descarga de esporas, desarrollo de carpóforos y factores climáticos.
 
-**Confianza:** alta por especificidad; limitada para esta revisión porque no se localizó el texto completo abierto y no se reproducen cifras secundarias.
+**Alcance de la evidencia.** Texto completo verificado. Datos directos de una parcela protegida durante una temporada. La extrapolación a pinares mediterráneos requiere observaciones locales.
 
 ## 2. Egli, S. et al. (2006)
 
@@ -565,7 +564,7 @@ Cada registro debería incluir:
 
 ## Nota final sobre la evidencia
 
-La literatura específica sobre *C. lutescens* es más reducida y menos accesible que la disponible para *Boletus edulis*. El trabajo climático más directamente relevante es antiguo y no se ha localizado en acceso abierto completo, por lo que no se han reproducido valores cuantitativos derivados de citas secundarias.
+El texto completo de Kälin y Ayer aporta datos cuantitativos de longevidad individual. Estimar la duración de una florada en un setal requiere distinguir la aparición de nuevos ejemplares de la supervivencia de los anteriores.
 
 También se revisaron estudios de *Craterellus tubaeformis*, rebozuelos norteamericanos y productividad general de hongos. No se utilizaron para fijar parámetros específicos cuando la identidad taxonómica o la variable de respuesta no permitían separar *C. lutescens*.
 

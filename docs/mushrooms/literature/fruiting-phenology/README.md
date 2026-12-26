@@ -5,6 +5,8 @@
 
 *Boletus aereus*, *Boletus pinophilus*, *Boletus edulis*, *Lactarius deliciosus*, *Hygrophorus marzuolus*, *Hygrophorus latitabundus*, *Amanita caesarea*, *Cantharellus cibarius*.
 
+**Ampliación del 26/12/2026.** La [ficha del camagroc](cantharellus_lutescens.md) incorpora evidencia sobre la longevidad individual y explica por qué la fecha de una visita puede diferir en semanas de la aparición de los ejemplares.
+
 **Relación con la biblioteca existente:** esta carpeta es complementaria a [`../prediction/`](../prediction/), que ya contiene revisiones bibliográficas por especie (fechadas 11 de julio de 2026) orientadas a factores de producción/hábitat en general. Esta carpeta se centra específicamente en **desencadenantes meteorológicos inmediatos y duración de flush**, con fuentes encontradas en una búsqueda dirigida distinta. Antes de fijar cualquier umbral o parámetro del motor, revisar también `../prediction/` y `docs/mushrooms/mushroom-predictor-design-es.md`.
 
 **Limitación importante encontrada:** no existe literatura científica cuantitativa específica sobre condiciones de fructificación de *Hygrophorus marzuolus*, *Hygrophorus latitabundus*, *Amanita caesarea* ni *Cantharellus cibarius* comparable a la disponible para *Boletus edulis* y *Lactarius deliciosus*. La investigación mediterránea se concentra casi exclusivamente en estas dos últimas especies por su valor comercial. Para las demás solo hay caracterización fenológica cualitativa (p. ej. *H. marzuolus* como especie invernal/de deshielo), sin umbrales numéricos validados.
@@ -13,13 +15,14 @@
 
 | Fuente | DOI / URL | PDF local | Estado |
 | --- | --- | --- | --- |
+| Kälin y Ayer (1983). Desarrollo y descarga de esporas de *Cantharellus lutescens* | https://doi.org/10.5169/seals-1036453 | `myc-001_1983_1__685_d.pdf` | Copia local aportada por el usuario. Texto y figuras revisados. |
 | Preprint sin autores confirmados, 2025. *Predicting porcini: a decade of sporocarp monitoring reveals the meteorological triggers of Boletus edulis fruiting in central European beech forests* | https://www.biorxiv.org/content/10.64898/2025.12.12.693895v1 | `boletus-biorxiv.pdf` (descarga verificada, 35 páginas) | **Descargado.** Acceso abierto en bioRxiv. |
 | Ponce, Alday, Bonet, Martínez de Aragón, de-Miguel, 2023. *Fungal sporocarp productivity and diversity shaped by weather conditions in Pinus uncinata stands* — Forest Ecology and Management 545 (2023) 121256, DOI 10.1016/j.foreco.2023.121256 | https://www.sciencedirect.com/science/article/pii/S0378112723004905 | `ponce2023-pinus-uncinata.pdf` (verificado por texto) | **Descargado.** El usuario lo consiguió manualmente desde el navegador; la descarga automática desde terminal seguía dando 403. |
 | Karavani, De Cáceres, Martínez de Aragón, Bonet, de Miguel, 2018. *Effect of climatic and soil moisture conditions on mushroom productivity and related ecosystem services in Mediterranean pine stands facing climate change* — Agricultural and Forest Meteorology, DOI 10.1016/j.agrformet.2017.10.024 | https://www.sciencedirect.com/science/article/abs/pii/S0168192317303441 ; repositorio UdL: http://hdl.handle.net/10459.1/60499 | `karavani2018-mushroom-productivity.pdf` (manuscrito aceptado, 44 páginas, verificado por texto) | **Descargado.** Versión aceptada post-revisión (accepted manuscript), CC BY-NC-ND, alojada en el repositorio institucional de la Universitat de Lleida. El usuario la localizó manualmente; la descarga automática desde terminal seguía fallando (403/bloqueo) hasta ese momento. |
 | Kauserud, Stige, Vik, Økland, Høiland, Stenseth, 2008. *Mushroom fruiting and climate change* — PNAS 105(10):3811-3814, doi: 10.1073/pnas.0709037105 | https://pmc.ncbi.nlm.nih.gov/articles/PMC2268836 | `kauserud2008-pnas.pdf` (verificado por texto, 4 páginas) | **Descargado.** Open access en PMC; la descarga automática desde terminal seguía bloqueada por una página anti-bot, pero el usuario lo consiguió manualmente desde el navegador. |
 | Kauserud, Heegaard, Büntgen, Halvorsen, Egli, Senn-Irlet, Krisai-Greilhuber, Dämon, Sparks, Nordén, Høiland, Kirk, Semenov, Boddy, Stenseth, 2012. *Warming-induced shift in European mushroom fruiting phenology* — PNAS 109(38):14488-14493, doi: 10.1073/pnas.1200789109 | https://www.pnas.org/doi/10.1073/pnas.1200789109 | `kauserud2012-pnas.pdf` (verificado por texto) | **Descargado.** Bloqueado por Cloudflare/403 desde terminal; el usuario lo consiguió manualmente desde el navegador. |
 
-Los cinco documentos de esta carpeta están descargados como PDF real (uno vía descarga automática, cuatro localizados manualmente por el usuario). No quedan fuentes pendientes en esta tabla. Política: no se guardan landing pages ni páginas de challenge como si fueran el artículo, siguiendo la misma convención que `../README.md`.
+Las seis fuentes de esta tabla se han consultado en PDF. La [política de copia local](../README.md) distingue los artículos de las páginas de descarga o bloqueo.
 
 ---
 
@@ -62,6 +65,7 @@ Detalle de datos aplicables y limitaciones para cada especie solicitada:
 - [Hygrophorus latitabundus](hygrophorus_latitabundus.md)
 - [Amanita caesarea](amanita_caesarea.md)
 - [Cantharellus cibarius](cantharellus_cibarius.md)
+- [Cantharellus lutescens (camagroc)](cantharellus_lutescens.md)
 
 ## Notas generales (patrones transversales a varias especies / a ectomicorrícicos)
 
