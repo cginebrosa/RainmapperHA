@@ -48,7 +48,7 @@ services:
       timeout: 3s
       retries: 3
       start_period: 5s
-    restart: "no"
+    restart: always
 
 volumes:
   rainmapper-worker-data:

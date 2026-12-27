@@ -156,6 +156,21 @@ The local `rainmapper-ha-ui` service mirrors the HA web application; the standal
 configuration must be preserved when rebuilt. For acceptance and publication,
 follow [the release flow](docs/release-flow.md).
 
+### Automatic worker startup on macOS
+
+The operational worker uses `restart: always`. Wait for active jobs to finish,
+then quit Docker Desktop to free memory. Reopening Docker Desktop starts the
+existing worker when the Docker engine starts. There is no need to run
+`mushroom_worker_start.sh` again. That script builds and recreates the worker.
+
+A manual `./mushroom_worker_stop.sh` keeps the worker stopped until you start
+it or restart Docker. Removing the container with `docker compose down` prevents
+automatic startup. See [Docker restart policies](https://docs.docker.com/engine/containers/start-containers-automatically/).
+
+Check the existing container without changing it (expect `always healthy` once ready).
+
+    docker inspect --format '{{.HostConfig.RestartPolicy.Name}} {{.State.Health.Status}}' rainmapper-worker
+
 ## Persistent data
 
 Docker uses this local folder for generated and persistent data:

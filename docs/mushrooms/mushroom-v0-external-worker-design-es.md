@@ -815,6 +815,28 @@ arnes HA rebuild y las copias locales de imagenes GHCR. Docker conserva solo
 GHCR remoto ni al volumen; una validacion superficial posterior confirmo de
 nuevo los 10 ficheros y 6.306.367.027 bytes de `mushroom_gis_v0`.
 
+#### Arranque automático del worker operativo (27/12/2026)
+
+`rainmapper-local/docker-compose.worker.yml` define `restart: always`.
+El complemento del mapa hereda la política al recrear el servicio con
+`mushroom_worker_start.sh`. El worker de pruebas usa su propio
+`docker-compose.worker-test.yml` con `restart: "no"`.
+
+Para liberar memoria en macOS, espera a que terminen los trabajos y sal de
+Docker Desktop. Al abrirlo de nuevo, el motor arrancará el contenedor existente.
+Una parada manual con `mushroom_worker_stop.sh` dura hasta el siguiente arranque
+del motor o del contenedor. Evita `docker compose down` si quieres conservar
+el contenedor para el [arranque automático](../../README_DOCKER.md#automatic-worker-startup-on-macos).
+
+Para comprobar la política sin arrancar servicios, ejecuta desde la raíz
+del repositorio estas dos consultas. Ambas deben mostrar `restart: always`.
+
+```bash
+docker compose -f rainmapper-local/docker-compose.worker.yml config | grep 'restart:'
+docker compose -f rainmapper-local/docker-compose.worker.yml \
+  -f rainmapper-local/docker-compose.prediction-map-worker.yml config | grep 'restart:'
+```
+
 #### Encendido y apagado manual del servicio local (2026-07-19)
 
 La misma imagen puede permanecer levantada como servicio headless mediante:
@@ -826,8 +848,8 @@ La misma imagen puede permanecer levantada como servicio headless mediante:
 
 El arranque usa `rainmapper-local/docker-compose.worker.yml`, crea o
 reutiliza explicitamente `rainmapper-worker-data`, construye
-la version independiente declarada por el Dockerfile —actualmente
-`rainmapper-worker:1.0.0`—, publica solo `127.0.0.1:8110` y espera a que
+la versión independiente declarada por el Dockerfile (en la prueba del 19/07,
+`rainmapper-worker:1.0.0`), publica solo `127.0.0.1:8110` y espera a que
 `/health` confirme que el servicio responde. Si el volumen aun no contiene el
 dataset, el estado `needs_dataset` permite completar el arranque: el primer job
 compatible lo descargara y persistira antes de calcular. El Compose tiene un

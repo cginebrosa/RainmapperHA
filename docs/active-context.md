@@ -1,4 +1,4 @@
-# Contexto activo — actualización del 09/12/2026
+# Contexto activo — actualización del 27/12/2026
 
 Leer con [codex-start-here.md](codex-start-here.md); [todo.md](todo.md) sólo para
 ampliar pendientes. Última publicación comprobada: **HA 0.2.343**, del 09/12,
@@ -143,6 +143,9 @@ no al reiniciar; los archivos SQLite conservan páginas libres reutilizables.
 - Worker `rainmapper-worker:1.1.7` ejecutándose y saludable, actualizado el 09/12
   para la retención histórica. Primario `http://100.111.77.48:8100` accesible;
   adicional `http://rainmapper-ha-ui:8100` rechaza la credencial conservada.
+  El **27/12** se verificó `always` en el contenedor tras el ajuste manual
+  del usuario. El Compose operativo también declara `restart: always` para
+  futuras recreaciones, con o sin el mapa. [Arranque en Docker Desktop](../README_DOCKER.md#automatic-worker-startup-on-macos).
   El contenedor MCP separado se observó detenido el 08/12; no se modificó.
   HA local usa el compose base, sin extensión MCP. Antes de cualquier operación
   futura del worker, leer y conservar sus coordinadores persistidos.
