@@ -1,10 +1,10 @@
-# Contexto activo — actualización del 27/12/2026
+# Contexto activo — actualización del 28/12/2026
 
 Leer con [codex-start-here.md](codex-start-here.md); [todo.md](todo.md) sólo para
 ampliar pendientes. Última publicación comprobada: **HA 0.2.343**, del 09/12,
 con el mapa de observaciones ampliado y apertura sin coordenadas previas.
 Incluye las búsquedas de coordenadas y espera Photon de 60 s de 0.2.342.
-**Instalación en HA real pendiente**, a cargo del usuario.
+El usuario confirmó el 26/12 que **0.2.343 está instalada y funciona en HA real**.
 
 ## Mapa de observaciones — publicado en 0.2.343 el 09/12
 
@@ -23,7 +23,7 @@ omitidos**, exit 0 (Python: **101,707 s**). Tras el bump se reconstruyó HA loca
 se verificaron siete archivos efectivos y se repitió el recorrido de navegador,
 incluido el clic real desde una observación vacía.
 Publicado por petición expresa del usuario («pues publicamos, no?»).
-No se ha actualizado HA real ni el worker.
+La publicación del 09/12 no incluía instalar la actualización en HA real ni en el worker.
 [Resultado, límites y pruebas](reports/observation-map-local-2026-12-09.md).
 [Recibo de publicación](reports/release-ha-0.2.343-2026-12-09.md).
 
@@ -119,9 +119,12 @@ no al reiniciar; los archivos SQLite conservan páginas libres reutilizables.
   siguiendo los tres meses indicados en la
   [FAQ oficial de AEMET](https://opendata.aemet.es/centrodedescargas/faqs),
   consultada el 08/12. Sustituido en el TODO tras la renovación del 09/12.
-- **Última instalación HA confirmada: 0.2.341**, indicada por el usuario el 07/11:
-  «ya esta instalada y ha funcionado». No se inspeccionó remotamente HA real
-  ni se recibió su log completo; los tiempos y recuentos siguientes son locales.
+- **HA real 0.2.343** según confirmación del usuario el 26/12. Se verificó
+  en GHCR que `latest` y `0.2.343` comparten índice. Tras la limpieza del
+  26/12 quedan diez entradas de `0.2.343` y `0.2.342` (versión anterior).
+  El 26/12 se renovó la sesión de Docker Desktop para GHCR en el Mac.
+  Se verificaron los tres tags en modo anónimo y con la sesión renovada.
+  [Inventario y verificaciones](reports/ghcr-cleanup-2026-12-26.md).
 - **Publicación comprobada el 09/12: `0.2.343` y `latest`**, amd64/arm64, digest
   `sha256:889ae3e5fd55410fca50d21eb764fcf3a519abd92fb8d3051a820a20e5634b98`.
   Smoke final: 2.195 tests, 55 omitidos, exit 0; batería Python en 101,707 s.
@@ -140,9 +143,19 @@ no al reiniciar; los archivos SQLite conservan páginas libres reutilizables.
   (`rainmapper-local/options.local-ha-ui.json`). HA real usa 1 según el usuario;
   el **default para nuevas instalaciones** de `rainmapper-app/config.yaml` sigue
   siendo 3. No cambiar ni confundir esos tres ámbitos.
-- Worker `rainmapper-worker:1.1.7` ejecutándose y saludable, actualizado el 09/12
-  para la retención histórica. Primario `http://100.111.77.48:8100` accesible;
-  adicional `http://rainmapper-ha-ui:8100` rechaza la credencial conservada.
+- M1 Personal (`rainmapper-worker:1.1.7`, retención histórica). El **23/12**
+  `docker inspect` mostró que el worker y HA local habían salido con código 255
+  el 12/12 a las 19:58 CET. La causa de la parada queda sin confirmar.
+  Entonces la política de reinicio era `no`. A las 01:56 CET se
+  arrancó sólo el contenedor existente con `docker start rainmapper-worker`.
+  Se verificaron los dos destinos persistidos antes y después, sin cambios.
+  `docker logs` registró `heartbeat_restored` para el primario
+  `http://100.111.77.48:8100`. El adicional `http://rainmapper-ha-ui:8100`
+  permanece detenido (el 09/12 había rechazado la credencial conservada).
+  `GET http://127.0.0.1:8110/health` mostró el precálculo en `lanes.background`.
+  HA confirmó el fin de `worker_job_IoyIS7jahqEs` (`finish_acknowledged: true`).
+  La tabla `metadata` de `predictor_precompute/active.sqlite3` confirmó la
+  cobertura del 23 al 29/12 y el estado `complete`. No se encoló otro trabajo.
   El **27/12** se verificó `always` en el contenedor tras el ajuste manual
   del usuario. El Compose operativo también declara `restart: always` para
   futuras recreaciones, con o sin el mapa. [Arranque en Docker Desktop](../README_DOCKER.md#automatic-worker-startup-on-macos).
