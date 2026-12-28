@@ -1,0 +1,253 @@
+# Diseño del asistente del mapa
+
+[Inicio](README.md) · [Requisitos](requirements.md) · [Tareas](tasks.md) · [Evidencia](evidence.md)
+
+**Propuesta para el prototipo local.** Los mensajes, controles y componentes
+descritos aquí aún no están implementados. Los puntos de reutilización se
+identifican al final con su fuente.
+
+## 1. La experiencia ocurre en el visor
+
+Un botón **Asistente** abre una conversación en la instancia MapLibre existente.
+El panel permanece accesible mientras se consulta el mapa. En móvil se pliega
+hasta una franja con el resumen, el micrófono y el control de lectura. El panel
+expandido respeta el teclado, las zonas seguras y los controles de navegación.
+
+```text
+┌───────────────────────────────────────────┐
+│  Mapa de lluvias                 Asistente│
+│                                           │
+│   ○ Origen        ① Área       ② Área    │
+│         Círculo de búsqueda               │
+│                                           │
+├───────────────────────────────────────────┤
+│ Camagrocs · mañana · 30 km                │
+│ ¿Desde dónde sales?                      │
+│ [Mi ubicación] [Elegir punto] [Lugar]     │
+│ [Hablar] [Escribe tu pregunta…] [Enviar] │
+│ [Escuchar] [Detener] [Nueva búsqueda]     │
+└───────────────────────────────────────────┘
+```
+
+El dibujo ilustra controles y marcas posibles. Las marcas aparecen solo después
+de resolver la consulta. El mapa mantiene separados los resultados anteriores
+y el borrador. Una nueva consulta invalida la selección ordinal previa. Una
+acción de cámara conserva la vista anterior para **Volver**. Un clic se interpreta
+como selección de origen únicamente en el modo explícito **Elegir punto**.
+Cancelar ese modo restaura la interacción previa con estaciones, medida y
+predicción. La escucha no secuestra gestos del mapa.
+
+## 2. Componentes y límites de confianza
+
+```text
+Android / iPhone / escritorio
+  Visor MapLibre + texto + micrófono + ubicación + lectura
+              │ conexión autenticada del mapa
+              ▼
+Rainmapper en HA local
+  Sesión, permisos, turnos y acciones permitidas
+  Catálogo y geografía → lectura del Predictor → resultados verificados
+              ▲
+              │ canal privado autenticado iniciado por el Mac
+              ▼
+Mac del usuario
+  Adaptador del asistente
+    ├─ transcripción local de voz, por validar
+    ├─ llama.cpp en loopback con Qwen4 original
+    └─ síntesis local opcional cuando el móvil carezca de voz
+```
+
+- El navegador se comunica con el origen autenticado de Rainmapper. Evitar llamadas
+  al puerto de llama.cpp desde el teléfono. El loopback del teléfono apunta al teléfono.
+- Para usar el mapa en casa y en el campo, se propone que el Mac abra un canal saliente
+  cifrado y revocable con el servicio de Rainmapper. Probar primero con intercambios
+  simulados. Validar en HA local el proxy, la autenticación y el coste antes de
+  escoger el transporte definitivo. Sin aperturas públicas, credenciales nuevas
+  en el navegador ni cambios del coordinador del worker.
+- El Mac anuncia capacidades independientes de interpretación, transcripción,
+  síntesis e imagen. El servidor autoriza cada turno según la sesión, la función
+  solicitada y el Mac vinculado. La presencia del Mac nunca concede acceso a datos.
+  Si el Mac pierde conexión, cancelar la espera. No acumular preguntas para más tarde.
+- El adaptador solo transforma entradas acotadas. Qwen no recibe tokens de sesión,
+  rutas de archivos, acceso a red, fotografías de observaciones ni herramientas de
+  escritura. Las coordenadas del dispositivo viajan separadas del texto hacia
+  Rainmapper. Sustituir coordenadas literales por referencias antes de invocar el
+  modelo de texto. El audio dictado puede contener ubicaciones y es igualmente privado.
+
+## 3. Un turno de conversación
+
+1. **Capturar.** El visor crea un identificador de turno y conserva el borrador.
+   Texto y transcripción siguen el mismo flujo. Un control de interfaz explícito,
+   como detener la voz, se atiende localmente.
+2. **Interpretar.** Para el modelo preparar el turno, el idioma, la pregunta
+   pendiente y un resumen del estado validado. Solicitar una estructura cerrada
+   con operaciones por campo. Validar tipos, vocabulario, rango y correspondencia
+   con el original. Si falla, pedir aclaración sin cambiar el estado.
+3. **Resolver.** Rainmapper resuelve referencias temporales, especies, municipios,
+   áreas y setales autorizados. Confirma la posición o pregunta únicamente por
+   la ambigüedad que bloquea la búsqueda. Nunca toma la primera coincidencia
+   dudosa. Una respuesta de una palabra se interpreta según la pregunta pendiente.
+4. **Consultar.** Verificar permisos de nuevo y consultar datos vigentes para
+   la fecha y el alcance. Cuando falta un dato, explicar el límite sin lanzar
+   trabajos. Si el usuario pide solo mover el mapa, omitir esta fase.
+5. **Presentar.** Rainmapper compone una respuesta comprobable a partir del
+   resultado. Presentar los marcadores y tarjetas de la misma revisión. Permitir
+   una redacción de Qwen solo si mantiene los hechos y cautelas verificables.
+   Si falla, usar una plantilla determinista. La voz lee ese resumen validado.
+6. **Cerrar.** Confirmar el estado solo para la última revisión de la sesión.
+   Cancelar la toma, petición, lectura y marcas al cerrar. Al salir de la sesión,
+   expirar o reiniciar, descartar también posición, historial y resultados.
+
+### Mensajes propuestos
+
+No se fijan rutas HTTP ni se presupone que los endpoints experimentales estén
+disponibles. Este ejemplo representa una propuesta del modelo para el turno
+«Mejor el domingo, a 20 km como máximo» tras una búsqueda de camagrocs desde Manresa.
+
+```json
+{
+  "intent": "buscar",
+  "changes": [
+    {"field": "fecha", "op": "set", "literal": "domingo"},
+    {"field": "radio", "op": "set", "literal": "20 km"}
+  ]
+}
+```
+
+| Objeto | Quién lo controla | Regla |
+|---|---|---|
+| Turno | Visor y servidor | ID de conversación y turno, revisión base, idioma, entrada y acción explícita. Vincular al usuario autenticado sin confiar en un ID de usuario enviado. |
+| Cambios | Qwen propone, Rainmapper valida | Intenciones acotadas de búsqueda, comparación, explicación, navegación, lectura, reinicio y fuera de alcance. Campos permitidos y operaciones `set`, `add`, `remove`, `clear`. Omitir conserva, borrar exige petición. |
+| Estado | Rainmapper | Origen de viaje, centro del radio, destinos, especies, fechas absolutas, radio, pregunta pendiente, revisión e IDs visibles. Conservar origen del dato y texto literal en memoria durante la sesión. |
+| Resultado | Rainmapper | Estado de cobertura, fecha y versión de datos, ámbito, IDs autorizados, distancia, dictamen, IFF si existe, confianza, motivos y referencias de visualización. |
+| Vista y voz | Visor | Dibujar, enfocar, comparar o leer únicamente referencias devueltas para esa sesión y revisión. Ignorar HTML, scripts, URL y comandos libres del modelo. |
+
+La propuesta se valida con salida estructurada y un lector estricto. Comprobar
+en la versión local si permite imponer el esquema. La tolerancia a Markdown
+de la batería era diagnóstica. No aplicar reparaciones heurísticas abiertas.
+Un comando fuera de la lista, un ordinal inexistente o una revisión caducada
+no dispara una consulta. La respuesta antigua nunca sobrescribe una corrección.
+
+## 4. Voz y ubicación
+
+**Entrada de voz.** Pulsar inicia la escucha y detiene cualquier lectura. Ofrecer
+finalizar, cancelar y volver a grabar. Obtener solo audio con
+[`getUserMedia`](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
+en contexto seguro. Comprobar permiso del navegador, sistema y contenedor
+cuando esté integrado en HA. Negociar un formato común mediante
+[`MediaRecorder.isTypeSupported`](https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder/isTypeSupported_static)
+y probar la decodificación real. Limitar tiempo y bytes antes de acumularlos.
+Detener todas las pistas al terminar, ocultarse o interrumpirse.
+
+Probar primero un transcriptor local multilingüe en el Mac, como
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp). Validar castellano y
+catalán, nombres raros y números con muestras consentidas. Evitar reconocimiento
+web que pueda remitir audio a terceros. Solo admitir una ruta en el dispositivo
+cuando pueda exigirse [procesamiento local](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/processLocally)
+y se haya comprobado para el idioma. Si no está disponible, ofrecer el Mac o texto.
+
+**Salida de voz.** Enumerar [voces instaladas](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis/getVoices)
+y actualizar cuando cambien. Elegir explícitamente una voz del idioma con
+[`localService`](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService)
+verdadero. Si falta, ensayar síntesis en el Mac con devolución de audio efímero
+compatible con el móvil. Sin voz adecuada, mantener la tarjeta. Evitar que una
+respuesta anterior entre en la cola o que el micrófono oiga al lector.
+Mostrar botón de parada y [cancelar la lectura](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis/cancel)
+al cambiar de turno.
+
+**Posición.** Desde una acción explícita, invocar
+[`getCurrentPosition`](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation/getCurrentPosition)
+con alta precisión solicitada, sin aceptar una lectura almacenada y con un
+plazo finito. La [geolocalización web](https://www.w3.org/TR/geolocation/)
+puede emplear GPS u otras fuentes. Validar latitud, longitud, antigüedad y
+[precisión en metros](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy).
+Mostrar punto y círculo de precisión distinto del radio de búsqueda. Para
+distancia estimada `d`, radio `r` y precisión `a` en la misma unidad, tratar
+`abs(d − r) ≤ a` como aviso de frontera, nunca como garantía estadística.
+No activar seguimiento. Una posición del mapa se intercambia en campos nombrados
+y pasa a GeoJSON como `[longitud, latitud]`.
+
+## 5. Qué datos sustentan la respuesta
+
+- Resolver primero nombres de lugar locales. Los catálogos municipales pueden
+  identificar Manresa y no una comarca o paraje. Para un municipio proponer una
+  referencia cartográfica verificable y ajustable. Sin referencia pedir un punto.
+  Dejar el buscador externo como acción expresa aparte. No pasarle la frase,
+  el historial, coordenadas privadas ni el GPS automáticamente.
+- «Desde X» indica salida. «Cerca de X» fija el centro de búsqueda. «En Y»
+  delimita destino. En ausencia de centro independiente se puede usar la salida
+  confirmada. Si faltan ambos y se necesita distancia, pedir uno. Usar línea
+  recta al centroide geográfico validado del candidato y etiquetarla. El
+  punto de etiqueta, el punto predictivo y el centroide pueden diferir.
+- La primera consulta científica usa **áreas** del Predictor semanal. Leer
+  el resultado publicado con identidad, vigencia y cobertura verificadas.
+  Excluir del ranking lo ausente y las abstenciones. Respetar orden y empates
+  del Predictor. Informar por separado de áreas sin señal. No convertir una
+  respuesta parcial o antigua en consejo vigente. Sin cobertura, ofrecer
+  cambiar fecha o zona. No ejecutar el camino de recálculo.
+- Una petición de **setal o punto** requiere datos propios de ese alcance.
+  Si faltan, se puede ofrecer una comparación por áreas indicándolo. El mapa
+  puntual y el Predictor semanal tienen contratos distintos. No transferir
+  dictámenes entre ambos, inventar GIS/DEM ni ampliar permisos.
+- Un resultado de área solo se muestra si está autorizada su divulgación.
+  Verificar `can_use_prediction_map` para la predicción y además
+  `can_use_observations_map` para áreas y setales privados. Verificar por
+  separado histórico cuando se solicite. Si no se acredita un permiso,
+  denegar esa función antes de obtener datos. Filtrar antes de contar y narrar.
+
+## 6. Presupuesto y fallos
+
+Una sola consulta activa por conversación. Límite de concurrencia del Mac acorde
+con su capacidad medida. Cancelación y plazos separados por fase, sin reintentos
+en cascada. El Mac conserva la carga de IA. La Raspberry valida y entrega una
+proyección pequeña de datos ya publicados. Medir cardinalidad y bytes antes de
+definir el transporte. Fijar topes en los productores antes de materializar o
+encolar audio, consultas y resultados. Transferir referencias y páginas acotadas.
+Evitar duplicar geometrías, matrices científicas y diagnósticos.
+
+Sin persistencia por defecto de audio, transcripciones, GPS ni mensajes en logs,
+URLs, almacenamiento web o archivos. Diagnóstico con código de error, fase,
+duración y tamaño. Distinguir pérdida de red, servidor ocupado, denegación,
+transcripción fallida y datos no disponibles. Conservar los controles ordinarios
+del mapa. La desactivación de la función debe restituir el visor habitual.
+
+## 7. Puntos de integración que revisar al implementar
+
+| Fuente concreta | Uso previsto |
+|---|---|
+| [Visor](../../rainmapper_core/viewers/maplibre-viewer/app.js), líneas 1374, 4184–4262 y 4409 | Instancia de mapa, búsqueda y paneles. El buscador actual puede consultar Photon con centro aproximado. Evitar reutilizar esa llamada automáticamente. |
+| [Inicio de predicción](../../rainmapper_core/viewers/prediction-map/prediction-bootstrap.js), líneas 324–417 | Carga de controles según capacidades, sesión, idiomas y limpieza. |
+| [Servidor](../../rainmapper-app/app/web_server.py), líneas 11071–11191, 21603–21655 y 26187–26225 | Permisos, consulta del precálculo y recursos protegidos. Revisar la distribución de nuevos módulos y la lista de recursos permitidos. |
+| [Predicción](../../rainmapper_core/mushroom_prediction_map.py), líneas 23–46 y [zonas privadas](../../rainmapper_core/mushroom_map_known_sites.py), líneas 10 y 74–127 | Accesos separados y proyección geográfica acotada. |
+| [Lectura de precálculo](../../rainmapper_core/mushroom_predictor_precompute.py), líneas 2704–2780 | Verificar `hit`, `stale`, identidad y cobertura. Una coincidencia puede estar desactualizada. |
+| [Recomendador](../../rainmapper-app/app/mushroom_predictor_ui.py), líneas 1781–1786 y 2381–2433 | Reutilizar la semántica de orden y abstención sin analizar HTML. |
+| [Especificación del mapa de predicción](../mushrooms/prediction-map-specification-es.md) | Mantener alcance, versiones, permisos y coste de las consultas puntuales. |
+
+El trabajo experimental en `feature/local-llm` incluye herramientas de geografía y
+consultas combinadas. Antes de conectarlas verificar su contrato y autoridad frente
+a la versión del visor. Las consultas que encolan cálculos quedan fuera del prototipo.
+El [narrador opcional del worker](../mushrooms/mushroom-worker-local-llm-narrator-design-es.md)
+es otra propuesta. Aquí la conversación vive en el mapa y la IA se ejecuta en el Mac.
+
+## 8. Inventario de API antes del prototipo
+
+Revisión de código en `inicial` a 28/12/2026. No se consultó HA real.
+Las rutas relativas de la tabla parten de `/api/mushrooms/prediction-map`,
+definida en el [contrato](../../rainmapper_core/mushroom_prediction_map.py#L19).
+El [controlador](../../rainmapper-app/app/mushroom_prediction_map_ui.py#L146)
+exige sesión y comprueba los permisos por operación.
+
+| Ruta | Utilidad y límite |
+|---|---|
+| `GET /capabilities` | Permisos, zona horaria y ejecutores. No acredita cobertura de una búsqueda. |
+| `GET /known-sites` y `GET /observations/…` | Datos protegidos del mapa. No enviar el catálogo ni las observaciones completas al modelo. |
+| `POST /demo` | Ejemplo del contrato puntual. No es una comparación de áreas. |
+| `POST /queries`, `GET /queries/{id}` | Envío y seguimiento de trabajo. Excluirlos de la lectura del asistente. |
+
+El [Predictor](../../rainmapper-app/app/web_server.py#L21627) ya consulta
+`lookup_active_artifact`. Falta exponer una lectura acotada para comparar
+áreas autorizadas por especie, fecha y radio, sin iniciar cálculo si falla.
+En `feature/local-llm:rainmapper-app/app/mushroom_mcp_api.py`, líneas 363–397,
+`/api/mcp/v1` contiene rutas para capacidades, especies, lugares y consultas.
+Estas últimas también pueden encolar trabajo. Revisar la resolución de nombres
+y proximidad de esa rama de forma selectiva, sin mezclar credenciales o sesiones.

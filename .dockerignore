@@ -44,3 +44,5 @@ README_DOCKER.md
 
 # Standalone local research apps are not part of HA or worker images
 local-apps
+assistant
+mcp

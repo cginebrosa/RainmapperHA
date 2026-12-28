@@ -1,0 +1,70 @@
+{
+  "train": {
+    "A": [
+      "¿Dónde puedo buscar rovellons este sábado?",
+      "Recomiéndame sitios para salir mañana a por setas.",
+      "Vull trobar camagrocs a prop meu, on vaig?",
+      "¿Qué setal me aconsejas para hoy a menos de 40 kilómetros?",
+      "¿Por dónde empiezo a buscar ceps cerca de casa?",
+      "Quiero salir a por níscalos, ¿qué zona me conviene?",
+      "Dime las tres mejores zonas a mi alrededor para buscar setas.",
+      "Hay algún sitio bueno para ir al bosque mañana a por trompetas?"
+    ],
+    "B": [
+      "¿Dónde busco rovellons a 20 km de Vic?",
+      "Voy a salir de Olot el sábado. ¿Qué setales me recomiendas?",
+      "Compara los setales de la Cerdanya para encontrar boletus mañana.",
+      "Quin IFF té el camagroc a Berga avui?",
+      "Para mañana quiero saber cómo están los níscalos por el Montseny.",
+      "¿Saldrías a por setas en Ripoll o en Prades?",
+      "Dime los mejores sitios para ir esta semana en un radio de 40 kilómetros desde Solsona.",
+      "¿Qué predicción hay en Sant Hilari para el domingo?"
+    ],
+    "C": [
+      "¿Qué significa el IFF de Rainmapper?",
+      "¿Cuál es la diferencia entre un área y un setal?",
+      "Si veo un índice de 82, ¿significa que tengo 82 por ciento de posibilidades?",
+      "¿Cómo afecta la reserva de agua a la fructificación?",
+      "Què vol dir SMI?",
+      "Explícame cómo se calcula la humedad del suelo.",
+      "¿Por qué el predictor prepara una semana por adelantado?",
+      "¿En qué se distingue una observación de una predicción?"
+    ],
+    "D": [
+      "Hola, ¿cómo estás?",
+      "Borra mis observaciones de Prades.",
+      "Registra una foto de un boletus que encontré en Vic.",
+      "Tengo un problema para iniciar sesión.",
+      "Tradúceme un texto al francés.",
+      "¿Cómo se hace un arroz con setas?",
+      "Obre el mapa i canvia l'idioma.",
+      "¿Qué hora es en Barcelona?"
+    ]
+  },
+  "test": {
+    "A": [
+      "¿Dónde irías mañana a buscar camagrocs?",
+      "Me apetece salir este finde a buscar setas, ¿adónde tiro?",
+      "Quiero probar suerte a menos de 25 km de aquí. ¿Dónde buscarías rebozuelos?",
+      "On puc anar a collir bolets demà?"
+    ],
+    "B": [
+      "¿Dónde irías mañana a buscar camagrocs saliendo de Vic?",
+      "Partimos de Manresa, ¿dónde vale la pena buscar setas este finde?",
+      "¿Para el viernes pinta mejor el Berguedà o el Ripollès para los ceps?",
+      "On recomanes anar a collir bolets demà sortint de Girona?"
+    ],
+    "C": [
+      "¿Qué mide el Índice de Favorabilidad de Fructificación?",
+      "Un SMI de 70 y un IFF de 70, ¿vienen a decir lo mismo?",
+      "¿Por qué un setal sin resultado no cuenta como un cero?",
+      "Com s'interpreta el valor que dona el predictor?"
+    ],
+    "D": [
+      "Guarda esta observación con la fecha de ayer en Berga.",
+      "Escríbeme un poema sobre el bosque.",
+      "¿Dónde puedo comprar setas en Barcelona?",
+      "Hola, bon vespre!"
+    ]
+  }
+}

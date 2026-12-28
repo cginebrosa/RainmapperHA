@@ -37,6 +37,8 @@ convertir una clasificación inventariada en una revisión bibliográfica termin
 - Ramas y checkout: raíz habitual en **`inicial`**, upstream `origin/inicial`;
   `feature/local-llm` conserva el asistente separado, sin otro worktree permanente.
   [Organización y snapshots autorizados](repository-branches.md).
+- [Asistente del mapa](map-assistant/README.md) en `feature/map-assistant` · Consulta
+  por texto y voz, ubicación del móvil y lectura de resultados con IA local en el Mac.
 - Meteorología: [protección común de coordenadas](weather-coordinate-protection-es.md),
   [descargadores y opciones HA](../rainmapper-app/DOCS.md) e
   [histórico particionado](weather-history-partitioned-implementation-spec-es.md).

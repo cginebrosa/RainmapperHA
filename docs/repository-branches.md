@@ -6,6 +6,7 @@ por indicación del usuario.
 | Trabajo | Rama | Carpeta desde la raíz del repositorio |
 | --- | --- | --- |
 | Rainmapper y correcciones destinadas a HA | `inicial` | La carpeta raíz habitual `RainmapperHA/` |
+| Asistente del mapa y pilotos Qwen4 | `feature/map-assistant` | Misma raíz, desde `inicial`, acordada el 28/12/2026 |
 | Asistente LLM local, MCP, corpus, RAG y experimentos | `feature/local-llm` | Rama guardada; sin carpeta de trabajo adicional |
 
 `origin` es el remoto de GitHub. La rama de publicación es `inicial`, cuyo
@@ -37,7 +38,14 @@ que la había instalado y había funcionado en HA real; no se realizó una
 inspección remota independiente.
 [Publicación y validación](reports/release-ha-0.2.341-2026-11-07.md).
 
-## Rama del asistente
+## Asistente del mapa
+
+El 28/12/2026 se inició [el asistente del mapa](map-assistant/README.md)
+en `feature/map-assistant` sobre `inicial`, con los pilotos de Qwen4 como
+referencia. Mantener `feature/local-llm` intacta. Revisar piezas concretas
+con `git show` sin fusionar la base antigua ni publicar modelos o datos locales.
+
+## Rama histórica del asistente
 
 El commit `8984b092174feb27f21fccbc070539fdd8999cd5` conserva el trabajo local
 anterior: 480 archivos de código, pruebas, corpus, evaluaciones, configuración

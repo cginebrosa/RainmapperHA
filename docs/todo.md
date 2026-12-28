@@ -1,4 +1,4 @@
-# TODO — revisión 09/12/2026
+# TODO — revisión 28/12/2026
 
 Arranque: [codex-start-here](codex-start-here.md) y [active-context](active-context.md).
 Las prioridades ordenan posibles próximos encargos; **no autorizan ejecutarlos**.
@@ -93,13 +93,16 @@ Los datos y medidas antiguos son evidencia fechada, que se revalida al retomar.
   desde el proveedor hasta Parquet y una segunda lectura del CSV. Conservar
   precisión y mediciones; limitar Google real y medir duración del recorrido.
 
-## Aparcado · Asistente LLM local
+## Asistente del mapa · especificación activa
 
 - [x] Conservar trabajo en `feature/local-llm` (`c20d3c6d`), sin worktree adicional
   y sin integrarlo en `inicial` ni en la imagen HA.
-- [ ] Al retomarlo expresamente: revisar su base 0.2.338, reconciliar cambios de
-  `inicial` y validar los componentes afectados. La rama sigue sin push; decidir
-  publicación dentro de ese encargo. Conservar modelos, runtime y credenciales.
+- [x] Definir [requisitos, diseño y plan](map-assistant/README.md) con Qwen
+  original y documentar las [pruebas locales de capacidades](map-assistant/evidence.md).
+- [ ] Empezar por [T01–T04](map-assistant/tasks.md). Conservar los ensayos,
+  modelos, runtime y credenciales. Revisar la base 0.2.338 frente a `inicial`
+  y probar en el visor local conversación simulada, voz y ubicación en móviles.
+  Reconciliar y validar los componentes afectados antes de integrar código.
 
 ## P1 · Evidencia de utilidad de predicciones, pendiente científico
 

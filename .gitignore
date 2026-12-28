@@ -17,6 +17,7 @@ MERGED_*.csv
 /backups/
 /tmp/
 /local/
+/assistant/runtime/
 /mushroom-GIS/*
 /mushroom-map-GIS/
 !/mushroom-GIS/.gitignore

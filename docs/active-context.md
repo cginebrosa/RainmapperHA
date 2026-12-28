@@ -269,9 +269,12 @@ describe a continuación.
 3. Meteocat/XEMA: el usuario prefirió esperar ante el retraso observado. Si se
    retoma, consultar API y ventanas efectivas; no se acredita aquí una incidencia
    actual de Socrata ni se amplía configuración automáticamente.
-4. **LLM local aparcado** en `feature/local-llm` (`c20d3c6d`), base HA 0.2.338,
-   conservado localmente, sin push. No fusionarlo para obtener los arreglos
-   meteorológicos. Reconciliar y validar sólo cuando se retome expresamente.
+4. **[Asistente del mapa](map-assistant/README.md)** en fase de diseño. Se
+   abandona el entrenamiento de Qwen. El Mac interpreta y Rainmapper resuelve
+   con datos autorizados. Primer hito local con texto, voz, ubicación voluntaria
+   y lectura en Android y iPhone. Antes de programar, proteger los ensayos locales
+   y revisar las piezas de `feature/local-llm` (`c20d3c6d`, base HA 0.2.338)
+   sin fusionar la rama. [Tareas y aceptación](map-assistant/tasks.md).
 5. Otros bloques aplazados están en TODO: evidencia de utilidad de predicciones,
    trabajo huérfano al perder worker, pruebas GIS/GBIF y auditoría de disco.
    Selección/comparación A/B/C/D, K configurable y especies configurables ya
@@ -279,7 +282,8 @@ describe a continuación.
 
 ## Rutas y precauciones para continuar
 
-- Un único checkout: `/Users/carlosginebrosa/Developer/RainmapperHA` en `inicial`.
+- Un único checkout en `/Users/carlosginebrosa/Developer/RainmapperHA`.
+  Desarrollar el asistente en `feature/map-assistant`, creada desde `inicial`.
   No recrear worktrees permanentes ni mezclar LLM. [Mapa](repository-branches.md).
 - Los dos snapshots de observaciones están **autorizados y versionados**:
   `mushroom-data/mushroom_observations.json` (441) y

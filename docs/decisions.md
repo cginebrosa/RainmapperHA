@@ -1,5 +1,27 @@
 # Decisions
 
+## 2026-12-28 — [VIGENTE][MAPA] Asistente local por voz y texto
+
+El usuario quiere consultar Rainmapper desde el mapa de lluvias. Se abandona
+el entrenamiento de Qwen para este asistente. Los pilotos se conservan como
+evidencia. La selección y el entrenamiento de modelos científicos siguen su
+circuito habitual. La propuesta de narrador del worker tiene otro alcance.
+
+El Mac interpreta la petición con Qwen4 original. Rainmapper conserva el
+contexto, valida cada cambio y resuelve lugares, permisos y predicciones ya
+preparadas. La [batería de campo](map-assistant/evidence.md) dio 87/100
+turnos correctos al admitir Markdown, pero solo 5/100 respetaron el formato
+estricto. Las seis aclaraciones de una palabra con pregunta previa acertaron.
+Probar un esquema cerrado y validar la salida antes de aplicar acciones.
+
+El [primer hito](map-assistant/tasks.md) incluye Android, teclado, micrófono,
+posición voluntaria y lectura en voz alta. El servidor evaluado anuncia texto.
+Tratar transcripción y síntesis por separado. La visión se probó con proyector
+en un proceso aislado y queda pendiente de justificar su coste y uso en campo.
+Revisar el [diseño](map-assistant/design.md) con mediciones de privacidad,
+calidad, tiempo y recursos en dispositivos reales y HA local. Se mantiene la
+separación de la rama experimental.
+
 ## 2026-12-09 — [VIGENTE][WORKER] Retención histórica y presupuesto medido
 
 El usuario acepta corregir la retención y permite ampliar los 64 MiB cuando sea
