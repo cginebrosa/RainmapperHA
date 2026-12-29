@@ -1773,10 +1773,14 @@ def request_candidate_discard(
 
 
 def pending_candidate_discards(path: Path, *, worker_id: str) -> list[str]:
-    target_worker_id = _validate_worker_id(worker_id)
+    target = _validate_worker_id(worker_id)
+    return _pending_discards(load_queue(path)["jobs"], target)
+
+
+def _pending_discards(jobs: list[dict[str, Any]], target_worker_id: str) -> list[str]:
     return [
         str(job.get("job_id", ""))
-        for job in load_queue(path)["jobs"]
+        for job in jobs
         if job.get("job_type") == JOB_TYPE_CANDIDATE_REBUILD
         and job.get("target_worker_id") == target_worker_id
         and job.get("discard_status") == "requested"
@@ -1799,9 +1803,16 @@ def acknowledge_candidate_discards(
     if not acknowledged:
         return []
     queue = load_queue(path)
+    completed = _ack_discards(queue["jobs"], target_worker_id, acknowledged)
+    if completed:
+        _write_atomic(path, queue)
+    return completed
+
+
+def _ack_discards(jobs: list[dict[str, Any]], target_worker_id: str, acknowledged: set[str]) -> list[str]:
     completed: list[str] = []
     timestamp = utc_now()
-    for job in queue["jobs"]:
+    for job in jobs:
         job_id = str(job.get("job_id", ""))
         if (
             job.get("target_worker_id") == target_worker_id
@@ -1817,15 +1828,16 @@ def acknowledge_candidate_discards(
                 }
             )
             completed.append(job_id)
-    if not completed:
-        return []
-    _write_atomic(path, queue)
     return completed
 
 
 def pending_worker_job_cleanups(path: Path, *, worker_id: str) -> list[str]:
     """Return terminal job directories that a worker may safely remove."""
-    target_worker_id = _validate_worker_id(worker_id)
+    target = _validate_worker_id(worker_id)
+    return _pending_cleanups(load_queue(path)["jobs"], target)
+
+
+def _pending_cleanups(jobs: list[dict[str, Any]], target_worker_id: str) -> list[str]:
     cleanup_job_types = {
         JOB_TYPE_SNAPSHOT_TRANSPORT,
         JOB_TYPE_CANDIDATE_REBUILD,
@@ -1836,7 +1848,7 @@ def pending_worker_job_cleanups(path: Path, *, worker_id: str) -> list[str]:
     }
     return [
         str(job.get("job_id", ""))
-        for job in load_queue(path)["jobs"]
+        for job in jobs
         if job.get("target_worker_id") == target_worker_id
         and job.get("job_type") in cleanup_job_types
         and job.get("status") in TERMINAL_STATUSES
@@ -1861,16 +1873,21 @@ def acknowledge_worker_job_cleanups(
     if not acknowledged:
         return []
     queue = load_queue(path)
+    completed = _ack_cleanups(queue["jobs"], target_worker_id, acknowledged)
+    if completed:
+        _write_atomic(path, queue)
+    return completed
+
+
+def _ack_cleanups(jobs: list[dict[str, Any]], target_worker_id: str, acknowledged: set[str]) -> list[str]:
     completed: list[str] = []
     timestamp = utc_now()
-    for job in queue["jobs"]:
+    for job in jobs:
         job_id = str(job.get("job_id", ""))
         if job.get("target_worker_id") == target_worker_id and job_id in acknowledged:
             job["worker_cleanup_status"] = "complete"
             job["worker_cleaned_at"] = timestamp
             completed.append(job_id)
-    if completed:
-        _write_atomic(path, queue)
     return completed
 
 
@@ -2176,6 +2193,58 @@ def _normalized_result(job: dict[str, Any], result: dict[str, Any] | None) -> di
     return normalized
 
 
+def _job_lane(row: dict[str, Any]) -> str:
+    return "background" if row.get("job_type") in BACKGROUND_JOB_TYPES else "foreground"
+
+
+def _claim_expired(row: dict[str, Any], now: datetime) -> bool:
+    return (
+        row.get("status") == "claimed"
+        and not row.get("started_at")
+        and bool(row.get("lease_expires_at"))
+        and _parse_timestamp(str(row["lease_expires_at"])) < now
+    )
+
+
+def heartbeat_queue_state(
+    path: Path,
+    *,
+    worker_id: str,
+    cleaned_job_ids: list[str],
+    discarded_job_ids: list[str],
+) -> dict[str, list[str]]:
+    """One locked snapshot for validated acknowledgements, maintenance and claim hints.
+
+    The caller holds RUN_LOCK. Only claim_next may reserve or requeue a job.
+    A job queued after this snapshot is advertised on the next heartbeat.
+    """
+    target = _validate_worker_id(worker_id)
+    queue = load_queue(path)
+    jobs = queue["jobs"]
+    cleaned = _ack_cleanups(jobs, target, set(cleaned_job_ids)) if cleaned_job_ids else []
+    discarded = _ack_discards(jobs, target, set(discarded_job_ids)) if discarded_job_ids else []
+    if cleaned or discarded:
+        _write_atomic(path, queue)
+
+    now = _parse_timestamp(utc_now())
+    lanes = set()
+    for row in jobs:
+        if row.get("target_worker_id") != target:
+            continue
+        try:
+            available = row.get("status") == "queued" or _claim_expired(row, now)
+        except ValueError:
+            # Leave invalid leases to the authoritative claim path, not the heartbeat.
+            available = True
+        if available:
+            lanes.add(_job_lane(row))
+    return {
+        "discard_job_ids": _pending_discards(jobs, target),
+        "cleanup_job_ids": _pending_cleanups(jobs, target),
+        "claim_lanes": sorted(lanes),
+    }
+
+
 def claim_next(
     path: Path,
     *,
@@ -2193,34 +2262,26 @@ def claim_next(
     now = _parse_timestamp(timestamp)
     changed = False
     for row in queue["jobs"]:
-        if (
-            row.get("status") == "claimed"
-            and row.get("target_worker_id") == target_worker_id
-            and not row.get("started_at")
-            and row.get("lease_expires_at")
-        ):
-            if _parse_timestamp(str(row["lease_expires_at"])) < now:
-                row.update(
-                    {
-                        "status": "queued",
-                        "phase": "Waiting for worker",
-                        "message": "Expired claim returned to the assigned worker queue.",
-                        "claimed_at": "",
-                        "lease_expires_at": "",
-                        "claim_token": "",
-                        "assignment_revision": int(row.get("assignment_revision", 1) or 1) + 1,
-                    }
-                )
-                changed = True
+        if row.get("target_worker_id") == target_worker_id and _claim_expired(row, now):
+            row.update(
+                {
+                    "status": "queued",
+                    "phase": "Waiting for worker",
+                    "message": "Expired claim returned to the assigned worker queue.",
+                    "claimed_at": "",
+                    "lease_expires_at": "",
+                    "claim_token": "",
+                    "assignment_revision": int(row.get("assignment_revision", 1) or 1) + 1,
+                }
+            )
+            changed = True
     job = next(
         (
             row
             for row in queue["jobs"]
             if row.get("status") == "queued"
             and row.get("target_worker_id") == target_worker_id
-            and (
-                (row.get("job_type") in BACKGROUND_JOB_TYPES) == (lane == "background")
-            )
+            and _job_lane(row) == lane
         ),
         None,
     )

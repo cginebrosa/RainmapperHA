@@ -1,12 +1,13 @@
 # Contexto activo — actualización del 29/12/2026
 
 Leer con [codex-start-here.md](codex-start-here.md) y [todo.md](todo.md).
-**Rainmapper HA 0.2.345 publicada en GHCR el 29/12** para amd64 y arm64.
-El worker privado M1 Personal ya ejecuta 1.1.9 con sus dos destinos conservados.
-El ciclo local quedó validado y aceptado. La última lectura de HA real a las
-22:22 CET indicó 0.2.344. El usuario instalará la actualización. Después,
-comprobar el reposo del mapa, el despertar y la carga durante el ciclo normal.
-[Pruebas, límites y manifiestos de 0.2.345](reports/release-ha-0.2.345-2026-12-29.md).
+**Rainmapper HA 0.2.346 publicada en GHCR el 29/12** para amd64 y arm64.
+El worker privado M1 Personal ya ejecuta 1.1.10. Conserva los dos destinos
+y se ha comprobado la autenticación con ambos. Con la cola vacía se midieron
+12 conexiones por minuto a HA local 0.2.346 y 36 a la Pi con 0.2.345.
+El usuario instalará la actualización en HA real. Después, volver a medir el
+reposo, la primera consulta al mapa y la carga durante el ciclo normal.
+[Pruebas, límites y manifiestos de 0.2.346](reports/release-ha-0.2.346-2026-12-29.md).
 
 Se conservan los [60 segundos de inactividad de los lectores locales de 0.2.344](reports/release-ha-0.2.344-2026-12-29.md).
 El plazo de 120 segundos de 0.2.345 controla el sondeo del worker en el mapa.

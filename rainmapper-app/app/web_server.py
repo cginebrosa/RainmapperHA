@@ -12342,18 +12342,11 @@ def register_mushroom_worker_heartbeat(
     seen_at = datetime.now(get_timezone()).isoformat(timespec="seconds")
     worker_id = str(heartbeat["worker_id"])
     with RUN_LOCK:
-        mushroom_worker_jobs.acknowledge_worker_job_cleanups(
+        queue_state = mushroom_worker_jobs.heartbeat_queue_state(
             mushroom_worker_jobs_path(),
             worker_id=worker_id,
-            job_ids=[str(job_id) for job_id in heartbeat.get("cleaned_job_ids", [])],
-        )
-        mushroom_worker_jobs.acknowledge_candidate_discards(
-            mushroom_worker_jobs_path(),
-            worker_id=worker_id,
-            job_ids=[
-                str(job_id)
-                for job_id in heartbeat.get("discarded_job_ids", [])
-            ],
+            cleaned_job_ids=heartbeat["cleaned_job_ids"],
+            discarded_job_ids=heartbeat["discarded_job_ids"],
         )
         MUSHROOM_WORKER_HEARTBEATS[worker_id] = {
             "payload": heartbeat,
@@ -12365,14 +12358,7 @@ def register_mushroom_worker_heartbeat(
         "ok": True,
         "worker_id": worker_id,
         "heartbeat_interval_seconds": MUSHROOM_WORKER_HEARTBEAT_INTERVAL_SECONDS,
-        "discard_job_ids": mushroom_worker_jobs.pending_candidate_discards(
-            mushroom_worker_jobs_path(),
-            worker_id=worker_id,
-        ),
-        "cleanup_job_ids": mushroom_worker_jobs.pending_worker_job_cleanups(
-            mushroom_worker_jobs_path(),
-            worker_id=worker_id,
-        ),
+        **queue_state,
     }
     if payload.get("map_idle") is True and mushroom_prediction_map_ui.map_idle_heartbeat(worker_id):
         response["map_idle"] = True

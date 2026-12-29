@@ -706,6 +706,20 @@ def send_heartbeat(
     return result
 
 
+def heartbeat_claim_lanes(response: dict[str, Any]) -> tuple[str, ...]:
+    """Only an explicit, valid hint can suppress claims for this heartbeat."""
+    both = ("foreground", "background")
+    lanes = response.get("claim_lanes")
+    if (
+        not isinstance(lanes, list)
+        or len(lanes) > len(both)
+        or any(lane not in both for lane in lanes)
+        or len(set(lanes)) != len(lanes)
+    ):
+        return both
+    return tuple(lanes)
+
+
 def claim_job(
     ha_url: str,
     worker_id: str,
@@ -2716,7 +2730,8 @@ def serve(
             next_coordinator_index = {"foreground": 0, "background": 0}
             last_status_error = ""
             while not stop_event.is_set():
-                reachable_coordinator_ids: set[str] = set()
+                # Never carry an idle hint over to another destination or cycle.
+                reachable: dict[str, tuple[str, ...]] = {}
                 completion_blocked_ids: set[str] = set()
                 with runtime_lock:
                     lanes = {
@@ -2846,7 +2861,7 @@ def serve(
                                 cleaned_job_ids_pending[coordinator_id].add(
                                     resolved_cleanup_job_id
                                 )
-                        reachable_coordinator_ids.add(coordinator_id)
+                        reachable[coordinator_id] = heartbeat_claim_lanes(heartbeat_response)
                         if last_errors[coordinator_id]:
                             print(
                                 json.dumps(
@@ -2878,7 +2893,7 @@ def serve(
 
                 for coordinator in coordinators:
                     coordinator_id = str(coordinator["coordinator_id"])
-                    if coordinator_id not in reachable_coordinator_ids:
+                    if coordinator_id not in reachable:
                         continue
                     coordinator_url = str(coordinator["rainmapper_url"])
                     coordinator_token = str(coordinator.get("token", ""))
@@ -2933,6 +2948,9 @@ def serve(
                     active_thread = active_job_threads[lane]
                     if active_thread is not None and active_thread.is_alive():
                         continue
+                    targets = {key for key, hints in reachable.items() if lane in hints}
+                    if not targets:
+                        continue
                     if lane == "background":
                         # The previous thread can finish between the heartbeat
                         # snapshot and this claim. Recheck its durable notice.
@@ -2942,6 +2960,9 @@ def serve(
                                     completion_blocked_ids.add(pending_coordinator_id)
                             except (OSError, ValueError, KeyError, TypeError):
                                 completion_blocked_ids.add(pending_coordinator_id)
+                        targets.difference_update(completion_blocked_ids)
+                        if not targets:
+                            continue
                     if not lane_slots[lane].acquire(blocking=False):
                         continue
                     handed_off = False
@@ -2951,10 +2972,7 @@ def serve(
                             next_coordinator_affinity[lane] = ""
                         claim_result = claim_job_round_robin(
                             coordinators,
-                            reachable_coordinator_ids=(
-                                reachable_coordinator_ids - completion_blocked_ids
-                                if lane == "background" else reachable_coordinator_ids
-                            ),
+                            reachable_coordinator_ids=targets,
                             start_index=next_coordinator_index[lane],
                             lane=lane,
                             worker_id=identity["worker_id"],

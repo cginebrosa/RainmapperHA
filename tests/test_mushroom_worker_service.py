@@ -17,6 +17,74 @@ from rainmapper_core import mushroom_worker_service
 
 
 class MushroomWorkerServiceTests(unittest.TestCase):
+    def test_claim_hints_are_optional_and_bounded(self):
+        lanes = mushroom_worker_service.heartbeat_claim_lanes
+        both = ("foreground", "background")
+        self.assertEqual(lanes({}), both)
+        for malformed in (None, {}, "foreground", False, [None], [[]], ["unknown"],
+                          ["foreground"] * 2, ["background"] * 3):
+            with self.subTest(value=malformed):
+                self.assertEqual(lanes({"claim_lanes": malformed}), both)
+        for valid in ([], ["background"], ["foreground"], list(both)):
+            self.assertEqual(lanes({"claim_lanes": valid}), tuple(valid))
+
+    def test_idle_heartbeat_skips_only_the_indicated_coordinator_and_cycle(self):
+        claims = []
+        completed = threading.Event()
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):  # noqa: N802
+                payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                response = {"ok": True, "job": None}
+                if self.path.endswith("/heartbeat"):
+                    self.server.cycle += 1
+                    if not self.server.legacy:
+                        hints = {1: [], 2: ["foreground"], 3: ["background"]}
+                        response["claim_lanes"] = hints.get(self.server.cycle, [])
+                    elif self.server.cycle == 4:
+                        completed.set()
+                if self.path.endswith("/jobs/claim"):
+                    claims.append((self.server.legacy, self.server.cycle, payload["lane"]))
+                body = json.dumps(response).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_args):
+                pass
+
+        servers = []
+        process = None
+        try:
+            with tempfile.TemporaryDirectory() as temporary:
+                config = mushroom_worker_service.mushroom_worker_config
+                for legacy in (False, True):
+                    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+                    servers.append(server)
+                    server.cycle = 0
+                    server.legacy = legacy
+                    threading.Thread(target=server.serve_forever, daemon=True).start()
+                    save = config.add_coordinator if legacy else config.save_coordinator_config
+                    save(Path(temporary), rainmapper_url=f"http://127.0.0.1:{server.server_port}", token="t" * 40)
+                process = subprocess.Popen([
+                    sys.executable, str(Path(__file__).resolve().parents[1] / "scripts/run-mushroom-worker-service.py"),
+                    "--host", "127.0.0.1", "--port", "0", "--worker-data-dir", temporary,
+                    "--heartbeat-interval", "1",
+                ], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                self.assertTrue(completed.wait(10))
+                self.assertEqual([(n, lane) for old, n, lane in claims if not old and n <= 3],
+                                 [(2, "foreground"), (3, "background")])
+                self.assertEqual([(n, lane) for old, n, lane in claims if old and n <= 3],
+                                 [(n, lane) for n in (1, 2, 3) for lane in ("foreground", "background")])
+        finally:
+            if process is not None:
+                process.terminate()
+                process.communicate(timeout=8)
+            for server in servers:
+                server.shutdown()
+                server.server_close()
+
     def test_background_chain_keeps_affinity_after_rebuild_and_base_training(self):
         # Real service/HTTP scheduling; all scientific execution and transport are stubs.
         claims = []
@@ -127,7 +195,7 @@ service.serve(root, host='127.0.0.1', port=0, heartbeat_interval=0.1)
                 requests.append((self.path, payload))
                 code = 200
                 if self.path.endswith("/heartbeat"):
-                    response = {"ok": True}
+                    response = {"ok": True, "claim_lanes": [] if allow_delivery.is_set() else ["background"]}
                 elif self.path.endswith("/jobs/claim"):
                     job = None
                     if payload.get("lane") == "background" and not claimed:

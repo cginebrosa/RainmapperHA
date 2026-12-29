@@ -1,5 +1,30 @@
 # Worker multicoordinador
 
+## Recogida de trabajos · HA 0.2.346 y worker 1.1.10
+
+El latido de cada coordinador incluye en su respuesta `claim_lanes`. El valor
+es una lista de cero a dos nombres, `foreground` y `background`. Aumenta la
+respuesta JSON entre 19 y 45 bytes con el formato de `send_json`. No contiene
+identificadores de trabajo ni datos del mapa.
+
+- En [HA](../../rainmapper-app/app/web_server.py#L12345), bajo `RUN_LOCK`,
+  [una lectura de la cola](../../rainmapper_core/mushroom_worker_jobs.py#L2209)
+  basta para procesar confirmaciones de limpieza y descarte e identificar los
+  canales con trabajo para ese worker. Las confirmaciones se guardan juntas.
+  Una reserva vencida sin inicio vuelve a anunciarse. Sólo `claim_next` puede
+  devolverla a la cola y conceder una nueva reserva.
+- En el [worker](../../rainmapper_core/mushroom_worker_service.py#L2951),
+  cada canal libre pide trabajo a los destinos que lo anuncian en ese ciclo.
+  Una lista vacía evita ambas peticiones. Un valor ausente o inválido conserva
+  la consulta de los dos canales. Los resultados pendientes de entrega se
+  reintentan aunque la lista esté vacía.
+- Un trabajo que llega después de la lectura se anunciará en el siguiente
+  latido. La espera depende de la cadencia configurada de cinco segundos,
+  de la red, de los demás destinos y de si el canal está libre. El reposo
+  y la reactivación del mapa conservan su propio mecanismo.
+
+[Mediciones y límites de la prueba](../reports/release-ha-0.2.346-2026-12-29.md).
+
 ## Reposo del mapa en la Raspberry Pi 4 · HA 0.2.345 y worker 1.1.9
 
 El propósito es que un mapa desocupado no añada peticiones periódicas a la Pi.
@@ -138,7 +163,8 @@ proceden de cuatro archivos de `docker-data` del Mac, `last_run.log`,
 
 A las 22:22 HA real seguía en 0.2.344 según `diagnostics/runtime_state.json`.
 Tras la aceptación se [publicó 0.2.345 en GHCR](../reports/release-ha-0.2.345-2026-12-29.md).
-Quedan pendientes la instalación por el usuario y la medición en la Pi.
+El usuario instaló 0.2.345. Se observaron 36 conexiones por minuto en reposo
+y una consulta en Olvan de 4,54 s con 4,19 s de cálculo.
 
 ## Antecedentes
 

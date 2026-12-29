@@ -292,9 +292,14 @@ Auditoría detenida por decisión del usuario; conservar lo pendiente sin retoma
   completados. [Resultados y fuentes](mushrooms/mushroom-worker-multicoordinator-design-es.md#ciclo-operativo-local-del-29122026).
 - [x] Publicar [HA 0.2.345](reports/release-ha-0.2.345-2026-12-29.md) en GHCR
   tras la aceptación local y verificar ambos destinos del worker 1.1.9 del Mac.
-- [ ] Una vez que el usuario instale 0.2.345 y recargue el visor, medir en la Pi
-  el tráfico tras dos minutos sin actividad, la primera consulta al abrir el mapa,
-  las consultas de estado y el cálculo con Local elegido expresamente.
+- [x] Comprobar la instalación de 0.2.345, el regreso a 36 conexiones por
+  minuto en reposo y una consulta en Olvan con Worker en 4,54 s.
+- [x] Publicar [HA 0.2.346](reports/release-ha-0.2.346-2026-12-29.md) y
+  actualizar el worker privado del Mac a 1.1.10. Con el coordinador nuevo
+  se midieron 12 conexiones por minuto en reposo en el laboratorio.
+- [ ] Tras la instalación de 0.2.346 por el usuario, verificar el tráfico hacia
+  la Pi pasados dos minutos sin actividad, la primera consulta tras abrir el
+  mapa, los GET de estado del visor y el cálculo con Local elegido expresamente.
 - [ ] Tras actualizar Core, volver a medir RAM, intercambio, latencia, presión de
   memoria y E/S antes del run y tras las entregas del worker. Aislar el coste de
   planificar histórico y áreas en HA y compararlo con la medición local.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.346
+
+- Report pending work in `claim_lanes` on each five-second heartbeat. Skip empty job claims with private worker 1.1.10 and keep polling older coordinators as before.
+- Read the job queue once per heartbeat for cleanup, discarded results and assignments. Recover expired reservations for jobs that have not started.
+
 ## 0.2.345
 
 - Pause prediction and history map polling after two minutes of inactivity with worker 1.1.9. Resume on the next heartbeat after map activity or a data update.

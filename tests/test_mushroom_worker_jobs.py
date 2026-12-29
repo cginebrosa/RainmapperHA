@@ -1413,6 +1413,77 @@ class MushroomWorkerJobsTests(unittest.TestCase):
         self.assertEqual(control["cancel_mode"], "force")
         self.assertEqual(cancelled["status"], "cancelled")
 
+    def test_heartbeat_single_queue_snapshot_handles_both_acks_and_lanes(self):
+        jobs = mushroom_worker_jobs
+        worker = "worker_aaaaaaaa"
+        other = "worker_bbbbbbbb"
+        common = dict(target_worker_id=worker, job_type=jobs.JOB_TYPE_CANDIDATE_REBUILD)
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "jobs.json"
+            queue = jobs.empty_queue()
+            terminal = dict(**common, status="complete", discard_status="requested")
+            queue["jobs"] = [
+                dict(**terminal, job_id="worker_job_cleanup1"),
+                dict(**terminal, job_id="worker_job_cleanup2"),
+                dict(**common, status="queued", job_id="worker_job_waiting1"),
+                dict(**common, status="queued", job_id="worker_job_waiting2"),
+                dict(target_worker_id=other, status="queued", job_id="worker_job_another1",
+                     job_type=jobs.JOB_TYPE_PREDICTOR),
+            ]
+            jobs._write_atomic(path, queue)
+            ack = ["worker_job_cleanup1", "worker_job_another1"]
+            with mock.patch.object(jobs, "load_queue", wraps=jobs.load_queue) as load, \
+                 mock.patch.object(jobs, "_write_atomic", wraps=jobs._write_atomic) as write:
+                state = jobs.heartbeat_queue_state(
+                    path, worker_id=worker, cleaned_job_ids=ack, discarded_job_ids=ack,
+                )
+                load.assert_called_once_with(path)
+                self.assertEqual(write.call_count, 1)
+            self.assertEqual(state, {
+                "claim_lanes": ["background"],
+                "discard_job_ids": ["worker_job_cleanup2"],
+                "cleanup_job_ids": ["worker_job_cleanup2"],
+            })
+            rows = jobs.load_queue(path)["jobs"]
+            self.assertEqual(rows[0]["discard_status"], "acknowledged")
+            self.assertEqual(rows[0]["worker_cleanup_status"], "complete")
+            self.assertNotIn("worker_cleanup_status", rows[-1])
+            jobs.create_claim_probe(path, worker_id=worker, worker_display_name="A")
+            args = dict(cleaned_job_ids=[], discarded_job_ids=[])
+            with mock.patch.object(jobs, "_write_atomic") as write:
+                self.assertEqual(jobs.heartbeat_queue_state(path, worker_id=worker, **args)["claim_lanes"],
+                                 ["background", "foreground"])
+                self.assertEqual(jobs.heartbeat_queue_state(path, worker_id=other, **args)["claim_lanes"],
+                                 ["foreground"])
+                write.assert_not_called()
+
+    def test_heartbeat_hint_only_advertises_recoverable_claims(self):
+        jobs = mushroom_worker_jobs
+        worker = "worker_aaaaaaaa"
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "jobs.json"
+
+            def lanes(at):
+                with mock.patch.object(jobs, "utc_now", return_value=at):
+                    return jobs.heartbeat_queue_state(
+                        path, worker_id=worker, cleaned_job_ids=[], discarded_job_ids=[],
+                    )["claim_lanes"]
+
+            self.assertEqual(lanes("2026-07-19T12:00:00+00:00"), [])
+            self.assertFalse(path.exists())
+            jobs.create_claim_probe(path, worker_id=worker, worker_display_name="A")
+            jobs.claim_next(path, worker_id=worker, claimed_at="2026-07-19T12:00:00+00:00",
+                            lease_seconds=5, claim_token="old-token")
+            before = path.read_bytes()
+            self.assertEqual(lanes("2026-07-19T12:00:05+00:00"), [])
+            self.assertEqual(lanes("2026-07-19T12:00:06+00:00"), ["foreground"])
+            self.assertEqual(path.read_bytes(), before)
+            job = jobs.claim_next(path, worker_id=worker, claimed_at="2026-07-19T12:00:06+00:00")
+            self.assertEqual(job["assignment_revision"], 2)
+            jobs.start_job(path, worker_id=worker, job_id=job["job_id"], claim_token=job["claim_token"],
+                           started_at="2026-07-19T12:00:07+00:00")
+            self.assertEqual(lanes("2026-07-19T12:01:00+00:00"), [])
+
     def test_expired_unstarted_claim_returns_to_same_worker_queue(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "worker_jobs.json"
