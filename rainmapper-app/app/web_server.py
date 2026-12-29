@@ -12361,7 +12361,7 @@ def register_mushroom_worker_heartbeat(
             "last_seen_at": seen_at,
         }
     schedule_mushroom_predictor_precompute_reconcile(heartbeat)
-    return 200, {
+    response = {
         "ok": True,
         "worker_id": worker_id,
         "heartbeat_interval_seconds": MUSHROOM_WORKER_HEARTBEAT_INTERVAL_SECONDS,
@@ -12374,6 +12374,9 @@ def register_mushroom_worker_heartbeat(
             worker_id=worker_id,
         ),
     }
+    if payload.get("map_idle") is True and mushroom_prediction_map_ui.map_idle_heartbeat(worker_id):
+        response["map_idle"] = True
+    return 200, response
 
 
 def registered_mushroom_worker_statuses(*, now: float | None = None) -> list[dict[str, object]]:
@@ -13166,10 +13169,7 @@ def predictor_precompute_plan() -> tuple[
     trained_species = mushroom_predictor_ui.trained_species_ids()
     if not trained_species:
         raise ValueError("Predictor precompute requires at least one trained species.")
-    area_ids_by_species = {
-        species_id: mushroom_predictor_ui.predictor_area_ids(species_id)
-        for species_id in trained_species
-    }
+    area_ids_by_species = mushroom_predictor_ui.predictor_areas_by_species(trained_species)
     operational_member_count = mushroom_predictor_runtime.operational_reliability_winner_count(
         models_dir=mushroom_paths.mushroom_ml_models_dir(),
         version_registry_path=mushroom_paths.mushroom_ml_version_registry_path(),
@@ -13930,7 +13930,7 @@ def request_mushroom_competing_history(worker_id: str = "", *, origin: str = "ma
 
 
 def schedule_mushroom_competing_history(worker_id: str = "", *, origin: str = "precompute",
-                                       comparison_k=None, comparison_ks=None):
+                                       comparison_k=None, comparison_ks=None, inline=False):
     # The runner/precompute also initializes history. The map preference only
     # controls presentation; it must not gate preparation of shared evidence.
     if not MUSHROOM_COMPETING_CHECK_LOCK.acquire(blocking=False):
@@ -13952,7 +13952,10 @@ def schedule_mushroom_competing_history(worker_id: str = "", *, origin: str = "p
                     error=status >= 400)
         finally:
             MUSHROOM_COMPETING_CHECK_LOCK.release()
-    threading.Thread(target=check, daemon=True, name="competing-history-check").start()
+    if inline:
+        check()
+    else:
+        threading.Thread(target=check, daemon=True, name="competing-history-check").start()
     return True
 
 
@@ -13963,7 +13966,25 @@ def request_mushroom_predictor_precompute(
     expected_worker_id: str = "",
 ) -> tuple[int, dict[str, object]]:
     """Persist the newest desire and queue it only when its preferred worker is compatible."""
-    schedule_mushroom_competing_history()
+    if trigger_origin != "runner":
+        schedule_mushroom_competing_history()
+    try:
+        return _request_mushroom_predictor_precompute(
+            trigger_origin=trigger_origin, force=force, expected_worker_id=expected_worker_id,
+        )
+    finally:
+        if trigger_origin == "runner":
+            # Use the runner's existing background thread, after the first plan
+            # has left scope. Either plan can fail independently of the other.
+            try:
+                schedule_mushroom_competing_history(inline=True)
+            except Exception as error:
+                print("WARNING: historical planning failed: " + type(error).__name__, flush=True)
+
+
+def _request_mushroom_predictor_precompute(
+    *, trigger_origin: str, force: bool, expected_worker_id: str,
+) -> tuple[int, dict[str, object]]:
     try:
         target_worker_id, payload, compatible = preferred_mushroom_precompute_worker()
         local_executor = bool(
@@ -13986,10 +14007,7 @@ def request_mushroom_predictor_precompute(
             )
         )
         area_ids_by_species = (
-            {
-                species_id: mushroom_predictor_ui.predictor_area_ids(species_id)
-                for species_id in identity.trained_species_ids
-            }
+            mushroom_predictor_ui.predictor_areas_by_species(identity.trained_species_ids)
             if selections_by_species is None and area_ids_by_species is None
             else area_ids_by_species
         )
@@ -14246,10 +14264,7 @@ def reconcile_mushroom_predictor_precompute_desire(
         _unpack_predictor_precompute_plan()
     )
     area_ids_by_species = (
-        {
-            species_id: mushroom_predictor_ui.predictor_area_ids(species_id)
-            for species_id in identity.trained_species_ids
-        }
+        mushroom_predictor_ui.predictor_areas_by_species(identity.trained_species_ids)
         if selections is None and area_ids_by_species is None
         else area_ids_by_species
     )

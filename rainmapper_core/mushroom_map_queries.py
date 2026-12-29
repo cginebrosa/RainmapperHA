@@ -14,7 +14,11 @@ from rainmapper_core import mushroom_map_history as history
 
 WORKER_PATH = "/api/mushrooms/workers/map-queries"
 MAX_QUERIES = 8
+RESULT_WAIT_SECONDS = 8
 TTL = 120
+WORKER_EXPIRY_SECONDS = 15
+MAP_ACTIVE_SECONDS = 120
+MAP_IDLE_CAPABILITY = "map_idle_v1"
 LOCAL_READER_IDLE_SECONDS = 60
 _LOG = logging.getLogger(__name__)
 
@@ -25,6 +29,25 @@ class QueryError(ValueError):
         self.status = status
 
 
+class PublicationSchedule:
+    """Check stable inputs less often until the first map request wakes us."""
+    def __init__(self):
+        self.wake = threading.Event()
+        self.active_until = float("-inf")
+
+    def note_activity(self):
+        now = time.monotonic()
+        idle = now >= self.active_until
+        self.active_until = now + MAP_ACTIVE_SECONDS
+        if idle:
+            self.wake.set()
+
+    def wait(self):
+        interval = 2 if time.monotonic() < self.active_until else 10
+        self.wake.wait(interval)
+        self.wake.clear()
+
+
 class QueryBroker:
     def __init__(self, executor=None, clock=time.monotonic, publication=None, geography=None):
         self.executor, self.clock = executor, clock
@@ -32,7 +55,10 @@ class QueryBroker:
         self.geography = geography
         self.lock = threading.RLock()
         self.queries = OrderedDict()
+        self._waiters = {}
         self.workers = {}
+        self._active_until = float("-inf")
+        self._idle_workers = {}
         self.worker_capabilities = {}
         self.worker_unavailable_reasons = {}
         self.local_ready = False
@@ -46,6 +72,9 @@ class QueryBroker:
     def close(self):
         self.stop.set()
         self.wake.set()
+        with self.lock:
+            for event in self._waiters.values():
+                event.set()
         if self.publication: self.publication.close()
         if self.geography: self.geography.close()
         if self.thread:
@@ -55,10 +84,40 @@ class QueryBroker:
         now = self.clock()
         for key in list(self.queries):
             if now-self.queries[key]["created"] >= TTL:
+                self._notify(key)
                 del self.queries[key]
-        self.workers = {key:value for key,value in self.workers.items() if now-value[0] < 15}
+        self.workers = {key:value for key,value in self.workers.items() if now-value[0] < WORKER_EXPIRY_SECONDS}
         self.worker_capabilities = {key:value for key,value in self.worker_capabilities.items() if key in self.workers}
         self.worker_unavailable_reasons = {key:value for key,value in self.worker_unavailable_reasons.items() if key in self.workers}
+
+        if self._idle_workers:
+            for key in self._idle_workers.keys() - self.workers.keys():
+                del self._idle_workers[key]
+
+    def note_activity(self):
+        with self.lock:
+            self._active_until = self.clock() + MAP_ACTIVE_SECONDS
+            for source in (self.publication, self.geography):
+                if source is not None:
+                    source.schedule.note_activity()
+
+    def idle_heartbeat(self, worker_id):
+        """Only a live map loop can renew a previously prepared association."""
+        with self.lock:
+            state = self.workers.get(worker_id)
+            versions = self._idle_workers.get(worker_id)
+            now = self.clock()
+            if state is None or versions is None or now - state[0] >= WORKER_EXPIRY_SECONDS:
+                return False
+            # Existing publication threads maintain these pointers. Never call
+            # reference() here: it checks files and belongs on the full poll.
+            current = (self.publication.current if self.publication else None,
+                       self.geography.current if self.geography else None)
+            if versions != current or now < self._active_until:
+                del self._idle_workers[worker_id]
+                return False
+            self.workers[worker_id] = (now, state[1], state[2])
+            return True
 
     def capabilities(self):
         with self.lock:
@@ -69,6 +128,8 @@ class QueryBroker:
         request = contract.parse_request(json.dumps(payload).encode())
         mode = request.get("execution","local")
         with self.lock:
+            if mode == "worker":
+                self.note_activity()
             self._prune()
             for key,row in self.queries.items():
                 if row["owner"] == owner and row["request"]["request_id"] == request["request_id"]:
@@ -131,6 +192,32 @@ class QueryBroker:
                 raise QueryError('query_not_found', 404)
             return bool(row['request'].get('observation_id'))
 
+    def _notify(self, key):
+        # Caller holds the broker lock. Signal only the matching HTTP request.
+        event = self._waiters.get(key)
+        if event is not None:
+            event.set()
+
+    def wait_for_result(self, owner, key):
+        """One bounded wait per pending query. Never hold the lock while asleep."""
+        with self.lock:
+            self._prune()
+            row = self.queries.get(key)
+            if not row or row["owner"] != owner:
+                raise QueryError("query_not_found", 404)
+            if self.stop.is_set() or row["state"] not in ("queued", "running"):
+                return False
+            if key in self._waiters or len(self._waiters) >= MAX_QUERIES:
+                raise QueryError("query_wait_busy", 429)
+            event = self._waiters[key] = threading.Event()
+            timeout = min(RESULT_WAIT_SECONDS, TTL - (self.clock() - row["created"]))
+        try:
+            event.wait(timeout)
+            return True
+        finally:
+            with self.lock:
+                del self._waiters[key]
+
     def status(self, owner, key, cancel=False):
         with self.lock:
             self._prune()
@@ -139,6 +226,7 @@ class QueryBroker:
                 raise QueryError("query_not_found",404)
             if cancel and row["state"] in ("queued","running"):
                 row["state"] = "cancelled"
+                self._notify(key)
             if cancel:
                 return 200, {"query_id":key,"state":row["state"]}
             if row["state"] == "complete":
@@ -165,7 +253,8 @@ class QueryBroker:
                         **({"runtime":row["runtime"]} if row.get("runtime") else {})}
         return None
 
-    def worker_poll(self, worker_id, busy=False, ready=None, capabilities=None, unavailable_reason=None):
+    def worker_poll(self, worker_id, busy=False, ready=None, capabilities=None, unavailable_reason=None,
+                    versions=(None, None)):
         with self.lock:
             self._prune()
             if worker_id not in self.workers and len(self.workers) >= 8:
@@ -177,7 +266,15 @@ class QueryBroker:
                 self.worker_unavailable_reasons[worker_id] = unavailable_reason
             else:
                 self.worker_unavailable_reasons.pop(worker_id, None)
-            return {"query":None if busy else self._claim("worker",worker_id)}
+            self._idle_workers.pop(worker_id, None)
+            result = {"query": None if busy else self._claim("worker", worker_id)}
+            if (self.workers[worker_id][2] and self.clock() >= self._active_until
+                    and MAP_IDLE_CAPABILITY in self.worker_capabilities[worker_id]
+                    and not any(row["mode"] == "worker" and row["state"] in ("queued", "running")
+                                for row in self.queries.values())):
+                self._idle_workers[worker_id] = versions
+                result["map_idle"] = True
+            return result
 
     def finish(self, worker_id, payload):
         with self.lock:
@@ -190,6 +287,7 @@ class QueryBroker:
             result = payload.get("result")
             if payload.get("failed") is True:
                 row["state"] = "failed"
+                self._notify(payload["query_id"])
                 return {"accepted":True}
             contract.encode_result(result)
             req = row["request"]
@@ -198,6 +296,7 @@ class QueryBroker:
             except (ValueError,TypeError,KeyError,AttributeError) as error:
                 raise QueryError("invalid_result") from error
             row.update(state="complete",result=deepcopy(result))
+            self._notify(payload["query_id"])
             return {"accepted":True}
 
     def _local_loop(self):
@@ -208,7 +307,9 @@ class QueryBroker:
                 return
             idle_at = self.clock() + LOCAL_READER_IDLE_SECONDS
             while not self.stop.is_set():
-                self.wake.wait(1)
+                # Submissions and shutdown wake us immediately. Once the local
+                # readers close, only TTL housekeeping needs a periodic wake.
+                self.wake.wait(10 if idle_at is None else min(10, max(0, idle_at - self.clock())))
                 self.wake.clear()
                 if self.stop.is_set():
                     break

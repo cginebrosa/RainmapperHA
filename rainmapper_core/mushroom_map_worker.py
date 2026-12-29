@@ -1,4 +1,5 @@
 """Opt-in outbound point reports using the worker's existing coordinator URLs."""
+from dataclasses import dataclass
 import json
 import logging
 import threading
@@ -6,13 +7,71 @@ import time
 from urllib.request import Request, urlopen
 
 from rainmapper_core.mushroom_map_execution import PointExecutor, load_config
-from rainmapper_core.mushroom_map_queries import WORKER_PATH
+from rainmapper_core.mushroom_map_queries import MAP_IDLE_CAPABILITY, WORKER_PATH
 from rainmapper_core import mushroom_prediction_map as contract
 from rainmapper_core import mushroom_ml_prediction_policy as model_policy
 from rainmapper_core import mushroom_recommendation_policy as recommendations
 from rainmapper_core import mushroom_map_history as history
 
 PROTOCOL = "map_report_v1"
+_RETRY_DELAYS = (2, 4, 8, 16, 30)
+_REMINDER_SECONDS = 300
+_LOG = logging.getLogger(__name__)
+
+
+@dataclass
+class _IdleTicket:
+    confirmed_at: float
+    loop_at: float
+
+
+class MapPolling:
+    """Share idle state between the map and heartbeat threads, per coordinator."""
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._idle = {}
+        self._wake = threading.Event()
+
+    def pause(self, key):
+        with self._lock:
+            now = time.monotonic()
+            self._idle[key] = _IdleTicket(now, now)
+
+    def skip_poll(self, key):
+        with self._lock:
+            ticket = self._idle.get(key)
+            if ticket is None:
+                return False
+            now = time.monotonic()
+            # Resume normal polling before the broker's 15 s expiry even
+            # when heartbeats are blocked or never arrive.
+            if now - ticket.confirmed_at >= 10:
+                del self._idle[key]
+                return False
+            ticket.loop_at = now
+            return True
+
+    def heartbeat_ticket(self, key):
+        with self._lock:
+            ticket = self._idle.get(key)
+            # Do not keep a blocked or stopped map thread alive on HA.
+            if ticket is not None and time.monotonic() - ticket.loop_at < 3:
+                return ticket
+            return None
+
+    def confirm(self, key, ticket, response):
+        with self._lock:
+            if ticket is None or self._idle.get(key) is not ticket:
+                return
+            if response.get("map_idle") is True:
+                ticket.confirmed_at = time.monotonic()
+            else:
+                del self._idle[key]
+                self._wake.set()
+
+    def wait(self):
+        self._wake.wait(1)
+        self._wake.clear()
 
 
 def exchange(coordinator, payload):
@@ -28,7 +87,7 @@ def exchange(coordinator, payload):
     return json.loads(data)
 
 
-def run_loop(coordinators, worker_id, executors, stop, busy=lambda:False, transport=exchange, online_slot=None):
+def run_loop(coordinators, worker_id, executors, stop, busy=lambda:False, transport=exchange, online_slot=None, polling=None):
     """One online slot; private snapshots are synchronized within their association."""
     def announce(executor, response):
         geography = getattr(executor, 'geography', None)
@@ -36,12 +95,21 @@ def run_loop(coordinators, worker_id, executors, stop, busy=lambda:False, transp
             geography.request(response['geography'])
 
     def readiness(executor):
-        return {'capabilities': [model_policy.CAPABILITY, recommendations.CAPABILITY, history.CAPABILITY, contract.COMPETING_CAPABILITY],
+        return {'capabilities': [model_policy.CAPABILITY, recommendations.CAPABILITY, history.CAPABILITY, contract.COMPETING_CAPABILITY,
+                                 *([MAP_IDLE_CAPABILITY] if polling else [])],
                 **({'ready_fingerprint': executor.fingerprint} if hasattr(executor, 'prepare') else {}),
                 **({'ready_geography': executor.executor_geography} if getattr(executor, 'geography', None) else {})}
 
+    def recovered(key):
+        count = failures.pop(key, 0)
+        if count:
+            retry_after.pop(key)
+            remind_after.pop(key)
+            _LOG.warning("Map association %s recovered after %d failed attempt%s",
+                         key, count, "" if count == 1 else "s")
+
     ready = {}
-    retry_after, failures = {}, {}
+    retry_after, failures, remind_after = {}, {}, {}
     try:
         for key,executor in executors.items():
             try:
@@ -53,31 +121,30 @@ def run_loop(coordinators, worker_id, executors, stop, busy=lambda:False, transp
                 key = coordinator["coordinator_id"]
                 if stop.is_set() or not ready.get(key):
                     continue
+                # A busy announcement is still a network request. Skip this
+                # association entirely, without reserving the shared online slot.
+                if time.monotonic() < retry_after.get(key, 0):
+                    continue
+                if polling and polling.skip_poll(key):
+                    continue
                 reserved = False
                 try:
-                    if time.monotonic() < retry_after.get(key, 0):
-                        announce(executors[key], transport(coordinator,{"worker_id":worker_id,"action":"busy", **readiness(executors[key])}))
-                        continue
                     if not busy():
                         reserved = online_slot is None or online_slot.acquire(blocking=False)
-                    if not reserved:
-                        # Keep liveness separate from willingness to claim work.
-                        # Older coordinators reject this action without claiming a query.
-                        announce(executors[key], transport(coordinator,{"worker_id":worker_id,"action":"busy", **readiness(executors[key])}))
-                        continue
-                    response = transport(coordinator,{"worker_id":worker_id,"action":"poll",
-                        "capabilities": [model_policy.CAPABILITY, recommendations.CAPABILITY, history.CAPABILITY, contract.COMPETING_CAPABILITY],
-                        **({"ready_fingerprint":executors[key].fingerprint} if hasattr(executors[key], "prepare") else {}),
-                        **({"ready_geography":executors[key].executor_geography} if getattr(executors[key], 'geography', None) else {})})
+                    # Announce liveness even when the foreground slot is busy.
+                    action = "poll" if reserved else "busy"
+                    response = transport(coordinator, {
+                        "worker_id": worker_id, "action": action, **readiness(executors[key])})
                     announce(executors[key], response)
-                    job = response.get("query")
+                    job = response.get("query") if reserved else None
                     if not job:
-                        if response.get("runtime") and hasattr(executors[key], "prepare"):
+                        if reserved and response.get("runtime") and hasattr(executors[key], "prepare"):
                             geo = getattr(executors[key], 'geography', None)
-                            if geo and (not response.get('geography') or geo.reference() != response['geography']['fingerprint']):
-                                continue
-                            executors[key].prepare(response["runtime"])
-                            failures[key] = 0
+                            if not geo or (response.get('geography') and geo.reference() == response['geography']['fingerprint']):
+                                executors[key].prepare(response["runtime"])
+                        recovered(key)
+                        if polling and response.get("map_idle") is True:
+                            polling.pause(key)
                         continue
                     request = contract.parse_request(json.dumps(job["request"]).encode())
                     if request.get("execution") != "worker":
@@ -92,23 +159,33 @@ def run_loop(coordinators, worker_id, executors, stop, busy=lambda:False, transp
                     try:
                         transport(coordinator,completion)
                     except Exception:
-                        if not stop.wait(1):
-                            transport(coordinator,completion)
+                        if stop.wait(1):
+                            return
+                        transport(coordinator,completion)
+                    recovered(key)
                 except Exception as error:
-                    # No local fallback, coordinator rewrite or scientific-job side effect.
-                    failures[key] = min(failures.get(key, 0)+1, 6)
-                    retry_after[key] = time.monotonic()+min(60, 2**failures[key])
-                    logging.getLogger(__name__).warning('Map association %s paused after %s', key, type(error).__name__)
+                    # Only the failed association backs off. Count all failures
+                    # but emit at most one reminder per five minutes of outage.
+                    count = failures[key] = failures.get(key, 0) + 1
+                    now = time.monotonic()
+                    retry_after[key] = now + _RETRY_DELAYS[min(count, len(_RETRY_DELAYS)) - 1]
+                    if count == 1 or now >= remind_after[key]:
+                        _LOG.warning("Map association %s paused after %s (failures: %d)",
+                                     key, type(error).__name__, count)
+                        remind_after[key] = now + _REMINDER_SECONDS
                 finally:
                     if reserved and online_slot is not None:
                         online_slot.release()
-            stop.wait(1)
+            if polling:
+                polling.wait()
+            else:
+                stop.wait(1)
     finally:
         for executor in executors.values():
             executor.close()
 
 
-def start(config_path, coordinators, worker_id, stop, busy=lambda:False, online_slot=None, worker_data_dir=None, background_slot=None):
+def start(config_path, coordinators, worker_id, stop, busy=lambda:False, online_slot=None, worker_data_dir=None, background_slot=None, polling=None):
     config, root = load_config(config_path)
     contexts = config.get("coordinators",{})
     executors = {}
@@ -125,6 +202,6 @@ def start(config_path, coordinators, worker_id, stop, busy=lambda:False, online_
             else:
                 executors[key] = PointExecutor(selected,root)
     thread = threading.Thread(target=run_loop,args=(coordinators,worker_id,executors,stop,busy),
-                              kwargs={"online_slot":online_slot},daemon=True,name="map-worker-reports")
+                              kwargs={"online_slot":online_slot,"polling":polling},daemon=True,name="map-worker-reports")
     thread.start()
     return thread

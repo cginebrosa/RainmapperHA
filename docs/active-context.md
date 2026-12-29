@@ -1,12 +1,17 @@
 # Contexto activo — actualización del 29/12/2026
 
 Leer con [codex-start-here.md](codex-start-here.md) y [todo.md](todo.md).
-El 29/12 se publicó **HA 0.2.344** en GHCR. Los lectores del mapa del
-coordinador se cierran tras un minuto sin consultas locales y vuelven a
-abrirse según se necesiten. [Pruebas, límites y manifiestos](reports/release-ha-0.2.344-2026-12-29.md).
-A las 18:10 CET, `docker inspect` mostró **0.2.343** en HA real. El usuario
-instalará la actualización. Queda medir el reposo y las reaperturas en la Pi
-y comprobar por separado la disponibilidad de Core durante un run.
+**Rainmapper HA 0.2.345 publicada en GHCR el 29/12** para amd64 y arm64.
+El worker privado M1 Personal ya ejecuta 1.1.9 con sus dos destinos conservados.
+El ciclo local quedó validado y aceptado. La última lectura de HA real a las
+22:22 CET indicó 0.2.344. El usuario instalará la actualización. Después,
+comprobar el reposo del mapa, el despertar y la carga durante el ciclo normal.
+[Pruebas, límites y manifiestos de 0.2.345](reports/release-ha-0.2.345-2026-12-29.md).
+
+Se conservan los [60 segundos de inactividad de los lectores locales de 0.2.344](reports/release-ha-0.2.344-2026-12-29.md).
+El plazo de 120 segundos de 0.2.345 controla el sondeo del worker en el mapa.
+«Selección y comparación» mantiene su actualización automática. Revisar su
+utilidad con el usuario antes de cambiarla.
 
 ## Mapa de observaciones — publicado en 0.2.343 el 09/12
 
@@ -145,7 +150,7 @@ no al reiniciar; los archivos SQLite conservan páginas libres reutilizables.
   (`rainmapper-local/options.local-ha-ui.json`). HA real usa 1 según el usuario;
   el **default para nuevas instalaciones** de `rainmapper-app/config.yaml` sigue
   siendo 3. No cambiar ni confundir esos tres ámbitos.
-- M1 Personal (`rainmapper-worker:1.1.7`, retención histórica). El **23/12**
+- Antecedentes de M1 Personal con el worker 1.1.7. El **23/12**
   `docker inspect` mostró que el worker y HA local habían salido con código 255
   el 12/12 a las 19:58 CET. La causa de la parada queda sin confirmar.
   Entonces la política de reinicio era `no`. A las 01:56 CET se
@@ -153,7 +158,7 @@ no al reiniciar; los archivos SQLite conservan páginas libres reutilizables.
   Se verificaron los dos destinos persistidos antes y después, sin cambios.
   `docker logs` registró `heartbeat_restored` para el primario
   `http://100.111.77.48:8100`. El adicional `http://rainmapper-ha-ui:8100`
-  permanece detenido (el 09/12 había rechazado la credencial conservada).
+  seguía detenido entonces. El 29/12 se renovó su credencial local.
   `GET http://127.0.0.1:8110/health` mostró el precálculo en `lanes.background`.
   HA confirmó el fin de `worker_job_IoyIS7jahqEs` (`finish_acknowledged: true`).
   La tabla `metadata` de `predictor_precompute/active.sqlite3` confirmó la

@@ -323,7 +323,7 @@ export function createPredictionMode(bridge) {
           do {
             await new Promise(resolve => setTimeout(resolve, 400));
             if (source !== result || !details.isConnected) throw new Error("stale");
-            response = await bridge.fetch(`${config.apiBase}/queries/${encodeURIComponent(queryId)}`, {cache:"no-store", signal:controller.signal});
+            response = await bridge.fetch(`${config.apiBase}/queries/${encodeURIComponent(queryId)}?wait=1`, {cache:"no-store", signal:controller.signal});
             if (!response.ok) throw new Error("failed");
           } while (response.status === 202);
           queryId = null;
@@ -478,24 +478,12 @@ export function createPredictionMode(bridge) {
     const started = performance.now();
     const timeout = setTimeout(() => controller.abort(), 60000);
     try {
-      const submit = () => bridge.fetch(`${config.apiBase}/queries`, {
+      let response = await bridge.fetch(`${config.apiBase}/queries`, {
         method: "POST", cache: "no-store", signal: controller.signal,
         headers: { "Content-Type": "application/json" }, body: JSON.stringify(request),
       });
-      let response = await submit();
-      if (request.execution === "worker" && response.status === 503) {
-        const failure = await response.clone().json().catch(() => null);
-        if (["executor_unavailable", "worker_busy"].includes(failure?.error)) {
-          if (revision !== ownRevision || controller.signal.aborted) return;
-          // A rejected submission has no queued query. Retry once locally;
-          // the user's saved executor and the worker protocol stay unchanged.
-          request.execution = "local";
-          request.request_id = globalThis.crypto?.randomUUID?.() || `local_${Date.now()}_${revision}`;
-          status.textContent = text("execution_fallback");
-          response = await submit();
-        }
-      }
       if (!response.ok) {
+        if (response.status === 429) throw new Error("queue_full");
         if (response.status === 503) {
           const failure = await response.json();
           throw new Error(failure.error === "worker_busy" ? "worker_busy" : "unavailable");
@@ -511,7 +499,7 @@ export function createPredictionMode(bridge) {
         while (true) {
           await new Promise(resolve => setTimeout(resolve, document.hidden ? 2000 : 400));
           if (controller.signal.aborted) throw new Error("cancelled");
-          response = await bridge.fetch(`${config.apiBase}/queries/${encodeURIComponent(accepted.query_id)}`, {cache:"no-store", signal:controller.signal});
+          response = await bridge.fetch(`${config.apiBase}/queries/${encodeURIComponent(accepted.query_id)}?wait=1`, {cache:"no-store", signal:controller.signal});
           if (!response.ok) throw new Error("failed");
           if (response.status !== 202) break;
         }
@@ -542,9 +530,9 @@ export function createPredictionMode(bridge) {
       notice.hidden = true;
       title.textContent = text("error");
       status.textContent = text(error.modelCode ? `error_${error.modelCode}` :
-        error.message === "worker_busy" ? "worker_busy" : error.message === "unavailable" ? "executor_unavailable" : "retry");
+        error.message === "queue_full" ? "queue_full" : error.message === "worker_busy" ? "worker_busy" : error.message === "unavailable" ? "executor_unavailable" : "retry");
       const code = error.modelCode || (controller.signal.aborted ? "query_timeout" :
-        ["worker_busy", "unavailable", "oversized", "invalid_response", "invalid_query"].includes(error.message) ? error.message : "query_failed");
+        ["worker_busy", "queue_full", "unavailable", "oversized", "invalid_response", "invalid_query"].includes(error.message) ? error.message : "query_failed");
       diagnostic.textContent = text("error_reference")
         .replace("{executor}", text(request.execution === "worker" ? "execution_worker" : "execution_local"))
         .replace("{code}", code).replace("{request}", request.request_id);

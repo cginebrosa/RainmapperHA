@@ -126,6 +126,34 @@ class PredictionMapRouteTests(unittest.TestCase):
         args = handler.send_bytes.call_args.args
         return args[0], json.loads(args[1])
 
+    def test_wait_only_after_authorization_and_rechecks_after_waking(self):
+        from rainmapper_core.mushroom_map_queries import QueryBroker
+        broker = QueryBroker()
+        self.addCleanup(broker.close)
+        broker.worker_poll("worker-A")
+        key = broker.submit("alice", request(execution="worker"))["query_id"]
+        url = contract.API_PATH + "/queries/" + key
+        user = {"username": "alice", contract.PERMISSION: True}
+        with mock.patch.object(self.web.mushroom_prediction_map_ui, "_broker", broker), \
+             mock.patch.object(broker, "wait_for_result", return_value=True) as wait:
+            legacy = self.handler(url, user=user)
+            legacy.do_GET()
+            self.assertEqual(self.response(legacy)[0], 202)
+            other = self.handler(url+"?wait=1", user={**user, "username": "bob"})
+            other.do_GET()
+            self.assertEqual(self.response(other)[0], 404)
+            wait.assert_not_called()
+            revoked = self.handler(url+"?wait=1", user=user)
+            changed = dict(user)
+            revoked.authenticated_user.return_value = changed
+            def revoke(*args):
+                changed[contract.PERMISSION] = False
+                return True
+            wait.side_effect = revoke
+            revoked.do_GET()
+            wait.assert_called_once_with("alice", key)
+            self.assertEqual(self.response(revoked)[0], 403)
+
     def test_history_permission_defaults_off_and_independent_routes(self):
         from rainmapper_core import mushroom_map_history as history
         from tests.test_mushroom_map_history import request as history_request
@@ -202,6 +230,22 @@ class PredictionMapRouteTests(unittest.TestCase):
                 handler=self.handler('/protected/maplibre/config.js',user={'username':'test'})
                 handler.do_GET()
                 self.assertIn(('"observationsMobileEnabled": '+configured).encode(),handler.send_bytes.call_args.args[1])
+
+    def test_only_permitted_viewer_opens_map_activity_window(self):
+        from rainmapper_core.mushroom_map_queries import QueryBroker, MAP_IDLE_CAPABILITY
+        from rainmapper_core import mushroom_map_observations as observations
+        ui = self.web.mushroom_prediction_map_ui
+        isolated = QueryBroker()
+        isolated.worker_poll("worker-A", capabilities=[MAP_IDLE_CAPABILITY])
+        with mock.patch.object(ui, "_broker", None):
+            self.assertFalse(ui.map_idle_heartbeat("worker-A"))
+            self.assertIsNone(ui._broker)
+        with mock.patch.object(ui, "_broker", isolated):
+            for user in (None, {"role":"free"}, {"username":"test", observations.PERMISSION:True}):
+                self.handler(contract.API_PATH + "/capabilities", user=user).do_GET()
+                self.assertTrue(ui.map_idle_heartbeat("worker-A"))
+            self.handler(contract.API_PATH + "/capabilities", user={"username":"test", contract.PERMISSION:True}).do_GET()
+            self.assertFalse(ui.map_idle_heartbeat("worker-A"))
 
     def test_capabilities_authorization_and_revocation(self):
         for user, status in ((None, 401), ({"role": "free", contract.PERMISSION: True}, 200),

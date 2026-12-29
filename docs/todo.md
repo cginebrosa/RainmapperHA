@@ -276,16 +276,50 @@ Auditoría detenida por decisión del usuario; conservar lo pendiente sin retoma
   Mantener de momento los 60 s de `LOCAL_READER_IDLE_SECONDS` en el coordinador.
   Medir en la RPi4 cuánto tarda la primera consulta local tras el cierre frente a
   otra con los lectores activos. Separar histórico meteorológico y predicción,
-  incluir el reintento local cuando el worker está ocupado y medir RAM disponible,
+  incluir la selección explícita de Local con el worker ocupado y medir RAM disponible,
   zswap y frecuencia de reaperturas antes de ajustar el plazo. Objetivo del host
   en reposo ≤ 60 %. [Ensayo local y límites](reports/rpi4-lectores-2026-12-29.md).
-- [ ] **Reducir los avisos repetidos del worker con un coordinador apagado** (29/12/2026).
-  En una hora, el worker registró 3.412 avisos de la asociación local parada.
-  En `mushroom_map_worker.run_loop`, durante la espera entre reintentos se
-  sigue enviando `busy` cada vuelta. Revisar la frecuencia de conexión y
-  agrupar avisos por destino, conservando el primer error, el recuento y la
-  recuperación. Probar con dos coordinadores aislados sin alterar los destinos
-  del worker existente. Docker ya rota el log en tres archivos de 10 MiB.
+- [x] **Reducir los avisos repetidos del worker en el laboratorio** (29/12/2026).
+  El candidato 1.1.8 omite el sondeo durante la espera y agrupa avisos por
+  coordinador. En una hora simulada de fallo continuo se pasó de 3.600 a 12
+  avisos. [Pruebas, límites y mediciones](reports/rpi4-worker-y-memoria-2026-12-29.md).
+- [x] Validar en laboratorio el reposo del mapa, la espera acotada del visor,
+  la selección explícita de Local, la planificación en un hilo, la frecuencia
+  de comprobación de ficheros y la concurrencia con el worker 1.1.9.
+  [Circuito y mediciones](mushrooms/mushroom-worker-multicoordinator-design-es.md).
+- [x] Verificar el ciclo operativo local autorizado el 29/12 con M1 Personal
+  1.1.9. Revisión semanal 1008 activa, K=2 y K=4 preparados y ambos trabajos
+  completados. [Resultados y fuentes](mushrooms/mushroom-worker-multicoordinator-design-es.md#ciclo-operativo-local-del-29122026).
+- [x] Publicar [HA 0.2.345](reports/release-ha-0.2.345-2026-12-29.md) en GHCR
+  tras la aceptación local y verificar ambos destinos del worker 1.1.9 del Mac.
+- [ ] Una vez que el usuario instale 0.2.345 y recargue el visor, medir en la Pi
+  el tráfico tras dos minutos sin actividad, la primera consulta al abrir el mapa,
+  las consultas de estado y el cálculo con Local elegido expresamente.
+- [ ] Tras actualizar Core, volver a medir RAM, intercambio, latencia, presión de
+  memoria y E/S antes del run y tras las entregas del worker. Aislar el coste de
+  planificar histórico y áreas en HA y compararlo con la medición local.
+  Contrastar las lecturas y recuperaciones de páginas de InfluxDB antes de
+  cambiar su configuración. [Ensayo local](reports/rpi4-worker-y-memoria-2026-12-29.md).
+- [ ] **Revisar con Carlos «Selección y comparación» en el mapa antes de cambiar
+  su actualización automática** (29/12/2026). Abrir la ficha de una especie y
+  explicar con un ejemplo qué aporta cada alternativa frente a Habitual, qué
+  significa la coincidencia entre A/B/C/D y cómo K penaliza los falsos favorables.
+  Con K=4 había 450 visitas comparables de 462 entre cinco especies.
+  [Criterios del mapa](mushrooms/prediction-map-specification-es.md#comparación-común-de-habitual-y-abcd--acuerdo-06102026).
+  - Al solicitar el precálculo se revisa el histórico. Puede encolarse un trabajo
+    si cambia la revisión o falta una K. En la Pi hubo 10 precálculos y una
+    comparación hasta las 20:10. La de las 18:36 se explica por el cambio de
+    código de Rainmapper 0.2.343 a 0.2.344. En el Mac se conservó K=4 y se
+    calculó K=2 porque un dispositivo la tenía guardada aun con la opción apagada.
+  - Medir en la Pi la comprobación sin trabajo nuevo. En el Mac tardó 0,51 s
+    con 30,45 MiB de lectura lógica y 4 KiB atribuidos al almacenamiento.
+    Revisar `mushroom_competing_required_ks` y `request_mushroom_competing_history`
+    en [web_server.py](../rainmapper-app/app/web_server.py#L13774) y contrastar
+    los trabajos con `prediction-competing-control.json` y `mushroom_worker_jobs.json`.
+  - **Valorar la actualización manual** con «Comprobar y actualizar» en Workers
+    fuera del ciclo meteorológico. Antes de decidir, comprobar quién la usa,
+    cómo se indica en el mapa la fecha del resultado y cuándo conviene renovarlo.
+    Preservar la predicción habitual y el acceso a A/B/C/D.
 - [ ] **Trabajo huérfano tras perder el worker** (27/09/2026, aplazado por el
   usuario): HA mantiene `running` y un contador creciente después de caducar
   la comunicación; caso confirmado con OOM del worker al 46 %. Mostrar pérdida

@@ -136,7 +136,7 @@ export function createHistoricalMode(bridge) {
   }
   function showError(error) {
     status.classList.add('hm-error');
-    status.textContent=text('history_error');
+    status.textContent=historyFailureMessage(error);
     console.warn('Historical weather query failed', error);
   }
   function cancelWork() {
@@ -172,7 +172,7 @@ export function createHistoricalMode(bridge) {
       if (!id) throw Error('history_invalid_response');
       do {
         await new Promise(resolve=>setTimeout(resolve,150));
-        response = await bridge.fetch(`${bridge.config.apiBase}/queries/${encodeURIComponent(id)}`, {cache:'no-store',signal:controller.signal});
+        response = await bridge.fetch(`${bridge.config.apiBase}/queries/${encodeURIComponent(id)}?wait=1`, {cache:'no-store',signal:controller.signal});
         data = await response.json();
         if (!response.ok) throw Error(data.error || 'history_unavailable');
       } while(response.status === 202);
@@ -192,16 +192,16 @@ export function createHistoricalMode(bridge) {
       clearTimeout(timer); signal.removeEventListener('abort',abort); if(remote===id) remote=null;
     }
   }
-  function fallbackMessage(error) {
+  function historyFailureMessage(error) {
     const labels = {
-      map_data_not_ready:'history_fallback_updating', map_data_updating:'history_fallback_updating',
-      map_data_syncing:'history_fallback_syncing', worker_busy:'history_fallback_busy',
-      executor_unavailable:'execution_fallback', worker_history_unsupported:'history_fallback_unsupported',
-      worker_incompatible:'history_fallback_unsupported', history_timeout:'history_fallback_timeout',
-      history_invalid_response:'history_fallback_invalid', invalid_result:'history_fallback_invalid',
+      map_data_not_ready:'history_failure_updating', map_data_updating:'history_failure_updating',
+      map_data_syncing:'history_failure_syncing', worker_busy:'history_failure_busy',
+      query_queue_full:'queue_full', executor_unavailable:'executor_unavailable', worker_history_unsupported:'history_failure_unsupported',
+      worker_incompatible:'history_failure_unsupported', history_timeout:'history_failure_timeout',
+      history_invalid_response:'history_failure_invalid', invalid_result:'history_failure_invalid',
     };
-    return text(Object.prototype.hasOwnProperty.call(labels,error.message) ? labels[error.message] :
-      (error instanceof TypeError ? 'history_fallback_connection' : 'history_fallback_failed'));
+    if (Object.prototype.hasOwnProperty.call(labels,error.message)) return text(labels[error.message]);
+    return text(error instanceof TypeError ? 'history_failure_connection' : 'history_error');
   }
   function features(data) {
     return data.rows.map(row=>{
@@ -217,10 +217,9 @@ export function createHistoricalMode(bridge) {
   async function calculate(day, period, station=null, reuseExisting=true) {
     cancelWork(); const own=revision, controller=new AbortController(); pending=controller;
     const displayDay=day.split('-').reverse().join('/');
-    let fallbackNotice='';
     setBusy(true); status.textContent=`${text('history_calculating')} ${displayDay}`;
     if(!station && !dialog.open) dialog.showModal();
-    const started=performance.now(); let execution=bridge.execution(), offset=0, generation=station?.generation;
+    const started=performance.now(); const execution=bridge.execution(); let offset=0, generation=station?.generation;
     const reuse=reuseExisting && !station && referenceDate===day && lastPeriod===period ? lastData : null;
     const regions=reuse?.metadata.regions || [];
     if(reuse)generation=reuse.metadata.generation;
@@ -230,18 +229,12 @@ export function createHistoricalMode(bridge) {
         const request={contract:bridge.config.historyContract,request_id:requestId(),start_date:day,period,offset,bounds,
           execution,calendar_timezone:bridge.calendarTimezone(),...(regions.length?{exclude_bounds:regions}:{}),...(generation?{generation}:{}),
           ...(station?{station:{source:station.source,code:station.code}}:{})};
-        try { result=await page(request,controller.signal); }
-        catch(error) {
-          if(controller.signal.aborted || execution!=='worker') throw error;
-          execution='local'; fallbackNotice=fallbackMessage(error);
-          status.textContent=`${fallbackNotice} · ${text('history_calculating')} ${displayDay}`;
-          result=await page({...request,execution,request_id:requestId()},controller.signal);
-        }
+        result=await page(request,controller.signal);
         if(own!==revision || controller.signal.aborted) throw new DOMException('Cancelled','AbortError');
         generation=result.generation; rows.push(...features(result)); pages++;
         compute+=result.execution?.compute_ms||0; read+=result.execution?.rows_read||0;
         offset=result.next_offset;
-        status.textContent=`${fallbackNotice ? fallbackNotice+' · ' : ''}${text('history_calculating')} ${displayDay} · ${Math.min(offset??result.total_stations,result.total_stations)}/${result.total_stations} · ${text(`execution_${execution}`)}`;
+        status.textContent=`${text('history_calculating')} ${displayDay} · ${Math.min(offset??result.total_stations,result.total_stations)}/${result.total_stations} · ${text(`execution_${execution}`)}`;
       } while(offset!==null);
       const combined=new Map((reuse?.features || []).map(f=>[`${f.properties.history_source}:${f.properties.history_code}`,f]));
       rows.forEach(f=>combined.set(`${f.properties.history_source}:${f.properties.history_code}`,f));

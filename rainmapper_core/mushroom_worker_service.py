@@ -1219,14 +1219,16 @@ def serve(
     background_slot = threading.Lock()
     lane_slots = {"foreground": online_slot, "background": background_slot}
     map_query_thread = None
+    map_polling = None
     map_config_path = os.environ.get("RAINMAPPER_PREDICTION_MAP_CONFIG", "")
     if not map_config_path:
         installed_map_config = Path(__file__).resolve().parents[1]/"map-config.json"
         if installed_map_config.is_file(): map_config_path = str(installed_map_config)
     if map_config_path:
         from rainmapper_core import mushroom_map_worker
+        map_polling = mushroom_map_worker.MapPolling()
         map_query_thread = mushroom_map_worker.start(
-            map_config_path, coordinators, identity["worker_id"], stop_event,
+            map_config_path, coordinators, identity["worker_id"], stop_event, polling=map_polling,
             online_slot=online_slot, worker_data_dir=worker_data_dir, background_slot=background_slot,
         )
     next_coordinator_affinity = {"foreground": "", "background": ""}
@@ -2782,6 +2784,11 @@ def serve(
                             sent_cleaned_ids = sorted(
                                 cleaned_job_ids_pending[coordinator_id]
                             )
+                        ticket = None
+                        if map_query_thread is not None and map_query_thread.is_alive():
+                            ticket = map_polling.heartbeat_ticket(coordinator_id)
+                        if ticket is not None:
+                            status["map_idle"] = True
                         heartbeat_response = send_heartbeat(
                             coordinator_url,
                             heartbeat_payload(
@@ -2791,6 +2798,8 @@ def serve(
                             ),
                             token=coordinator_token,
                         )
+                        if ticket is not None:
+                            map_polling.confirm(coordinator_id, ticket, heartbeat_response)
                         with runtime_lock:
                             discarded_job_ids_pending[coordinator_id].difference_update(
                                 sent_discarded_ids

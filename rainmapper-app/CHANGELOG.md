@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.345
+
+- Pause prediction and history map polling after two minutes of inactivity with worker 1.1.9. Resume on the next heartbeat after map activity or a data update.
+- Reduce status requests with `?wait=1` and check map input files less often while idle.
+- Keep the selected executor when a worker request fails. Show the reason and let the user choose Local explicitly.
+- Prepare weekly areas and historical comparisons in sequence after weather updates to reduce peak memory use.
+- Respect retry delays and group repeated connection warnings separately for each worker coordinator.
+
 ## 0.2.344
 
 - Close the local prediction map readers after 60 seconds of inactivity, even while the worker polls the server.

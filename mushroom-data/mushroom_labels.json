@@ -245,14 +245,14 @@
     "ca": "Worker"
   },
   "ui.prediction_map_execution_help": {
-    "en": "Worker is the default. If no worker is available to accept the query, the local server is tried automatically without changing your saved preference. Local always uses the server hosting this map.",
-    "es": "Worker es la opción por defecto. Si no hay un worker disponible para aceptar la consulta, se intenta automáticamente en el servidor local sin cambiar la preferencia guardada. Local utiliza siempre el servidor que sirve este mapa.",
-    "ca": "Worker és l'opció per defecte. Si no hi ha cap worker disponible per acceptar la consulta, es prova automàticament al servidor local sense canviar la preferència desada. Local utilitza sempre el servidor que serveix aquest mapa."
+    "en": "Worker is the default. If it is busy or unavailable, try again later. Only select Local if you want the map server to perform the calculation.",
+    "es": "Worker es la opción por defecto. Si está ocupado o no está disponible, inténtalo más tarde. Elige Local solo si quieres que el servidor del mapa haga el cálculo.",
+    "ca": "Worker és l'opció per defecte. Si està ocupat o no està disponible, torna-ho a provar més tard. Tria Local només si vols que el servidor del mapa faci el càlcul."
   },
-  "ui.prediction_map_execution_fallback": {
-    "en": "Worker unavailable. Trying the local server…",
-    "es": "Worker no disponible. Intentando en el servidor local…",
-    "ca": "Worker no disponible. Provant al servidor local…"
+  "ui.prediction_map_queue_full": {
+    "en": "The map queue is full. Try again shortly.",
+    "es": "La cola del mapa está llena. Vuelve a intentarlo en unos segundos.",
+    "ca": "La cua del mapa és plena. Torna-ho a provar d’aquí a uns segons."
   },
   "ui.prediction_map_executor_unavailable": {
     "en": "The selected executor is not available. Choose another option in Prediction settings or try again later.",
@@ -7899,45 +7899,40 @@
     "es": "Recalculando GeoJSON meteorológicos para",
     "ca": "Recalculant GeoJSON meteorològics per a"
   },
-  "ui.prediction_map_history_fallback_updating": {
-    "en": "Map data is being updated. Trying the local server…",
-    "es": "Los datos del mapa se están actualizando. Probando el servidor local…",
-    "ca": "Les dades del mapa s’estan actualitzant. Provant el servidor local…"
+  "ui.prediction_map_history_failure_updating": {
+    "en": "Map data is being updated.",
+    "es": "Los datos del mapa se están actualizando.",
+    "ca": "Les dades del mapa s’estan actualitzant."
   },
-  "ui.prediction_map_history_fallback_syncing": {
-    "en": "The worker is synchronizing map data. Trying the local server…",
-    "es": "El worker está sincronizando los datos del mapa. Probando el servidor local…",
-    "ca": "El worker està sincronitzant les dades del mapa. Provant el servidor local…"
+  "ui.prediction_map_history_failure_syncing": {
+    "en": "The worker is synchronizing map data.",
+    "es": "El worker está sincronizando los datos del mapa.",
+    "ca": "El worker està sincronitzant les dades del mapa."
   },
-  "ui.prediction_map_history_fallback_busy": {
-    "en": "The worker is busy. Trying the local server…",
-    "es": "El worker está ocupado. Probando el servidor local…",
-    "ca": "El worker està ocupat. Provant el servidor local…"
+  "ui.prediction_map_history_failure_busy": {
+    "en": "The worker is busy.",
+    "es": "El worker está ocupado.",
+    "ca": "El worker està ocupat."
   },
-  "ui.prediction_map_history_fallback_unsupported": {
-    "en": "The worker needs an update to handle this query. Trying the local server…",
-    "es": "El worker necesita una actualización para esta consulta. Probando el servidor local…",
-    "ca": "Cal actualitzar el worker per a aquesta consulta. Provant el servidor local…"
+  "ui.prediction_map_history_failure_unsupported": {
+    "en": "The worker needs an update to handle this query.",
+    "es": "El worker necesita una actualización para esta consulta.",
+    "ca": "Cal actualitzar el worker per a aquesta consulta."
   },
-  "ui.prediction_map_history_fallback_timeout": {
-    "en": "The worker query timed out. Trying the local server…",
-    "es": "La consulta al worker ha agotado el tiempo de espera. Probando el servidor local…",
-    "ca": "La consulta al worker ha esgotat el temps d’espera. Provant el servidor local…"
+  "ui.prediction_map_history_failure_timeout": {
+    "en": "The query timed out.",
+    "es": "La consulta ha agotado el tiempo de espera.",
+    "ca": "La consulta ha esgotat el temps d’espera."
   },
-  "ui.prediction_map_history_fallback_invalid": {
-    "en": "The worker response could not be validated. Trying the local server…",
-    "es": "No se ha podido validar la respuesta del worker. Probando el servidor local…",
-    "ca": "No s’ha pogut validar la resposta del worker. Provant el servidor local…"
+  "ui.prediction_map_history_failure_invalid": {
+    "en": "The response could not be validated.",
+    "es": "No se ha podido validar la respuesta.",
+    "ca": "No s’ha pogut validar la resposta."
   },
-  "ui.prediction_map_history_fallback_connection": {
-    "en": "The worker query encountered a connection error. Trying the local server…",
-    "es": "Ha fallado la conexión durante la consulta al worker. Probando el servidor local…",
-    "ca": "Ha fallat la connexió durant la consulta al worker. Provant el servidor local…"
-  },
-  "ui.prediction_map_history_fallback_failed": {
-    "en": "The worker query failed. Trying the local server…",
-    "es": "La consulta al worker ha fallado. Probando el servidor local…",
-    "ca": "La consulta al worker ha fallat. Provant el servidor local…"
+  "ui.prediction_map_history_failure_connection": {
+    "en": "The query encountered a connection error.",
+    "es": "Ha fallado la conexión durante la consulta.",
+    "ca": "Ha fallat la connexió durant la consulta."
   },
   "ui.prediction_map_history_month": {
     "es": "Mes",

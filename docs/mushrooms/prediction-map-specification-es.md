@@ -405,7 +405,7 @@ El indicador de entrenamiento sigue referido a esa especie y al día seleccionad
 Incluye IFF/modelo, meteorología observada, estado hídrico
 / SMI y terreno, además de la abundancia registrada y retorno a la observación.
 No cambia la fecha global del mapa ni carga el histórico de todas las estaciones.
-Conserva la ejecución elegida y el fallback existente; la consulta es cancelable.
+Conserva la ejecución elegida y permite cancelar la consulta.
 
 Es una reconstrucción con modelos/evidencia instalados actualmente y meteorología
 previa a la fecha de emisión, no una predicción archivada de entonces ni un nuevo
@@ -442,12 +442,13 @@ Actualización de estado contrastada con código: **18/09/2026, HA 0.2.312**.
 Integración HA/worker operativa en el código empaquetado. Buscador Photon con POI,
 ayuda y créditos ES/CA/EN; usuario confirma la corrección de zoom en iPhone y
 Safari del Mac. [Auditoría de fuentes](../reports/documentation-audit-2026-09-18.md).
-Los apartados fechados conservan su evolución; las reglas siguientes sustituyen
-las afirmaciones antiguas de «solo preview», «sin fallback» y ocultación total:
+Los apartados fechados conservan la evolución del mapa.
 
-- Worker es la preferencia inicial. El cliente reintenta una vez en local al
-  recibir 503 `worker_busy`/`executor_unavailable` durante el envío. No cambia la
-  preferencia ni reintenta consultas ya aceptadas (`prediction-mode.js:186`).
+- **Candidato local del 29/12/2026.** Worker es la preferencia inicial. El
+  visor conserva el ejecutor elegido en predicción, observaciones e histórico.
+  Si el worker rechaza la consulta, muestra el motivo. El usuario puede elegir
+  Local expresamente. La espera de resultados usa `?wait=1` y se puede cancelar.
+  [Funcionamiento, límites y ensayo](mushroom-worker-multicoordinator-design-es.md).
 - Las especies fuera de temporada no se infieren ni aparecen entre elegibles;
   **sí aparecen entre descartes/información insuficiente**, con fase del día y
   motivos territoriales disponibles (`prediction-mode.js:343`).
@@ -457,8 +458,9 @@ las afirmaciones antiguas de «solo preview», «sin fallback» y ocultación to
 Actualización técnica histórica: 12/09/2026, inicio autorizado por el usuario.
 **Actualización operativa 14/09:** volumen y configuración de lectores actuales
 instalados en HA local y el worker existente; ambos reconstruidos y paridad de
-cálculo comprobada, manteniendo coordinadores y datos. La decisión inicial prefería worker sin fallback; sustituida por la política
-de reintento acotado descrita arriba. El alcance sigue siendo nacional: los 14,54 GB
+cálculo comprobada, manteniendo coordinadores y datos. En septiembre se
+incorporó un reintento local que el candidato de diciembre retira.
+El alcance sigue siendo nacional: los 14,54 GB
 actuales no completan GEODE ni MFE fuera de Catalunya, cuya integración sigue
 pendiente. Revisión visual a fondo y árboles vecinos aplazados al TODO.
 [Configuración, evidencia y límites](prediction-map-local-worker-setup-es.md).
@@ -1350,8 +1352,8 @@ La primera instalación incluye recibir el paquete cartográfico preparado desde
 la máquina de preparación o un repositorio de datos autorizado. HA no reconstruye
 mapas/índices ni genera un paquete nacional para cada worker o trabajo. Un worker
 sin la generación requerida no se anuncia listo: se completa la instalación
-fuera de la consulta. La política inicial sin fallback fue sustituida por el
-reintento acotado del cliente descrito al comienzo. Ninguna decisión de diseño
+fuera de la consulta. La política de ejecución del candidato de diciembre
+mantiene la selección explícita del usuario. Ninguna decisión de diseño
 acredita por sí sola qué generación está instalada en un worker concreto.
 
 **Portabilidad exigida por el usuario:** la exportación para otro equipo debe
@@ -2665,7 +2667,7 @@ o regresar a zonas cargadas no calcula. Una zona nueva excluye regiones previas
 consultar de nuevo una región antigua. Cambiar fecha/período reinicia cobertura;
 volver a aplicar la fecha actualiza la generación. No mezclar generaciones.
 
-Comparte ajuste worker/local con predicción, fallback local, modal de progreso y
+Comparte con predicción la elección de Worker o Local, el modal de progreso y la
 cancelación. Error de consulta conserva fecha/mapa anteriores. Salir vuelve al
 mapa actual y libera caché. Respuestas compactas convertidas a GeoJSON en el
 navegador: sin temporales en disco ni sobrescribir archivos del runner. La ficha

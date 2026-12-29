@@ -8,7 +8,13 @@ Seguimiento iniciado el 11/09/2026. **Mapa de predicción** es el desarrollo nue
 por coordenadas; **Predictor** es la herramienta actual. Las fuentes se preparan
 en `mushroom-map-GIS/`, separadas de los datos operativos.
 
-## Estado vigente — revisión documental 18/09/2026
+## HA 0.2.345 y worker 1.1.9 · 29/12/2026
+
+El visor espera las respuestas, mantiene el ejecutor seleccionado y muestra
+los rechazos del worker. Una apertura autorizada activa el sondeo compartido.
+[Diseño y mediciones](mushroom-worker-multicoordinator-design-es.md).
+
+## Estado documentado el 18/09/2026
 
 El código HA 0.2.312 integra el mapa con ejecutores HA/worker, descartes por
 fecha y territorio, IFF, suelo no determinado y búsqueda Photon con POI.

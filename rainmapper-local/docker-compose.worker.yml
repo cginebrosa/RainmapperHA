@@ -6,8 +6,8 @@ services:
       context: ..
       dockerfile: rainmapper-worker/Dockerfile
       args:
-        RAINMAPPER_WORKER_VERSION: ${RAINMAPPER_WORKER_VERSION:-1.1.7}
-    image: rainmapper-worker:${RAINMAPPER_WORKER_VERSION:-1.1.7}
+        RAINMAPPER_WORKER_VERSION: ${RAINMAPPER_WORKER_VERSION:-1.1.9}
+    image: rainmapper-worker:${RAINMAPPER_WORKER_VERSION:-1.1.9}
     pull_policy: never
     container_name: rainmapper-worker
     logging:

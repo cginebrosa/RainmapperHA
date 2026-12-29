@@ -77,7 +77,7 @@ if (previewSettingsPath) {
 let settingsSaves = 0;
 const labels = Object.fromEntries(Object.entries(JSON.parse(await fs.readFile(path.join(root, "mushroom-data/mushroom_labels.json"))))
   .filter(([k]) => k.startsWith("ui.prediction_map_")).map(([k, v]) => [k.replace("ui.prediction_map_", ""), v]));
-const example = JSON.parse(execFileSync(path.join(root, ".venv/bin/python"), ["-c", `import json
+const example = JSON.parse(execFileSync(process.env.PYTHON_BIN || path.join(root, ".venv/bin/python"), ["-c", `import json
 from rainmapper_core.mushroom_prediction_map import demo_result
 print(json.dumps(demo_result(dict(contract='prediction_map_point_v1',request_id='browser_test',point=dict(lat=42,lon=1.9),start_date='2026-09-12',horizon_days=7,history_days=30,species_ids=[]))))`], { cwd: root }));
 const base = path.join(root, "rainmapper_core/viewers/maplibre-viewer");
@@ -85,12 +85,12 @@ const extension = path.join(root, "rainmapper_core/viewers/prediction-map");
 let predictionAllowed = true, historyAllowed = false, observationsAllowed = false;
 let observationsMobileEnabled=false, observationCalls=0;
 let sitesCalls=0, sitesDelay=0, sitesFailure=false;
-const historyCalls=[];let historyFailure=false, historyWorkerError=null, historyLocalDelay=0;
+const historyCalls=[];let historyFailure=false, historyWorkerError=null;
 let role = "admin", calls = 0, delay = 0, failure = false, richTerrain = true, lastExecution = null;
 let compactMobileFixture = false;
 let lastCalendar = null, lastStartDate = null;
 let busyWorker = false;
-let unavailableWorker = false, unavailableLocal = false;
+let unavailableWorker = false;
 const executionRequests = [];
 let ecologyFixture = null;
 let modelFixture = null;
@@ -115,6 +115,8 @@ const server = createServer(async (req, res) => {
       const job = asyncQueries.get(queryPath[1]);
       if (!job) return send({error:"not_found"},"application/json",404);
       if (queryPath[2]) { job.cancelled=true; return send({state:"cancelled"}); }
+      assert.equal(url.searchParams.get("wait"), "1");
+      if (job.ready > performance.now()) await pause(Math.min(8000, job.ready - performance.now()));
       if (job.cancelled) return send({error:"cancelled"},"application/json",409);
       if (performance.now() < job.ready) return send({state:"queued"},"application/json",202);
       return send(job.response);
@@ -174,13 +176,12 @@ const server = createServer(async (req, res) => {
       lastCalendar = query.calendar_timezone;
       lastStartDate = query.start_date;
       if (busyWorker && lastExecution === "worker") return send({error:"worker_busy"},"application/json",503);
-      if ((unavailableWorker && lastExecution === "worker") || (unavailableLocal && lastExecution === "local")) return send({error:"executor_unavailable"},"application/json",503);
+      if (unavailableWorker && lastExecution === "worker") return send({error:"executor_unavailable"},"application/json",503);
       if (!["local","worker"].includes(lastExecution)) return send({error:"invalid_execution"},"application/json",400);
       if (preview && lastExecution === "worker") return send({error:"executor_unavailable"},"application/json",503);
       if(query.contract==='prediction_map_weather_history_v1') {
         historyCalls.push(query);
         if(historyWorkerError && query.execution==='worker')return send({error:historyWorkerError},'application/json',503);
-        if(query.execution==='local' && historyLocalDelay)await pause(historyLocalDelay);
         if(historyFailure)return send({error:'query_failed'},'application/json',409);
         const columns=['Latitud','Longitud','Codi Estació','Estació','Total','Source','history_source','history_code','history_count','history_loaded','Data_Pluja_01','Pluja_Diaria_01'];
         const row=[42,1.9,'TEST','Historical station',7,'Meteocat','meteocat','TEST',30,query.station?1:0,'11/09/2026',7];
@@ -871,31 +872,20 @@ try {
   }
   modelFixture = null;
   await evaluate("document.getElementById('prediction-execution-selector').value='worker';document.getElementById('prediction-execution-selector').dispatchEvent(new Event('change'))");
-  const savesBeforeFallback=settingsSaves;
+  const savesBeforeFailure=settingsSaves;
   for (const unavailable of ['busy','offline']) {
     busyWorker=unavailable==='busy'; unavailableWorker=unavailable==='offline';
-    const beforeFallback=executionRequests.length;
+    const before=executionRequests.length;
     await clickAt(1.78,42.07);
-    await until("!!document.querySelector('.pm-result')");
-    const attempts=executionRequests.slice(beforeFallback);
-    assert.deepEqual(attempts.map(r=>r.execution),['worker','local']);
-    assert.notEqual(attempts[0].request_id,attempts[1].request_id);
-    assert.deepEqual(attempts[0].point,attempts[1].point);
-    assert.equal(attempts[0].start_date,attempts[1].start_date);
-    assert.equal(attempts[0].calendar_timezone,attempts[1].calendar_timezone);
+    await until("document.querySelector('.pm-wait h2')?.textContent.includes('No se ha podido')");
+    const reason = labels[busyWorker ? "worker_busy" : "executor_unavailable"].es;
+    assert.ok((await evaluate("document.querySelector('.pm-wait').textContent")).includes(reason));
+    assert.deepEqual(executionRequests.slice(before).map(r=>r.execution),['worker']);
     assert.equal(await evaluate("document.getElementById('prediction-execution-selector').value"),'worker');
-    assert.ok(await evaluate("document.querySelector('.pm-execution').textContent.startsWith('Local ·')"));
     assert.equal(deviceSettings.prediction_execution,'worker');
-    assert.equal(settingsSaves,savesBeforeFallback);
-    await evaluate("document.querySelector('.pm-close').click()");
+    assert.equal(settingsSaves,savesBeforeFailure);
+    await evaluate("document.querySelector('.pm-wait button').click()");
   }
-  unavailableLocal=true;
-  const beforeBothUnavailable=executionRequests.length;
-  await clickAt(1.78,42.07);
-  await until("document.querySelector('.pm-wait h2')?.textContent.includes('No se ha podido')");
-  assert.deepEqual(executionRequests.slice(beforeBothUnavailable).map(r=>r.execution),['worker','local']);
-  await evaluate("document.querySelector('.pm-wait button').click()");
-  unavailableLocal=false;
   // An explicit Local selection bypasses Worker even when it is unavailable.
   await evaluate("document.getElementById('prediction-execution-selector').value='local';document.getElementById('prediction-execution-selector').dispatchEvent(new Event('change'))");
   const beforeExplicitLocal=executionRequests.length;
@@ -1499,7 +1489,7 @@ try {
   await evaluate("document.getElementById('settings-toggle').click();markDeviceSettingsChanged();document.getElementById('settings-toggle').click()");
   await pause(100);
   assert.equal(deviceSettings.prediction_execution,"worker");
-  // Historical mode: independent opt-in, spatial requests, fallback and rollback.
+  // Historical mode: independent opt-in, spatial requests, explicit execution and rollback.
   await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   assert.equal(await evaluate("!!document.getElementById('historical-mode-toggle')"),false);
   predictionAllowed=true;historyAllowed=true;observationsAllowed=true;
@@ -1533,12 +1523,12 @@ try {
   await send('Emulation.setDeviceMetricsOverride',{...calendarViewport,deviceScaleFactor:1,mobile:calendarViewport.width<700});
   const historyCalendarShot=await send('Page.captureScreenshot',{format:'png'});
   await fs.writeFile(path.join(profile,'historical-calendar.png'),Buffer.from(historyCalendarShot.data,'base64'));
-  unavailableWorker=true;
+  unavailableWorker=false;
   await evaluate("Object.defineProperty(crypto,'randomUUID',{value:undefined,configurable:true});void 0");
   await evaluate("document.querySelector('#historical-mode-dialog input').value='2026-09-12';document.querySelector('#historical-mode-dialog form').requestSubmit()");
   assert.ok(await evaluate("document.getElementById('historical-mode-dialog').classList.contains('hm-busy') && getComputedStyle(document.querySelector('#historical-mode-dialog .hm-picker')).display==='none'"));
   await until("historicalMap?.date==='2026-09-12' && !document.getElementById('historical-mode-dialog').open");
-  assert.equal(historyCalls.at(-1).execution,'local');unavailableWorker=false;
+  assert.equal(historyCalls.at(-1).execution,'worker');
   assert.ok(historyCalls.at(-1).bounds[2]-historyCalls.at(-1).bounds[0]<5);
   assert.equal(await evaluate("daysAgo('11/09/2026')"),1);
   assert.equal(await evaluate("document.getElementById('generated-at').textContent"),'12/09/2026');
@@ -1795,31 +1785,32 @@ try {
   assert.equal(await evaluate('historicalMap.date'),'2026-09-12');historyFailure=false;
   await evaluate("document.querySelector('#historical-mode-dialog .hm-today').click()");
   await until("!historicalMap.date && currentData.features[0].properties.Total===20");
-  // Historical fallbacks retain a precise translated cause; no generation bypass.
-  historyLocalDelay=450;
+  // A failed worker request keeps the previous map and never runs on HA.
   for(const [code,key,language] of [
-    ['map_data_updating','history_fallback_updating','es'],
-    ['map_data_not_ready','history_fallback_updating','ca'],
-    ['map_data_syncing','history_fallback_syncing','en'],
-    ['worker_busy','history_fallback_busy','es'],
-    ['executor_unavailable','execution_fallback','es'],
-    ['worker_history_unsupported','history_fallback_unsupported','es'],
-    ['history_timeout','history_fallback_timeout','es'],
-    ['history_invalid_response','history_fallback_invalid','es'],
-    ['query_failed','history_fallback_failed','es'],
-    ['toString','history_fallback_failed','es'],
+    ['map_data_updating','history_failure_updating','es'],
+    ['map_data_not_ready','history_failure_updating','ca'],
+    ['map_data_syncing','history_failure_syncing','en'],
+    ['worker_busy','history_failure_busy','es'],
+    ['query_queue_full','queue_full','ca'],
+    ['executor_unavailable','executor_unavailable','es'],
+    ['worker_history_unsupported','history_failure_unsupported','es'],
+    ['history_timeout','history_failure_timeout','es'],
+    ['history_invalid_response','history_failure_invalid','es'],
+    ['query_failed','history_error','es'],
+    ['toString','history_error','es'],
   ]) {
+    const before=historyCalls.length;
     historyWorkerError=code;
     await evaluate(`applyLanguage('${language}');document.getElementById(historicalMap.date?'historical-mode-badge':'historical-mode-toggle').click();document.querySelector('#historical-mode-dialog input').value='2025-09-15';document.querySelector('#historical-mode-dialog form').requestSubmit()`);
     const expected=labels[key][language];
     await until(`document.querySelector('#historical-mode-dialog .hm-status').textContent.includes(${JSON.stringify(expected)})`);
-    assert.ok(await evaluate("document.querySelector('#historical-mode-dialog .hm-status').textContent.includes('15/09/2025')"));
-    await until("!historicalMap.busy && !document.getElementById('historical-mode-dialog').open");
-    assert.equal(historyCalls.at(-1).execution,'local');
-    assert.equal(await evaluate('historicalMap.date'),'2025-09-15');
+    assert.deepEqual(historyCalls.slice(before).map(r=>r.execution),['worker']);
+    assert.ok(!await evaluate('historicalMap.date'));
+    await evaluate("document.querySelector('.hm-cancel').click()");
   }
-  historyWorkerError=null;historyLocalDelay=0;
-  await evaluate("applyLanguage('es')");
+  historyWorkerError=null;
+  await evaluate("applyLanguage('es');document.getElementById('historical-mode-toggle').click();document.querySelector('#historical-mode-dialog input').value='2025-09-15';document.querySelector('#historical-mode-dialog form').requestSubmit()");
+  await until("historicalMap?.date==='2025-09-15' && !document.getElementById('historical-mode-dialog').open");
   assert.equal(await evaluate("document.getElementById('historical-mode-toggle').title"),labels.history_today.es);
   await evaluate("document.getElementById('historical-mode-toggle').click()");
   assert.equal(await evaluate("document.getElementById('historical-mode-dialog').open"),false);
@@ -1854,7 +1845,7 @@ try {
   await until("!document.getElementById('measurement-mode-toggle')");
   assert.equal(await evaluate("!!map.getSource('map-measurement') || document.querySelectorAll('.mm-point').length>0"),false);
   assert.equal(errors.length, 0, JSON.stringify(errors));
-  console.log(JSON.stringify({ ok: true, checks: "shared viewer, lazy module, station hover/click, modal, popup, dates, cancellation, errors, repeated toggles, mobile, non-admin, original route, historical opt-in, historical prediction date, viewport coverage cache, fallback, rollback", screenshots: profile, demo_requests: calls, historical_requests:historyCalls.length }));
+  console.log(JSON.stringify({ ok: true, checks: "shared viewer, lazy module, station hover/click, modal, popup, dates, cancellation, errors, repeated toggles, mobile, non-admin, original route, historical opt-in, historical prediction date, viewport coverage cache, explicit execution, rollback", screenshots: profile, demo_requests: calls, historical_requests:historyCalls.length }));
 } finally {
   ws?.close(); chrome.kill("SIGTERM"); server.closeAllConnections(); server.close(); clearTimeout(watchdog);
 }
