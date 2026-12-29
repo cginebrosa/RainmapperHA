@@ -15,6 +15,7 @@ from rainmapper_core import mushroom_map_history as history
 WORKER_PATH = "/api/mushrooms/workers/map-queries"
 MAX_QUERIES = 8
 TTL = 120
+LOCAL_READER_IDLE_SECONDS = 60
 _LOG = logging.getLogger(__name__)
 
 
@@ -204,6 +205,8 @@ class QueryBroker:
             self.local_ready = self.executor.ready()
             if not self.local_ready:
                 _LOG.error("Prediction map local executor unavailable at initialization; see reader diagnostics")
+                return
+            idle_at = self.clock() + LOCAL_READER_IDLE_SECONDS
             while not self.stop.is_set():
                 self.wake.wait(1)
                 self.wake.clear()
@@ -211,21 +214,30 @@ class QueryBroker:
                     break
                 with self.lock:
                     self._prune()
-                    job = self._claim("local","_local") if self.local_ready else None
+                    job = self._claim("local","_local")
                 if job:
-                    try:
-                        result = (self.executor.execute_snapshot(job["request"], job.get("runtime"))
-                                  if hasattr(self.executor, "execute_snapshot") else self.executor.execute(job["request"]))
-                        self.finish("_local",{**job,"result":result})
-                    except Exception:
-                        _LOG.exception("Prediction map local query %s failed", job["query_id"])
-                        try:
-                            self.finish("_local",{**job,"failed":True})
-                        except QueryError:
-                            pass
+                    self._execute_local(job)
+                    idle_at = self.clock() + LOCAL_READER_IDLE_SECONDS
                     self.wake.set()
+                elif idle_at is not None and self.clock() >= idle_at:
+                    # This thread owns local execution. ResidentReader.call reopens
+                    # only the readers needed by the next request.
+                    self.executor.close()
+                    idle_at = None
         except Exception:
             _LOG.exception("Prediction map local executor initialization or loop failed")
             self.local_ready = False
         finally:
             self.executor.close()
+
+    def _execute_local(self, job):
+        try:
+            result = (self.executor.execute_snapshot(job["request"], job.get("runtime"))
+                      if hasattr(self.executor, "execute_snapshot") else self.executor.execute(job["request"]))
+            self.finish("_local",{**job,"result":result})
+        except Exception:
+            _LOG.exception("Prediction map local query %s failed", job["query_id"])
+            try:
+                self.finish("_local",{**job,"failed":True})
+            except QueryError:
+                pass

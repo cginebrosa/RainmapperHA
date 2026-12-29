@@ -1,4 +1,5 @@
 import json
+import sys
 import threading
 import time
 import unittest
@@ -6,7 +7,8 @@ from copy import deepcopy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from rainmapper_core import mushroom_prediction_map as contract
-from rainmapper_core.mushroom_map_queries import QueryBroker, QueryError, MAX_QUERIES
+from rainmapper_core.mushroom_map_execution import ResidentReader
+from rainmapper_core.mushroom_map_queries import LOCAL_READER_IDLE_SECONDS, QueryBroker, QueryError, MAX_QUERIES
 from rainmapper_core import mushroom_map_worker as worker
 
 
@@ -22,6 +24,84 @@ class Executor:
         result = contract.demo_result(req)
         result["execution"] = {"mode":req["execution"],"compute_ms":1.0}
         return result
+
+
+class LocalReaderLifetimeTests(unittest.TestCase):
+    def wait_for(self, condition):
+        until = time.monotonic() + 4
+        while not condition():
+            if time.monotonic() >= until:
+                self.fail("Timed out waiting for the local executor")
+            time.sleep(.01)
+
+    def test_idle_process_is_reaped_then_reopened_only_for_local_work(self):
+        reader = ResidentReader(sys.executable, "unused", [])
+        reader.command = [sys.executable, "-u", "-c",
+                          "import sys\nfor line in sys.stdin: print(line.strip())"]
+        stopped = threading.Event()
+        started = threading.Event()
+        resume = threading.Event()
+        now = [0.]
+
+        class ProcessExecutor(Executor):
+            def ready(self):
+                return reader.call({"op": "check"}) == {"op": "check"}
+
+            def close(self):
+                reader.close()
+                stopped.set()
+
+            def execute(self, req):
+                reader.call({"op": "execute"})
+                started.set()
+                if not resume.wait(4):
+                    raise TimeoutError
+                return super().execute(req)
+
+        broker = QueryBroker(ProcessExecutor(), clock=lambda: now[0])
+        self.addCleanup(broker.close)
+        self.addCleanup(resume.set)
+        self.wait_for(lambda: broker.local_ready)
+        first = reader.process
+        now[0] += LOCAL_READER_IDLE_SECONDS
+        broker.worker_poll("worker-A")
+        broker.wake.set()
+        self.assertTrue(stopped.wait(4))
+        self.assertIsNotNone(first.poll())
+        stopped.clear()
+        accepted = broker.submit("alice", request())
+        self.assertEqual(broker.worker_poll("worker-A")["query"]["query_id"], accepted["query_id"])
+        self.assertIsNone(reader.process)
+
+        local = broker.submit("bob", {**request(), "execution": "local"})
+        self.assertTrue(started.wait(4))
+        second = reader.process
+        self.assertIsNot(first, second)
+        now[0] += LOCAL_READER_IDLE_SECONDS + 1
+        broker.wake.set()
+        self.assertFalse(stopped.is_set())
+        resume.set()
+        self.wait_for(lambda: broker.status("bob", local["query_id"])[0] == 200)
+        self.assertIsNone(second.poll())
+        self.assertEqual(broker.status("bob", local["query_id"])[1]["execution"]["mode"], "local")
+        now[0] += LOCAL_READER_IDLE_SECONDS
+        broker.wake.set()
+        self.assertTrue(stopped.wait(4))
+        self.assertIsNotNone(second.poll())
+
+    def test_failed_initialization_closes_partial_readers_and_keeps_worker_available(self):
+        stopped = threading.Event()
+
+        class FailedExecutor(Executor):
+            def ready(self): return False
+            def close(self): stopped.set()
+
+        with self.assertLogs("rainmapper_core.mushroom_map_queries", level="ERROR"):
+            broker = QueryBroker(FailedExecutor())
+            self.addCleanup(broker.close)
+            self.assertTrue(stopped.wait(4))
+        broker.worker_poll("worker-A")
+        self.assertEqual(broker.capabilities(), {"local": False, "worker": True})
 
 
 class QueryTests(unittest.TestCase):

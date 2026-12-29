@@ -1,4 +1,4 @@
-# TODO — revisión 09/12/2026
+# TODO — revisión 29/12/2026
 
 Arranque: [codex-start-here](codex-start-here.md) y [active-context](active-context.md).
 Las prioridades ordenan posibles próximos encargos; **no autorizan ejecutarlos**.
@@ -272,6 +272,20 @@ Auditoría detenida por decisión del usuario; conservar lo pendiente sin retoma
 
 ## P1 · Memoria y tiempos en Raspberry Pi 4 (4 GB)
 
+- [ ] **Revisar el minuto de inactividad de los lectores del mapa** (29/12/2026).
+  Mantener de momento los 60 s de `LOCAL_READER_IDLE_SECONDS` en el coordinador.
+  Medir en la RPi4 cuánto tarda la primera consulta local tras el cierre frente a
+  otra con los lectores activos. Separar histórico meteorológico y predicción,
+  incluir el reintento local cuando el worker está ocupado y medir RAM disponible,
+  zswap y frecuencia de reaperturas antes de ajustar el plazo. Objetivo del host
+  en reposo ≤ 60 %. [Ensayo local y límites](reports/rpi4-lectores-2026-12-29.md).
+- [ ] **Reducir los avisos repetidos del worker con un coordinador apagado** (29/12/2026).
+  En una hora, el worker registró 3.412 avisos de la asociación local parada.
+  En `mushroom_map_worker.run_loop`, durante la espera entre reintentos se
+  sigue enviando `busy` cada vuelta. Revisar la frecuencia de conexión y
+  agrupar avisos por destino, conservando el primer error, el recuento y la
+  recuperación. Probar con dos coordinadores aislados sin alterar los destinos
+  del worker existente. Docker ya rota el log en tres archivos de 10 MiB.
 - [ ] **Trabajo huérfano tras perder el worker** (27/09/2026, aplazado por el
   usuario): HA mantiene `running` y un contador creciente después de caducar
   la comunicación; caso confirmado con OOM del worker al 46 %. Mostrar pérdida

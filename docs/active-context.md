@@ -1,10 +1,12 @@
-# Contexto activo — actualización del 28/12/2026
+# Contexto activo — actualización del 29/12/2026
 
-Leer con [codex-start-here.md](codex-start-here.md); [todo.md](todo.md) sólo para
-ampliar pendientes. Última publicación comprobada: **HA 0.2.343**, del 09/12,
-con el mapa de observaciones ampliado y apertura sin coordenadas previas.
-Incluye las búsquedas de coordenadas y espera Photon de 60 s de 0.2.342.
-El usuario confirmó el 26/12 que **0.2.343 está instalada y funciona en HA real**.
+Leer con [codex-start-here.md](codex-start-here.md) y [todo.md](todo.md).
+El 29/12 se publicó **HA 0.2.344** en GHCR. Los lectores del mapa del
+coordinador se cierran tras un minuto sin consultas locales y vuelven a
+abrirse según se necesiten. [Pruebas, límites y manifiestos](reports/release-ha-0.2.344-2026-12-29.md).
+A las 18:10 CET, `docker inspect` mostró **0.2.343** en HA real. El usuario
+instalará la actualización. Queda medir el reposo y las reaperturas en la Pi
+y comprobar por separado la disponibilidad de Core durante un run.
 
 ## Mapa de observaciones — publicado en 0.2.343 el 09/12
 

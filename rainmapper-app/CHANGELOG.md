@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.344
+
+- Close the local prediction map readers after 60 seconds of inactivity, even while the worker polls the server.
+- Reopen only the readers needed for the next local query.
+- Release partially initialized readers if the initial availability check fails.
+
 ## 0.2.343
 
 - Expand the observation map into a responsive workspace shared by new, edited and duplicated observations.
