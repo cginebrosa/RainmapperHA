@@ -155,7 +155,10 @@ class MushroomDataStore:
         return MUSHROOM_FILES[normalize_kind(kind)]
 
     def default_path(self, kind: str) -> Path:
-        return self.defaults_dir / self.file_name(kind)
+        filename = self.file_name(kind)
+        if filename == OBSERVATIONS_FILE:
+            return mushroom_paths.default_observations_file(self.defaults_dir)
+        return self.defaults_dir / filename
 
     def persistent_path(self, kind: str) -> Path:
         return self.data_dir / self.file_name(kind)
@@ -217,7 +220,7 @@ class MushroomDataStore:
             target = self.data_dir / file_name
             if target.exists():
                 continue
-            source = self.defaults_dir / file_name
+            source = self.default_path(kind)
             if not source.exists():
                 raise FileNotFoundError(f"Missing mushroom default file: {source}")
             shutil.copy2(source, target)

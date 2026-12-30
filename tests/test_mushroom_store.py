@@ -26,6 +26,7 @@ class MushroomDataStoreTests(unittest.TestCase):
         self.assertTrue((self.data_dir / "mushroom_reference_catalogs.json").exists())
         self.assertTrue((self.data_dir / "mushroom_gis_mappings.json").exists())
         self.assertTrue((self.data_dir / "mushroom_observations.json").exists())
+        self.assertEqual([], self.store.load("observations")["observations"])
         self.assertEqual([], self.store.ensure_seeded())
 
     def test_validate_current_reports_warnings_but_no_errors_for_seeded_defaults(self) -> None:

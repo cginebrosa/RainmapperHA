@@ -49,7 +49,7 @@ class MushroomProfileV0CandidateBuilderTests(unittest.TestCase):
         self.profiles = load_json("mushroom-data/mushroom_profiles.json")
         self.catalogs = load_json("mushroom-data/mushroom_reference_catalogs.json")
         self.gis = load_json("mushroom-data/mushroom_gis_mappings.json")
-        self.observations = load_json("mushroom-data/mushroom_observations.json")
+        self.observations = load_json("rainmapper-app/defaults/mushroom_observations.json")
         self.source = load_json("docs/mushrooms/literature/marc-estevez-v0-source-normalized.json")
 
     def test_candidate_builds_21_profiles_with_all_source_species_promoted(self) -> None:
