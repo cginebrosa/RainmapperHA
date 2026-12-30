@@ -1,5 +1,8 @@
 # Diagnóstico de memoria y rendimiento en Home Assistant
 
+Para analizar las desconexiones del 29/12/2026, consultar el
+[plan de investigación de la Raspberry Pi 4](plan-diagnostico-rpi4.md).
+
 ## Estado
 
 Especificación e implementación incluidas desde `0.2.227`. Los ensayos A, B y C
