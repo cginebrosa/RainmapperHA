@@ -1,4 +1,4 @@
-# TODO — revisión 29/12/2026
+# TODO — revisión 30/12/2026
 
 Arranque: [codex-start-here](codex-start-here.md) y [active-context](active-context.md).
 Las prioridades ordenan posibles próximos encargos; **no autorizan ejecutarlos**.
@@ -297,9 +297,16 @@ Auditoría detenida por decisión del usuario; conservar lo pendiente sin retoma
 - [x] Publicar [HA 0.2.346](reports/release-ha-0.2.346-2026-12-29.md) y
   actualizar el worker privado del Mac a 1.1.10. Con el coordinador nuevo
   se midieron 12 conexiones por minuto en reposo en el laboratorio.
-- [ ] Tras la instalación de 0.2.346 por el usuario, verificar el tráfico hacia
-  la Pi pasados dos minutos sin actividad, la primera consulta tras abrir el
-  mapa, los GET de estado del visor y el cálculo con Local elegido expresamente.
+- [x] Verificar en la Pi la instalación de 0.2.346, la primera consulta con
+  Worker y la vuelta al reposo con la ficha abierta. Se pasó de 36 a 12
+  conexiones por minuto en reposo. [Medición del mapa](reports/mapa-ha-0.2.346.md).
+- [x] Verificar el [ciclo de las 23:50 del 29/12](reports/ciclo-ha-0.2.346.md)
+  en HA real. Código 0, revisión 1008 activa y limpieza confirmada. Se
+  registraron memoria y temperatura durante el ciclo y la recuperación
+  al minuto y a los diez minutos.
+- [ ] En HA real, contar los GET de estado del visor y probar el cálculo
+  con Local elegido expresamente. La medición TCP del worker excluye el
+  tráfico del navegador.
 - [ ] Tras actualizar Core, volver a medir RAM, intercambio, latencia, presión de
   memoria y E/S antes del run y tras las entregas del worker. Aislar el coste de
   planificar histórico y áreas en HA y compararlo con la medición local.

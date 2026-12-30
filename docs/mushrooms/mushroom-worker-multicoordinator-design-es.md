@@ -23,7 +23,9 @@ identificadores de trabajo ni datos del mapa.
   de la red, de los demás destinos y de si el canal está libre. El reposo
   y la reactivación del mapa conservan su propio mecanismo.
 
-[Mediciones y límites de la prueba](../reports/release-ha-0.2.346-2026-12-29.md).
+[Pruebas locales y publicación](../reports/release-ha-0.2.346-2026-12-29.md).
+En la Pi se verificaron el [regreso a 12 conexiones por minuto en reposo](../reports/mapa-ha-0.2.346.md)
+y la [entrega del precálculo del ciclo de las 23:50](../reports/ciclo-ha-0.2.346.md).
 
 ## Reposo del mapa en la Raspberry Pi 4 · HA 0.2.345 y worker 1.1.9
 

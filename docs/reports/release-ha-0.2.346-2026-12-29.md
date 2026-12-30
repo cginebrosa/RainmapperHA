@@ -103,8 +103,16 @@ dos resultados de `docker buildx imagetools inspect` en GHCR para
 | linux/arm64 | `sha256:8caab674fb5346c7539c1f20f2089079a1e35789d9d7db9cb51c033898aa4606` |
 | linux/amd64 | `sha256:9f06e85ce7540d7abe3737cc7a58eec5e80650cecb04ed7e57d291b85f063595` |
 
-La instalación de HA real queda en manos del usuario. Tras actualizar, dejar
-el mapa sin actividad al menos dos minutos y contar las conexiones al puerto
-del coordinador durante un minuto sin trabajos. Después comprobar el despertar
-del mapa y la entrega del siguiente trabajo normal. Quedan pendientes los GET
-del visor, la consulta con Local seleccionado y las medidas de recursos de la Pi.
+## Verificación en la Raspberry Pi 4 · 29–30/12/2026
+
+HA 0.2.346 arrancó a las 23:34:55 del 29/12. El mismo worker 1.1.10 pasó
+de 36 a 12 conexiones por minuto en reposo. La [prueba del mapa](mapa-ha-0.2.346.md)
+confirmó el despertar, la consulta en Olvan y el regreso al reposo con la
+ficha abierta. Quedan pendientes el recuento de GET del visor y una prueba
+con Local elegido expresamente en HA real.
+
+El [ciclo programado de las 23:50](ciclo-ha-0.2.346.md) terminó con código 0.
+El worker recogió el precálculo un segundo después de entrar en cola.
+Se verificaron la activación de la revisión 1008, la limpieza y las mediciones
+de recursos del ciclo. Una sola ejecución no permite cuantificar el ahorro
+de CPU o memoria.

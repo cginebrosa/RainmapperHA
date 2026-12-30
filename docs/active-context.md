@@ -1,13 +1,21 @@
-# Contexto activo — actualización del 29/12/2026
+# Contexto activo — actualización del 30/12/2026
 
 Leer con [codex-start-here.md](codex-start-here.md) y [todo.md](todo.md).
-**Rainmapper HA 0.2.346 publicada en GHCR el 29/12** para amd64 y arm64.
-El worker privado M1 Personal ya ejecuta 1.1.10. Conserva los dos destinos
-y se ha comprobado la autenticación con ambos. Con la cola vacía se midieron
-12 conexiones por minuto a HA local 0.2.346 y 36 a la Pi con 0.2.345.
-El usuario instalará la actualización en HA real. Después, volver a medir el
-reposo, la primera consulta al mapa y la carga durante el ciclo normal.
-[Pruebas, límites y manifiestos de 0.2.346](reports/release-ha-0.2.346-2026-12-29.md).
+**Rainmapper HA 0.2.346 se instaló en la Raspberry Pi 4 el 29/12.**
+El worker privado M1 Personal 1.1.10 conservó sus dos destinos y se verificó
+la autenticación con ambos. [Publicación y pruebas locales](reports/release-ha-0.2.346-2026-12-29.md).
+
+- [Mapa en HA real](reports/mapa-ha-0.2.346.md). En reposo, el tráfico del
+  worker hacia la Pi bajó de 36 a 12 conexiones por minuto. Tras consultar
+  un punto y dejar la ficha abierta volvió a 12. Tras un error puntual, el
+  worker recuperó la conexión en unos dos segundos.
+- [Ciclo programado de las 23:50](reports/ciclo-ha-0.2.346.md). Terminó con
+  código 0 en 9 min 2 s. El worker recogió el precálculo en 1 s. Se verificaron
+  la activación de la revisión 1008 y la limpieza. El mínimo observado de
+  memoria disponible en la Pi fue de 1.494,6 MiB.
+- Queda medir los GET de estado del visor y probar la ejecución con Local
+  elegido expresamente en HA real. Estas medidas de tráfico solo cubren el
+  tramo entre el worker y la Pi.
 
 Se conservan los [60 segundos de inactividad de los lectores locales de 0.2.344](reports/release-ha-0.2.344-2026-12-29.md).
 El plazo de 120 segundos de 0.2.345 controla el sondeo del worker en el mapa.
@@ -287,8 +295,10 @@ describe a continuación.
 
 ## Rutas y precauciones para continuar
 
-- Un único checkout: `/Users/carlosginebrosa/Developer/RainmapperHA` en `inicial`.
-  No recrear worktrees permanentes ni mezclar LLM. [Mapa](repository-branches.md).
+- El 30/12 la raíz de trabajo estaba en `feature/map-assistant` con cambios
+  pendientes. Se usó la carpeta auxiliar `RainmapperHA-rpi4` para publicar
+  en `inicial`. Comprobar `git worktree list` antes de cambiar de rama.
+  [Ramas y carpetas](repository-branches.md).
 - Los dos snapshots de observaciones están **autorizados y versionados**:
   `mushroom-data/mushroom_observations.json` (441) y
   `mushroom_observations.json` (520). No fusionarlos ni tratarlos como basura.

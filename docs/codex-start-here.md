@@ -34,9 +34,10 @@ convertir una clasificación inventariada en una revisión bibliográfica termin
 
 ## Mapa documental
 
-- Ramas y checkout: raíz habitual en **`inicial`**, upstream `origin/inicial`;
-  `feature/local-llm` conserva el asistente separado, sin otro worktree permanente.
-  [Organización y snapshots autorizados](repository-branches.md).
+- [Ramas, carpetas y snapshots autorizados](repository-branches.md).
+  Publicar HA desde `inicial`. Mantener separado el trabajo del asistente
+  del mapa en `feature/map-assistant` y la rama histórica `feature/local-llm`.
+  Comprobar la rama y el estado de cada carpeta antes de trabajar.
 - Meteorología: [protección común de coordenadas](weather-coordinate-protection-es.md),
   [descargadores y opciones HA](../rainmapper-app/DOCS.md) e
   [histórico particionado](weather-history-partitioned-implementation-spec-es.md).

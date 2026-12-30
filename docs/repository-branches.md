@@ -1,26 +1,36 @@
 # Ramas y carpetas de trabajo
 
-Separación del LLM realizada el 04/11/2026; organización simplificada el 07/11/2026
-por indicación del usuario.
+## Estado comprobado el 30/12/2026
 
-| Trabajo | Rama | Carpeta desde la raíz del repositorio |
-| --- | --- | --- |
-| Rainmapper y correcciones destinadas a HA | `inicial` | La carpeta raíz habitual `RainmapperHA/` |
-| Asistente LLM local, MCP, corpus, RAG y experimentos | `feature/local-llm` | Rama guardada; sin carpeta de trabajo adicional |
+GitHub tiene dos ramas. `inicial` es la rama predeterminada y de publicación
+de HA. `feature/map-assistant` contiene el trabajo del asistente del mapa que
+ya se ha guardado en Git. La rama antigua `main` se conserva en local.
 
-`origin` es el remoto de GitHub. La rama de publicación es `inicial`, cuyo
-upstream es `origin/inicial`; la rama antigua `main` no se utiliza para las
-releases. Queda un solo checkout: la carpeta raíz. Los worktrees auxiliares de
-AEMET y Wunderground se han retirado después de conservar y verificar su contenido;
-también se ha podado la referencia del worktree temporal antiguo que ya no existía.
-Las ramas antiguas se conservan; no se han borrado commits.
+| Trabajo | Rama | Ubicación observada en el Mac |
+|---|---|---|
+| Asistente del mapa y pilotos Qwen4 | `feature/map-assistant` | Carpeta habitual `RainmapperHA/`, con cambios locales pendientes |
+| Rainmapper y versiones destinadas a HA | `inicial` | Carpeta auxiliar `RainmapperHA-rpi4/` usada para las correcciones y la publicación de HA 0.2.346 |
+| Asistente LLM anterior, MCP, corpus y RAG | `feature/local-llm` | Rama local guardada en `c20d3c6d`, sin carpeta activa |
 
-El flujo habitual es trabajar en `inicial` y abrir una rama cuando se acuerde
-un trabajo largo. Para retomar el LLM se cambia de rama en esta misma carpeta,
-después de guardar los cambios pendientes de la principal. No crear otro worktree
-como organización permanente sin acordarlo con el usuario.
+La base común de las dos ramas remotas era `73eac492`. El commit
+`a5aeee1b` del asistente conservaba la especificación y los pilotos. Las
+versiones de HA 0.2.344, 0.2.345 y 0.2.346 se publicaron por separado en
+`inicial`. Se usó una carpeta auxiliar temporal para evitar mezclar la
+publicación y los cambios locales del asistente. Un worktree puede estar
+en un commit concreto sin tener una rama activa.
 
-## Rama principal
+Antes de continuar, comprobar `git worktree list`, `git status --short --branch`
+en cada carpeta y `git branch -vv`. Consultar las ramas publicadas con
+`git ls-remote --symref origin HEAD 'refs/heads/*'`. La sincronización de una
+rama con su remoto solo cubre los commits. Revisar también los archivos
+modificados y los nuevos antes de cambiar de rama o integrar trabajo.
+
+La separación del LLM se realizó el 04/11/2026. El 07/11 se retiraron los
+worktrees auxiliares de AEMET y Wunderground tras comprobar su contenido.
+Se mantiene el acuerdo de no crear worktrees permanentes adicionales sin
+consultarlo con el usuario.
+
+## Historial de la rama principal
 
 En el momento de la separación, `inicial` y `origin/inicial` apuntan a
 `612f162b2ab22e2ae06ad38375657dde841acc8c` (HA 0.2.340). Incluyen el refresco
@@ -37,7 +47,7 @@ que la había instalado y había funcionado en HA real; no se realizó una
 inspección remota independiente.
 [Publicación y validación](reports/release-ha-0.2.341-2026-11-07.md).
 
-## Rama del asistente
+## Rama histórica del asistente
 
 El commit `8984b092174feb27f21fccbc070539fdd8999cd5` conserva el trabajo local
 anterior: 480 archivos de código, pruebas, corpus, evaluaciones, configuración
@@ -55,9 +65,10 @@ Los modelos, runtime y credenciales locales permanecen en el disco y fuera del
 commit. Sus exclusiones se conservan también en `.git/info/exclude`, porque los
 `.gitignore` de `assistant/`, `mcp/` y `.continue/` pertenecen a la rama LLM.
 
-HA local ejecuta ahora la candidata de `inicial` con el compose base, sin la
-extensión MCP del LLM. Se han conservado claves, volúmenes y agenda desactivada.
-No se ha recreado el contenedor MCP separado ni el worker.
+En la separación de noviembre, HA local ejecutaba la candidata de `inicial`
+con el compose base, sin la extensión MCP del LLM. Se conservaron las claves,
+los volúmenes y la agenda desactivada. En esa operación se mantuvieron los
+contenedores del MCP y del worker.
 
 ## Datos locales de observaciones
 
