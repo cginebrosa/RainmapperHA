@@ -99,10 +99,16 @@ Los datos y medidas antiguos son evidencia fechada, que se revalida al retomar.
   y sin integrarlo en `inicial` ni en la imagen HA.
 - [x] Definir [requisitos, diseño y plan](map-assistant/README.md) con Qwen
   original y documentar las [pruebas locales de capacidades](map-assistant/evidence.md).
-- [ ] Empezar por [T01–T04](map-assistant/tasks.md). Conservar los ensayos,
-  modelos, runtime y credenciales. Revisar la base 0.2.338 frente a `inicial`
-  y probar en el visor local conversación simulada, voz y ubicación en móviles.
-  Reconciliar y validar los componentes afectados antes de integrar código.
+- [x] T01–T02. Revisar la rama anterior y probar el [diálogo simulado en
+  el mapa](map-assistant/prototype.md). Modelos y entorno de voz fuera de Git y HA.
+- [ ] [T03–T04](map-assistant/tasks.md). Verificar por HTTPS la ubicación,
+  el dictado y la lectura en teléfonos reales, en navegador y vista integrada.
+- [ ] [T05–T09](map-assistant/tasks.md). Validar permisos por turno, el canal
+  con el Mac, las aclaraciones de destino y la lectura de predicciones publicadas.
+  El [MCP de lectura](map-assistant/mcp.md) y el mapa conservan sesiones separadas.
+- [ ] Revisar y aceptar la imagen HA local antes de publicar las dos lecturas
+  de meteorología y Predictor. Verificar después permisos, vigencia de la
+  publicación y comparación con el Predictor desde el chat personal.
 
 ## P1 · Evidencia de utilidad de predicciones, pendiente científico
 

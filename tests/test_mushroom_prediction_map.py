@@ -203,6 +203,50 @@ class PredictionMapRouteTests(unittest.TestCase):
                 handler.do_GET()
                 self.assertIn(('"observationsMobileEnabled": '+configured).encode(),handler.send_bytes.call_args.args[1])
 
+    def test_assistant_assets_only_in_explicit_local_demo(self):
+        import os
+        for version, flag, allowed in (("local-ha-ui", "false", False), ("0.2.343", "true", False),
+                                       ("local-ha-ui", "true", True)):
+            with mock.patch.dict(os.environ, RAINMAPPER_APP_VERSION=version, RAINMAPPER_MAP_ASSISTANT_DEMO=flag):
+                for prefix in ("/protected/maplibre/", contract.VIEWER_PATH + "/"):
+                    config = self.handler(prefix + "config.js")
+                    config.do_GET()
+                    data = config.send_bytes.call_args.args[1]
+                    self.assertEqual(b'"assistantDemo": true' in data, allowed)
+                    self.assertNotIn(b'assistantLocalVoice', data)
+                    self.assertNotIn(b'assistantLocalQwen', data)
+                    for asset in ("assistant.js", "assistant.css", "assistant-demo.js",
+                                  "assistant-labels.js", "assistant-voice.js", "assistant-private.js"):
+                        handler = self.handler(prefix + asset)
+                        handler.do_GET()
+                        self.assertEqual(handler.send_bytes.call_args.args[0],
+                                         200 if allowed and asset != "assistant-private.js" else 404)
+
+    def test_assistant_capabilities_are_separate_from_map_data(self):
+        import mushroom_prediction_map_ui as ui
+        key = "can_use_map_assistant"
+        user = {"username": "unit", key: True}
+        with mock.patch.object(ui, "broker") as broker:
+            handler = self.handler(contract.API_PATH + "/capabilities", user=user)
+            handler.do_GET()
+            status, payload = self.response(handler)
+            self.assertEqual(status, 200)
+            self.assertTrue(payload[key])
+            for other in (contract.PERMISSION, "can_use_historical_map", "can_use_observations_map"):
+                self.assertFalse(payload[other])
+            for action in ("/known-sites", "/observations/species", "/queries/123"):
+                handler = self.handler(contract.API_PATH + action, user=user)
+                handler.do_GET()
+                self.assertEqual(self.response(handler)[0], 403)
+            handler = self.handler(contract.API_PATH + "/queries", user=user, body=request())
+            handler.do_POST()
+            self.assertEqual(self.response(handler)[0], 403)
+            broker.assert_not_called()
+        for other in (contract.PERMISSION, "can_use_historical_map", "can_use_observations_map"):
+            handler = self.handler(contract.API_PATH + "/capabilities", user={other: True, key: "true"})
+            handler.do_GET()
+            self.assertFalse(self.response(handler)[1][key])
+
     def test_capabilities_authorization_and_revocation(self):
         for user, status in ((None, 401), ({"role": "free", contract.PERMISSION: True}, 200),
                              ({"role": "admin"}, 403),

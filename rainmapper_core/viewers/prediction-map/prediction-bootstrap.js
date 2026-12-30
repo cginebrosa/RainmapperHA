@@ -44,7 +44,7 @@
                       k_value:kPreference ?? predictionDefaults.k_value}),
     referenceDate: () => historicalMap?.date,
     historyBusy: () => historicalMap?.busy,
-    measuring: () => mapMeasurement?.capturing === true,
+    measuring: () => mapMeasurement?.capturing === true || mapAssistant?.picking === true,
     isStation: (point) => map.getLayer(CIRCLE_LAYER_ID) &&
       map.queryRenderedFeatures(point, { layers: [CIRCLE_LAYER_ID] }).length > 0,
     wasLongPress: () => didTriggerLongPress,
@@ -121,6 +121,7 @@
   };
 
   function reset() {
+    mapAssistant?.destroy(); mapAssistant = null;
     mapMeasurement?.destroy(); mapMeasurement = null;
     observationsRevision++;
     observations?.destroy(); observations = null;
@@ -287,9 +288,40 @@
     } };
   }
 
+  async function installAssistant(next) {
+    if (!AUTH_REQUIRED || config.assistantDemo !== true ||
+        new URLSearchParams(location.search).get("assistant") !== "demo") return;
+    const {createAssistant} = await import(new URL("assistant.js", assetBase));
+    const qwen = config.assistantLocalQwen === true
+      ? await import(new URL("assistant-qwen.js", assetBase)) : null;
+    if (session !== next) return;
+    if (!document.getElementById("assistant-style")) {
+      const style = document.createElement("link");
+      style.id = "assistant-style";
+      style.rel = "stylesheet";
+      style.href = new URL("assistant.css", assetBase);
+      document.head.append(style);
+    }
+    mapAssistant = createAssistant({
+      map, language: bridge.language, timezone: bridge.calendarTimezone,
+      localVoice: config.assistantLocalVoice === true,
+      qwen,
+      marker: element => new maplibregl.Marker({element}),
+      measuring: () => mapMeasurement?.enabled,
+      beforeOpen() {
+        if (!document.getElementById("map-settings").hidden) document.getElementById("settings-toggle").click();
+        closeSecondaryPanels({except: "assistant"});
+      },
+      beforePick() {
+        mode?.cancelQuery(); mode?.closePopup(); closeHoverPopup(); currentPopup?.remove();
+        clearLongPressTimer(); didTriggerLongPress = false;
+      },
+    });
+  }
+
   async function refresh() {
     const next = !document.body.classList.contains("auth-open") && authState?.sessionToken
-      ? `${authState.sessionToken}:${authState.canUsePredictionMap === true}:${authState.canUseHistoricalMap === true}:${authState.canUseObservationsMap === true}` : "";
+      ? `${authState.sessionToken}:${authState.canUsePredictionMap === true}:${authState.canUseHistoricalMap === true}:${authState.canUseObservationsMap === true}:${authState.canUseMapAssistant === true}` : "";
     if (next === session) {
       if (button) button.title = button.ariaLabel = text("mode");
       mode?.refreshLanguage();
@@ -298,6 +330,7 @@
       observations?.refreshLanguage();
       knownSites?.refreshLanguage();
       mapMeasurement?.refreshLanguage();
+      mapAssistant?.refreshLanguage();
       return;
     }
     session = next;
@@ -318,6 +351,7 @@
         after: () => document.getElementById('north-toggle'),
         marker: element => new maplibregl.Marker({element, draggable: true, anchor: 'center'}),
         closePopups: () => {
+          mapAssistant?.fold();
           mode?.cancelQuery(); mode?.closePopup(); closeHoverPopup(); currentPopup?.remove();
           clearLongPressTimer(); didTriggerLongPress = false;
         },
@@ -325,7 +359,11 @@
       const response = await authFetch(`${config.apiBase}/capabilities`, { cache: "no-store" });
       if (!response.ok || session !== next) return;
       const capability = await response.json();
-      if (session !== next || (capability.can_use_prediction_map !== true && capability.can_use_historical_map !== true && capability.can_use_observations_map !== true)) return;
+      if (session !== next) return;
+      if (authState.canUseMapAssistant === true && capability.can_use_map_assistant === true) {
+        installAssistant(next).catch(() => console.warn("Assistant demo unavailable"));
+      }
+      if (capability.can_use_prediction_map !== true && capability.can_use_historical_map !== true && capability.can_use_observations_map !== true) return;
       const deviceResponse = await authFetch(`${AUTH_BASE}/device-settings`, { cache: "no-store" });
       if (!deviceResponse.ok || session !== next) return;
       const devicePayload = await deviceResponse.json();

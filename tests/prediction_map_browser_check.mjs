@@ -2,7 +2,7 @@
 // Usage: node tests/prediction_map_browser_check.mjs /path/maplibre.js /path/maplibre.css
 // Add --preview to keep a loopback-only manual preview with local PublicData.
 import assert from "node:assert/strict";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, execFile, execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { startPreviewReader } from "./prediction_map_preview_reader.mjs";
 import fs from "node:fs/promises";
@@ -14,7 +14,13 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const chromePath = process.env.RAINMAPPER_TEST_CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const [library, libraryCSS] = process.argv.slice(2);
 const preview = process.argv.includes("--preview");
+const assistant = process.argv.includes("--assistant");
+const whisper = process.argv.includes("--whisper");
+const qwen = process.argv.includes("--qwen");
+if (qwen && !assistant) throw Error("--qwen requires --assistant");
+if (whisper && !assistant) throw Error("--whisper requires --assistant");
 const argument = (name) => { const i = process.argv.indexOf(name); return i < 0 ? undefined : process.argv[i + 1]; };
+if (whisper && !preview && !argument("--test-wav")) throw Error("Provide --test-wav with a synthetic question about camagrocs.");
 const municipalDataset = argument("--municipalities");
 const terrainIndex = argument("--terrain-index");
 const landCover = argument("--land-cover"), geology = argument("--geology");
@@ -82,7 +88,35 @@ from rainmapper_core.mushroom_prediction_map import demo_result
 print(json.dumps(demo_result(dict(contract='prediction_map_point_v1',request_id='browser_test',point=dict(lat=42,lon=1.9),start_date='2026-09-12',horizon_days=7,history_days=30,species_ids=[]))))`], { cwd: root }));
 const base = path.join(root, "rainmapper_core/viewers/maplibre-viewer");
 const extension = path.join(root, "rainmapper_core/viewers/prediction-map");
+const assistantFiles = ["assistant.js","assistant.css","assistant-demo.js","assistant-labels.js","assistant-voice.js"];
+if (qwen) assistantFiles.push("assistant-qwen.js");
+let interpreting = false;
+function interpretTurn(body, signal) {
+  return new Promise(resolve => {
+    // One short-lived reader. Neither prompts nor output go in argv or logs.
+    const child = execFile(path.join(root, ".venv/bin/python"), ["-B", "-m", "assistant.map.interpret"],
+      {cwd:root, signal, timeout:30000, maxBuffer:4096}, (error, stdout) => {
+        if (!error) {
+          try { return resolve(JSON.parse(stdout)); } catch {}
+        }
+        resolve({error:"offline"});
+      });
+    child.stdin.on("error", () => {});
+    child.stdin.end(body);
+  });
+}
+const voicePath = path.join(root, "local/runtime/map-assistant");
+const speechPython = path.join(voicePath,"venv/bin/python");
+const speechModel = path.join(voicePath,"ggml-small.bin");
+if (whisper) await Promise.all([fs.access(speechPython), fs.access(speechModel)]);
+let transcribe, transcribing = false, idleWhisper;
+function unloadWhisper() {
+  clearTimeout(idleWhisper);
+  transcribe?.close();
+  transcribe = null;
+}
 let predictionAllowed = true, historyAllowed = false, observationsAllowed = false;
+let assistantAllowed = assistant;
 let observationsMobileEnabled=false, observationCalls=0;
 let sitesCalls=0, sitesDelay=0, sitesFailure=false;
 const historyCalls=[];let historyFailure=false, historyWorkerError=null, historyLocalDelay=0;
@@ -104,13 +138,54 @@ const station = { type: "Feature", geometry: { type: "Point", coordinates: [1.9,
     rain_mm: 20, Total: 20, Rain: 20, Name_Original: "TEST STATION", temp_max_c: 20, temp_min_c: 10 } };
 const server = createServer(async (req, res) => {
   try {
-    if (preview && req.headers.host !== `127.0.0.1:${server.address().port}`) {
+    if ((preview || assistant) && req.headers.host !== `127.0.0.1:${server.address().port}`) {
       res.writeHead(403); res.end(); return;
     }
     const url = new URL(req.url, "http://localhost");
     const name = url.pathname.split("/").at(-1);
     const send = (data, type = "application/json", status = 200) => { res.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store" }); res.end(typeof data === "string" || Buffer.isBuffer(data) ? data : JSON.stringify(data)); };
     const queryPath = url.pathname.match(/\/queries\/(browser_async_\d+)(\/cancel)?$/);
+    if (qwen && url.pathname === '/assistant-preview/interpret') {
+      if (req.method !== 'POST' || req.headers.origin !== origin || !assistantAllowed ||
+          req.headers['content-type'] !== 'application/json') return send({},'application/json',403);
+      const size = Number(req.headers['content-length']);
+      if (!Number.isInteger(size) || size < 2 || size > 2048) return send({},'application/json',413);
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      if (interpreting || transcribing) return send({},'application/json',429);
+      const controller = new AbortController();
+      res.once('close', () => controller.abort());
+      interpreting = true;
+      try {
+        const result = await interpretTurn(Buffer.concat(chunks), controller.signal);
+        if (res.destroyed) return;
+        if (!assistantAllowed) return send({},'application/json',403);
+        if (result.error === 'busy') return send({},'application/json',429);
+        return send(result,'application/json',result.plan ? 200 : result.error === 'invalid' ? 422 : 503);
+      } finally { interpreting = false; }
+    }
+    if (whisper && url.pathname === '/assistant-preview/transcribe') {
+      const lang = req.headers['x-assistant-language'];
+      if (req.method !== 'POST' || req.headers.origin !== origin || !assistantAllowed || !['es','ca','en'].includes(lang) ||
+          req.headers['content-type'] !== 'application/octet-stream') return send({},'application/json',403);
+      const size = Number(req.headers['content-length']);
+      if (!Number.isInteger(size) || size < 8000 || size > 384000 || size % 2) return send({},'application/json',413);
+      if (transcribing || interpreting) return send({},'application/json',429);
+      transcribing = true;
+      clearTimeout(idleWhisper);
+      try {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        transcribe ??= startPreviewReader(speechPython, ['assistant/map/transcribe.py', speechModel],root,{error:'offline'},14000);
+        const result = await transcribe({lang,pcm:Buffer.concat(chunks).toString('base64')});
+        if (result.error === 'offline') unloadWhisper();
+        if (!assistantAllowed) return send({},'application/json',403);
+        return send(result,'application/json',result.error ? 503 : 200);
+      } finally {
+        transcribing = false;
+        if (transcribe) idleWhisper = setTimeout(unloadWhisper, 60000);
+      }
+    }
     if (queryPath) {
       const job = asyncQueries.get(queryPath[1]);
       if (!job) return send({error:"not_found"},"application/json",404);
@@ -140,9 +215,9 @@ const server = createServer(async (req, res) => {
         }
         return send({ ok: true, settings: deviceSettings });
       }
-      return send({ ok: true, user: { username: preview ? "preview" : "test", role, can_use_heatmap: true, can_use_layer_metrics: true, can_use_estimated_field: true, can_use_prediction_map: predictionAllowed, can_use_historical_map:historyAllowed, can_use_observations_map:observationsAllowed } });
+      return send({ ok: true, user: { username: preview ? "preview" : "test", role, can_use_map_assistant:assistantAllowed, can_use_heatmap: true, can_use_layer_metrics: true, can_use_estimated_field: true, can_use_prediction_map: predictionAllowed, can_use_historical_map:historyAllowed, can_use_observations_map:observationsAllowed } });
     }
-    if (name === "capabilities") return send({ can_use_prediction_map: predictionAllowed, can_use_historical_map:historyAllowed, can_use_observations_map:observationsAllowed, admin_only: false, data_mode:preview ? "simulation" : "prediction", executors:{local:true,worker:!preview} }, "application/json", (predictionAllowed || historyAllowed || observationsAllowed) ? 200 : 403);
+    if (name === "capabilities") return send({ can_use_map_assistant:assistantAllowed, can_use_prediction_map: predictionAllowed, can_use_historical_map:historyAllowed, can_use_observations_map:observationsAllowed, admin_only: false, data_mode:preview ? "simulation" : "prediction", executors:{local:true,worker:!preview} }, "application/json", (assistantAllowed || predictionAllowed || historyAllowed || observationsAllowed) ? 200 : 403);
     if(name==='known-sites') {
       sitesCalls++;
       const features=[{type:'Feature',id:'area:a',properties:{kind:'area',name:'Test area',label_point:[1.9,42.02]},
@@ -286,7 +361,7 @@ const server = createServer(async (req, res) => {
       }
       return setTimeout(() => send(response, "application/json", failure ? 503 : 200), delay);
     }
-    if (name === "config.js") return send(`window.RAINMAPPER_CONFIG=${JSON.stringify({ authRequired: true, authBase: "/auth", dataBase: "data/", predictionMap: { apiBase: "/api/mushrooms/prediction-map", contract: "prediction_map_point_v1", historyContract:"prediction_map_weather_history_v1", observationsMobileEnabled, labels } })}`, "application/javascript");
+    if (name === "config.js") return send(`window.RAINMAPPER_CONFIG=${JSON.stringify({ authRequired: true, authBase: "/auth", dataBase: "data/", predictionMap: { apiBase: "/api/mushrooms/prediction-map", contract: "prediction_map_point_v1", historyContract:"prediction_map_weather_history_v1", observationsMobileEnabled, labels, assistantDemo:assistant, assistantLocalVoice:whisper, assistantLocalQwen:qwen } })}`, "application/javascript");
     if (name === "index.html") {
       const page = (await fs.readFile(path.join(base, name), "utf8"))
         .replace("https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css", "/maplibre.css")
@@ -308,13 +383,16 @@ const server = createServer(async (req, res) => {
       return send(name.endsWith(".geojson") ? { type: "FeatureCollection", features: [station] } : {});
     }
     if (["app.js", "style.css", "translations.json"].includes(name)) return send(await fs.readFile(path.join(base, name)), name.endsWith(".css") ? "text/css" : name.endsWith(".json") ? "application/json" : "application/javascript");
+    if (assistant && assistantFiles.includes(name)) return send(await fs.readFile(path.join(extension,name)),name.endsWith('.css')?'text/css':'application/javascript');
     if (["prediction-bootstrap.js", "prediction-mode.js", "prediction-mode.css", "prediction-weather.js", "historical-mode.js", "historical-mode.css", "observations-mode.js", "observations-mode.css", "known-sites-mode.js", "known-sites-mode.css", "measurement-mode.js", "measurement-mode.css", "measurement-terrain.js"].includes(name)) return send(await fs.readFile(path.join(extension, name)), name.endsWith(".css") ? "text/css" : "application/javascript");
     return send({}, "application/json", 404);
   } catch (error) { res.writeHead(500); res.end(String(error)); }
 });
 await new Promise(resolve => server.listen(preview ? Number(argument("--port") || 0) : 0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
+const assistantURL = origin + '/protected/maplibre/index.html?assistant=demo';
 if (preview) {
+  if (assistant) console.log(JSON.stringify({assistantURL,simulation:true,whisper,qwen}));
   console.log(JSON.stringify({ preview: origin + "/protected/prediction-map/index.html", weather: "docker-data/PublicData (read-only)", observed_weather: weatherData || "not_connected", prediction: modelLookup ? "existing_python_predictor" : "simulated", municipalities: municipalDataset || "not_connected", terrain: terrainIndex || "not_connected", demo_delay_ms: delay }));
   const stop = () => { server.closeAllConnections(); server.close(() => process.exit(0)); };
   process.on("SIGINT", stop); process.on("SIGTERM", stop);
@@ -324,15 +402,15 @@ const chrome = spawn(chromePath, ["--headless", "--no-first-run", "--disable-bac
   "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 let ws, serial = 0; const waiting = new Map(); const errors = [];
-const watchdog = setTimeout(() => { console.error("Browser timeout", errors); chrome.kill("SIGTERM"); server.close(); process.exit(2); }, 90000);
+const watchdog = setTimeout(() => { console.error("Browser timeout", errors); chrome.kill("SIGTERM"); server.close(); process.exit(2); }, qwen ? 210000 : 90000);
 function send(method, params = {}) { const id = ++serial; return new Promise((resolve, reject) => { waiting.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })); }); }
 async function evaluate(expression) {
-  const answer = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+  const answer = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: assistant });
   if (answer.exceptionDetails) throw Error(JSON.stringify(answer.exceptionDetails));
   return answer.result.value;
 }
-async function until(expression) {
-  for (let i = 0; i < 80; i++) { if (await evaluate(expression)) return; await pause(75); }
+async function until(expression, tries = 80) {
+  for (let i = 0; i < tries; i++) { if (await evaluate(expression)) return; await pause(75); }
   throw Error(`Condition failed: ${expression}; ${JSON.stringify(errors)}`);
 }
 async function clickAt(lon, lat) {
@@ -371,6 +449,14 @@ try {
   ws.addEventListener("message", event => { const message = JSON.parse(event.data); if (message.id) { const task = waiting.get(message.id); waiting.delete(message.id); message.error ? task.reject(message.error) : task.resolve(message.result); } else if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails); });
   await send("Page.enable"); await send("Runtime.enable"); await send("Network.enable");
   await send("Network.setBlockedURLs", { urls: ["https://*"] });
+  if (assistant) {
+    const {checkAssistant} = await import('./map_assistant_browser.mjs');
+    await checkAssistant({send, evaluate, until, clickAt, pause, profile, assistantURL, origin, whisper, qwen, testWav:argument("--test-wav"),
+      revoke: () => { assistantAllowed = false; }});
+    assert.equal(calls + historyCalls.length + sitesCalls + observationCalls, 0);
+    assert.deepEqual(errors, []);
+    console.log(JSON.stringify({ok:true, assistant:true, whisper, qwen, profile, jobs:calls}));
+  } else {
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   await send("Page.navigate", { url: origin + "/protected/prediction-map/index.html" });
   await until("!!document.getElementById('prediction-mode-toggle') && !!map.getLayer('station-circles')");
@@ -1855,6 +1941,8 @@ try {
   assert.equal(await evaluate("!!map.getSource('map-measurement') || document.querySelectorAll('.mm-point').length>0"),false);
   assert.equal(errors.length, 0, JSON.stringify(errors));
   console.log(JSON.stringify({ ok: true, checks: "shared viewer, lazy module, station hover/click, modal, popup, dates, cancellation, errors, repeated toggles, mobile, non-admin, original route, historical opt-in, historical prediction date, viewport coverage cache, fallback, rollback", screenshots: profile, demo_requests: calls, historical_requests:historyCalls.length }));
+  }
 } finally {
+  unloadWhisper();
   ws?.close(); chrome.kill("SIGTERM"); server.closeAllConnections(); server.close(); clearTimeout(watchdog);
 }

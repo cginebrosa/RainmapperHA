@@ -13,11 +13,13 @@ export function startPreviewReader(python, args, root, unavailable, timeoutMs = 
     try { const { id, ...data } = JSON.parse(line); finish(id, data); } catch { stop(); }
   });
   process.on("exit", () => child.kill("SIGTERM"));
-  return input => new Promise(resolve => {
+  const read = input => new Promise(resolve => {
     if (!alive || waiting.size >= 4) return resolve(unavailable);
     const id = ++serial;
     const timer = setTimeout(() => { finish(id, unavailable); stop(); child.kill("SIGTERM"); }, timeoutMs);
     waiting.set(id, { resolve, timer });
     child.stdin.write(JSON.stringify({ id, ...input }) + "\n");
   });
+  read.close = () => { stop(); child.kill("SIGTERM"); };
+  return read;
 }

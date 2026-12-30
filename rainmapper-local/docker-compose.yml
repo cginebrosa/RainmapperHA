@@ -40,6 +40,7 @@ services:
     image: rainmapperha:local-ha-ui
     environment:
       RAINMAPPER_APP_VERSION: local-ha-ui
+      RAINMAPPER_MAP_ASSISTANT_DEMO: "${RAINMAPPER_MAP_ASSISTANT_DEMO:-false}"
       RAINMAPPER_LOCAL_REPO_ROOT: ${RAINMAPPER_LOCAL_REPO_ROOT:-}
       GMAP_API_KEY: ${GMAP_API_KEY:-}
       AEMET_API_KEY: ${AEMET_API_KEY:-}

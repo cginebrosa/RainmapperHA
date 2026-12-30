@@ -2,9 +2,11 @@
 
 [Inicio](README.md) · [Requisitos](requirements.md) · [Tareas](tasks.md) · [Evidencia](evidence.md)
 
-**Propuesta para el prototipo local.** Los mensajes, controles y componentes
-descritos aquí aún no están implementados. Los puntos de reutilización se
-identifican al final con su fuente.
+**Diseño objetivo.** El [prototipo local](prototype.md) cubre parte del visor,
+la selección de salida, el dictado, la lectura y la interpretación local con
+Qwen. El canal autenticado desde HA al Mac sigue en diseño. La comparación
+del Predictor se ha probado por separado en la imagen HA local.
+Los puntos de reutilización se identifican al final con su fuente.
 
 ## 1. La experiencia ocurre en el visor
 
@@ -73,6 +75,34 @@ Mac del usuario
   escritura. Las coordenadas del dispositivo viajan separadas del texto hacia
   Rainmapper. Sustituir coordenadas literales por referencias antes de invocar el
   modelo de texto. El audio dictado puede contener ubicaciones y es igualmente privado.
+
+### Identidad y permisos en cada canal
+
+| Canal | Quién autoriza | Qué recibe Qwen |
+|---|---|---|
+| Mapa conectado a Rainmapper, diseño objetivo | El servidor valida la sesión del usuario, el permiso de asistente y los permisos de la operación. | Texto y estado mínimo del turno. Devuelve una propuesta que valida Rainmapper. |
+| Vista previa local del Mac | Sesión ficticia del visor. Sin acceso a HA. | El texto, filtros y distancias ficticias. Sin token ni coordenadas del dispositivo. |
+| [Llama Chat con MCP](mcp.md) | Sesión propia del Mac. Cada GET conserva los permisos de la API de Rainmapper. | Perfiles e IGN en el Mac, permisos y observaciones en HA. Meteorología y comparación semanal pendientes de versión. Sin control del visor. |
+
+El [visor](../../rainmapper_core/viewers/maplibre-viewer/app.js#L674) ya usa
+`authFetch` con `Authorization: Bearer …` y `X-Rainmapper-Device`. El
+[servidor](../../rainmapper-app/app/web_server.py#L21381) valida el dispositivo
+y recarga el usuario. Reutilizar ese flujo, sin reenviar cabeceras a llama.cpp.
+La identidad se obtiene de la sesión, nunca de un nombre que proporcione Qwen.
+
+El permiso `can_use_map_assistant` gobierna el panel y los futuros turnos del
+asistente. Comprobarlo en la sesión, en las capacidades y en el servidor por
+turno. El acceso a observaciones, históricos y predicciones continúa en sus
+rutas actuales con sus controles propios. Una petición sin sesión recibe 401.
+Si falta un permiso, denegar la operación con 403 antes de recuperar datos.
+Al recibir una respuesta tardía, verificar identidad, revisión y permisos de
+nuevo. Nunca recurrir al MCP personal del Mac para suplir un permiso denegado.
+
+El MCP personal no interviene en la vista previa. El [intérprete del Mac](../../assistant/map/interpret.py)
+entrega a llama.cpp las herramientas del mapa en la propia petición y exige
+una única llamada. El [adaptador](../../rainmapper_core/viewers/prediction-map/assistant-qwen.js)
+solo aplica acciones admitidas. La vista previa muestra resultados ficticios
+incluso si el chat independiente tiene una sesión válida de Rainmapper.
 
 ## 3. Un turno de conversación
 
@@ -164,6 +194,15 @@ puede emplear GPS u otras fuentes. Validar latitud, longitud, antigüedad y
 Mostrar punto y círculo de precisión distinto del radio de búsqueda. Para
 distancia estimada `d`, radio `r` y precisión `a` en la misma unidad, tratar
 `abs(d − r) ≤ a` como aviso de frontera, nunca como garantía estadística.
+La vigencia se calcula desde la [hora de captura](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationPosition/timestamp).
+La API web usa milisegundos desde 1970. En el caso observado en Safari, el
+desfase coincidió con la [referencia de Apple de 2001](https://developer.apple.com/documentation/foundation/date/timeintervalsincereferencedate-swift.property).
+El visor solo considera esa interpretación si al sumar `Date.UTC(2001, 0, 1)`
+se obtiene una antigüedad inferior a dos minutos, con una tolerancia de un
+segundo para adelantos del reloj. Se conserva la antigüedad de la lectura.
+Una posición antigua o sin precisión válida solo puede usarse como referencia
+fija tras revisar el punto y pulsar el botón de confirmación específico.
+El visor mantiene separadas la ubicación actual y esa referencia manual.
 No activar seguimiento. Una posición del mapa se intercambia en campos nombrados
 y pasa a GeoJSON como `[longitud, latitud]`.
 
@@ -241,12 +280,32 @@ exige sesión y comprueba los permisos por operación.
 |---|---|
 | `GET /capabilities` | Permisos, zona horaria y ejecutores. No acredita cobertura de una búsqueda. |
 | `GET /known-sites` y `GET /observations/…` | Datos protegidos del mapa. No enviar el catálogo ni las observaciones completas al modelo. |
+| `GET /read/weather` | HA local. Cinco estaciones cercanas como máximo, periodo y cobertura por variable. |
+| `GET /read/forecast` | HA local. Comparación de áreas con cobertura comprobada y dos permisos. |
 | `POST /demo` | Ejemplo del contrato puntual. No es una comparación de áreas. |
 | `POST /queries`, `GET /queries/{id}` | Envío y seguimiento de trabajo. Excluirlos de la lectura del asistente. |
 
-El [Predictor](../../rainmapper-app/app/web_server.py#L21627) ya consulta
-`lookup_active_artifact`. Falta exponer una lectura acotada para comparar
-áreas autorizadas por especie, fecha y radio, sin iniciar cálculo si falla.
+El [Predictor](../../rainmapper-app/app/web_server.py#L21649) ya consulta
+`lookup_active_artifact`. La [lectura semanal](../../rainmapper_core/mushroom_read_forecast.py)
+usa la misma entrada canónica de recomendación de un solo día. Limita la
+consulta por clave a 2 MiB comprimidos, 8 MiB tras descomprimir y 512 pares de
+especie y área. Verifica identidad, política publicada, huella, fecha y contenido.
+Usa el dictamen operativo, su punto medio para desempatar dentro de una clase
+y los límites IFF redondeados como en el [Predictor](../../rainmapper-app/app/mushroom_predictor_ui.py#L1781).
+Una consulta sin especie puede mostrar varias especies para una misma área.
+Se indican los empates que continúan más allá del quinto puesto. No se
+inicia cálculo ni se usa el intermediario de trabajos si falta una entrada.
+
+El [resolver municipal](../../rainmapper_core/mushroom_read_places.py) busca
+coincidencias exactas normalizadas y usa el centro de la envolvente del IGN.
+En caso de ambigüedad pide el código. Las nuevas rutas verifican en ambos
+extremos municipio, código y edición. La [geometría](../../rainmapper_core/mushroom_read_geometry.py)
+reutiliza selectivamente las comprobaciones y el centroide de
+`c20d3c6d:rainmapper-app/app/mushroom_mcp_places.py` de `feature/local-llm`.
+Se omiten geometrías inválidas y se informa de la cobertura incompleta.
+La salida del MCP solo incorpora nombres de áreas con permiso. Una marca
+del visor necesitará además una referencia vinculada a la sesión del mapa.
+
 En `feature/local-llm:rainmapper-app/app/mushroom_mcp_api.py`, líneas 363–397,
 `/api/mcp/v1` contiene rutas para capacidades, especies, lugares y consultas.
 Estas últimas también pueden encolar trabajo. Revisar la resolución de nombres

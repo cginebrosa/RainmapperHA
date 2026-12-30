@@ -1,0 +1,93 @@
+.ma-root {
+  --ink: #162f38;
+  --teal: #006d68;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+  color-scheme: light;
+  font: 14px/1.4 system-ui, sans-serif;
+  color: var(--ink);
+}
+.ma-root > * {pointer-events: auto}
+body.auth-open .ma-root, body.settings-open .ma-root {display: none}
+.ma-root svg {width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round}
+.ma-root button, .ma-root select {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 38px; min-width: 36px; border: 1px solid #c9dadd; background: #fff;
+  padding: 6px 10px; border-radius: 10px; cursor: pointer; color: var(--ink);
+  font: inherit; font-weight: 600;
+}
+.ma-root button:hover {background: #ebf8f6}
+.ma-root :focus-visible, .ma-marker:focus-visible {outline: 3px solid #1299cc; outline-offset: 1px}
+.ma-root button:disabled {opacity: .6; cursor: default}
+#assistant-toggle {
+  position: absolute; top: 12px; left: 12px; min-height: 42px; padding: 8px 14px;
+  color: #fff; background: #083d43; border-color: #cef4ee; border-radius: 22px; box-shadow: var(--shadow);
+}
+#assistant-toggle svg {color: #87f2d5}
+#assistant-panel {
+  position: absolute; top: 14px; right: 68px; width: min(390px, calc(100% - 88px));
+  display: flex; flex-direction: column; max-height: calc(100% - 96px - var(--ma-inset));
+  border-radius: 18px; box-shadow: var(--shadow); overflow: auto; overscroll-behavior: contain;
+  border: 1px solid #b4cdd0; background: #f6faf9;
+}
+.ma-root header, .ma-voice, .ma-row, .ma-root form {display: flex; align-items: center; gap: 6px}
+.ma-root header {padding: 9px 10px 9px 16px; background: #10373e; color: #fff; flex-wrap: wrap}
+.ma-root header strong {font-size: 16px}
+.ma-root header small {background: #ffdf9a; color: #57380a; border-radius: 6px; padding: 3px 6px; font-size: 11px; font-weight: 750}
+.ma-root header button, .ma-root header select {border: none; background: transparent; padding: 4px; color: #fff}
+.ma-root header button:hover, .ma-root header select {background: #2a5057}
+.ma-root header select {margin-left: auto; font-size: 13px}
+.ma-root header option {color: var(--ink); background: white}
+.ma-body, .ma-root footer {display: grid; gap: 10px; padding: 14px 16px}
+.ma-body {min-height: 108px; overflow-y: auto; overscroll-behavior: contain}
+.ma-body strong {font-size: 17px}
+.ma-body p {color: #3b5860; margin-top: 4px; line-height: 1.45; font-size: 14px}
+.ma-root small, .ma-position {font-size: 12px; color: #476169}
+.ma-root .ma-question {display: block; justify-self: end; border: none; max-width: 92%; background: #dcf2ef; font-weight: 500; text-align: left; overflow-wrap: anywhere}
+.ma-row {flex-wrap: wrap}
+.ma-row:empty, .ma-root [data-id="notice"]:empty {display: none}
+.ma-root [data-id="sample"], .ma-root [data-id="cards"] button {color: var(--teal); border-color: #8bcac1; flex: 1}
+.ma-root [data-id="navigation"] button, .ma-voice button {color: var(--teal); background: transparent; padding: 4px 2px; border: none; min-height: 32px}
+.ma-root [data-id="back"] {margin-left: auto}
+.ma-root footer {background: white; border-top: 1px solid #d6e4e6; gap: 6px; padding-block: 10px; flex-shrink: 0}
+.ma-root form {min-width: 0; display: grid; grid-template-columns: 42px minmax(0,1fr) 42px}
+.ma-root form button {height: 42px; padding: 5px}
+.ma-root input[type="text"] {width: 100%; padding: 9px; font-size: 16px; border: 1px solid #b1c7cc; border-radius: 10px; color: var(--ink); background: #fff}
+.ma-root [data-id="notice"] {color: #6a410a; font-weight: 600}
+.ma-root [data-id="mic"] {background: #daf5ef; color: #06594f}
+.ma-root [data-id="mic"][aria-pressed="true"] {background: #a42b42; color: white}
+.ma-root .ma-primary, .ma-root [data-id="cards"] [aria-pressed="true"] {background: var(--teal); color: #fff}
+.ma-voice {justify-content: space-between}
+.ma-voice label {display:flex; align-items:center; font-size: 13px; gap: 4px; cursor:pointer}
+.ma-voice input {accent-color: var(--teal); width: 18px; height: 18px}
+.ma-marker {
+  display: grid; place-items: center; width: 34px; height: 34px; border: 2px solid white;
+  border-radius: 50%; color: #fff; background: #006d68; font: bold 16px system-ui; cursor:pointer;
+  box-shadow: 0 2px 6px #0005;
+}
+.ma-marker[aria-pressed="true"] {outline: 4px solid #ffba52}
+.ma-origin {background: #a05000; width: 18px; height: 18px; pointer-events:none}
+.ma-picking .maplibregl-canvas {cursor: crosshair !important}
+.ma-picking .ma-marker, .ma-picking .om-marker, .ma-picking .om-cluster {pointer-events: none}
+.ma-selecting .ma-body, .ma-selecting footer > :not([data-id="notice"],[data-id="confirmation"]) {display: none}
+.ma-selecting footer {display: flex; align-items: center; justify-content: space-between}
+@media (max-width:720px) {
+  #assistant-panel {
+    inset: auto 6px max(6px, var(--ma-inset), env(safe-area-inset-bottom)) 6px;
+    width:auto; max-height:min(65%, calc(100% - 10px - var(--ma-inset)));
+  }
+  .ma-body {padding: 10px 12px; gap: 7px}
+  .ma-root header {padding: 5px 8px 5px 12px; gap: 3px}
+  .ma-root header button {min-width: 32px}
+  .ma-root footer {padding: 9px 12px}
+  .ma-root [data-id="origins"] button {font-size:13px; padding:6px}
+  .ma-root [data-id="cards"] button {padding:6px 4px}
+  .ma-root:has([data-id="input"]:focus) #assistant-panel {max-height: calc(100% - 8px - var(--ma-inset))}
+}
+@media (max-height:500px) {
+  #assistant-panel {inset: 5px 50px auto auto; width: min(368px,calc(100% - 58px)); max-height: calc(100% - 10px - var(--ma-inset))}
+  .ma-root footer, .ma-body {padding: 6px 10px}
+  .ma-root header {padding-block: 3px}
+}

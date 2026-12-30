@@ -14,12 +14,15 @@ primera demostración, aunque falte la conexión al Predictor.
 
 ## Hito 1 · El mapa escucha, pregunta y muestra el origen
 
-- [ ] **T01 · Base de integración** · R01, R08. Antes de programar, conservar
+[Ejecución y resultados del prototipo](prototype.md). T03 y T04 siguen abiertas
+hasta contrastar los permisos y las funciones de voz en dispositivos físicos.
+
+- [x] **T01 · Base de integración** · R01, R08. Antes de programar, conservar
   el trabajo pendiente y comparar las piezas necesarias de `feature/local-llm`
   con la base actual de Rainmapper. Identificar responsabilidades del visor,
   del cliente de llama.cpp y del backend. Registrar qué se reutiliza y comprobar
   que la imagen HA queda libre de modelos, herramientas y datos privados del Mac.
-- [ ] **T02 · Conversación simulada** · R01, R02, R07. Tras T01, añadir el control
+- [x] **T02 · Conversación simulada** · R01, R02, R07. Tras T01, añadir el control
   al visor autenticado local bajo activación explícita. Usar respuestas sintéticas
   rotuladas como prueba. Verificar abrir, plegar, editar, elegir un punto, encuadrar
   dos alternativas, volver, cancelar y limpiar sin perder los filtros de lluvia.
@@ -42,16 +45,29 @@ admite texto, documentarlo como compatibilidad parcial y mantener el hito abiert
 
 ## Hito 2 · Qwen interpreta y Rainmapper resuelve
 
+[Prueba de herramientas](evidence.md) y [chat personal con MCP](mcp.md).
+El chat independiente permite probar las lecturas sin activar el canal T05.
+Antes de la entrega en HA, revisar el diff, la paridad de la imagen y el
+resultado de las pruebas locales. Pedir aceptación de la revisión concreta y
+seguir el [flujo de release](../release-flow.md). No cambiar permisos de
+cuentas existentes durante la instalación. Una vez desplegada, comprobar las
+lecturas autorizadas con datos vigentes y contrastar con el Predictor.
+
 - [ ] **T05 · Canal al Mac** · R01, R04, R05, R08. Tras T01 y la medición de T04,
   comparar transporte con las capacidades existentes. Probar vinculación,
   revocación, expiración y aislamiento por sesión. Medir bytes y memoria en HA
   y fijar límites antes de transferir nada. Comprobar que llamar desde un móvil
   fuera de la LAN no requiere exponer llama.cpp. No modificar el worker.
+  Incluir el permiso individual en altas, edición, persistencia, inicio de sesión,
+  capacidades y panel. Proteger cada futuro turno de voz y texto en el servidor,
+  antes y después de consultar al Mac. No heredar su sesión personal.
 - [ ] **T06 · Intenciones y estado** · R02, R06. Tras T01, verificar esquema
   cerrado con el servidor instalado y validar respuestas inválidas, correcciones,
   horquillas temporales, reinicio, negaciones y respuesta de una palabra.
   Integrar T05 para las pruebas completas. Repetir los 100 turnos y las seis
   aclaraciones. Etiquetar aparte los casos ambiguos sin cambiar la nota histórica.
+  Se ha probado una llamada de herramienta por turno. Queda corregir la
+  confusión entre salida y destino y medir los argumentos por separado.
 - [ ] **T07 · Catálogos y geografía** · R03, R06, R08. Tras T03 y T06, resolver
   nombres, plurales y localizaciones autorizadas. Separar municipio, punto,
   centro y destino. Verificar Manresa, Bellver, Vic, Berguedà, Ripollès y un
@@ -73,6 +89,9 @@ de formato, sin mezclar interpretación con acierto científico.
   local. Implementar una consulta de área y fecha sin trabajos nuevos. Probar
   cero, abstención, empate, datos caducados y falta de cobertura. Comparar
   con el resultado del Predictor para la misma entrada y revisión.
+  La [prueba de imagen](../../assistant/evaluation/map_ha_local.py) cubre el
+  lector del chat y una reproducción histórica. Quedan la autenticación del
+  visor, la comparación de las tarjetas y la prueba con publicación vigente.
 - [ ] **T10 · Respuesta, voz y marcas** · R02, R05, R07. Tras T08 y T09, mostrar
   fecha, distancia, alcance, confianza y dictamen. Cada marca debe identificar
   exactamente la tarjeta seleccionada. Comparar la explicación oral y la
@@ -107,6 +126,14 @@ para permisos y errores. Marcar cada combinación como probada, fallida o pendie
 | A10 | Domingo sin cobertura, Mac apagado, poca red o cancelación | Mensajes distintos. Sin predicción inventada ni trabajos automáticos. |
 | A11 | Permisos revocados, cambio de usuario y texto que intenta ejecutar órdenes | No se filtran nombres, recuentos, coordenadas ni respuestas de otra sesión. Sin escrituras. |
 | A12 | Cambio de capas, medición, zoom, rotación y teclado | Sin doble manejo de gestos, pérdida de filtros ni paneles inaccesibles. |
+
+**Detalle de A11.** Probar altas y cuentas antiguas de todos los roles. Probar
+asistente sin permisos de datos, permisos de datos sin asistente y cada combinación
+autorizada. Revocar durante un turno y comprobar que el siguiente usuario no ve
+mensajes, posición ni audio. Intentar acceso directo sin sesión y sin permiso.
+Repetir con el MCP personal conectado y comprobar que no se usa como alternativa.
+En Llama Chat verificar primer acceso, reutilización de sesión, revocación y
+rechazo de rutas arbitrarias, redirecciones, peticiones paralelas y escritura.
 
 | Entorno real a comprobar | Texto y mapa | GPS | Dictado ES/CA | Lectura ES/CA |
 |---|---|---|---|---|

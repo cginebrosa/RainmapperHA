@@ -96,6 +96,13 @@ o el elegido expresamente. Los nombres locales se conservan.
 
 ### R06 · Comprender y validar
 
+El usuario habla libremente. Qwen propone una herramienta y sus argumentos
+según la conversación. Los ejemplos de R02 son casos de prueba, no frases
+obligatorias. Rainmapper valida la propuesta antes de actuar. Una sola operación
+por turno y una petición activa cada vez en el asistente del Mac. Si está
+ocupado, avisar sin encolar. Al cancelar, cerrar o cambiar de sesión, ignorar
+las respuestas pendientes. Nunca pasar al simulador en silencio si falla Qwen.
+
 Distinguir salida, centro del radio, destinos, especie, fecha y distancia.
 Conservar el texto original de los nombres. Resolver alias y plurales contra el
 catálogo. Un valor desconocido o ambiguo requiere aclaración. Si Qwen escribe
@@ -123,6 +130,31 @@ en distancia. Si el usuario pide minutos de coche, explicar la limitación.
   proclamar un ganador global. Con empate, mostrarlo.
 
 ### R08 · Permisos, privacidad y disponibilidad
+
+En **Usuarios**, incorporar el permiso individual **Usar el asistente del mapa**
+(`can_use_map_assistant`). Desactivado para altas y cuentas existentes sin el
+campo, incluido el administrador. No cambiar el resto de permisos. Al habilitarlo
+se puede conversar y navegar. Para cada dato se necesita además su permiso
+específico, por ejemplo, predicciones, históricos u observaciones. Un permiso
+de datos por sí solo tampoco habilita el asistente.
+
+El mapa reutiliza la sesión de Rainmapper del usuario actual. No pide una segunda
+contraseña ni usa una cuenta compartida. Verificar el permiso en el servidor
+antes de enviar texto o audio al Mac y antes de devolver resultados. Si se
+revoca, bloquear nuevas consultas y descartar el turno, el audio y las marcas
+en curso al detectar el cambio. Una petición directa debe respetar las mismas
+reglas que el botón. El dictado y el GPS requieren además consentimiento en el
+dispositivo.
+
+El [MCP de Llama Chat](mcp.md) sirve para pruebas personales en el Mac, separado
+del mapa. La sesión de ese cliente se establece una vez fuera del chat. No
+pedir la contraseña por consulta. Si deja de ser válida, detener la consulta.
+No trasladar su autoridad al visor, a otro usuario ni al modelo.
+Separar las referencias del Mac (perfiles y municipios), las observaciones de
+la sesión en HA y los resultados publicados del Predictor. Si una versión de
+HA carece de una ruta, comunicarlo. Nunca sustituirla por la copia de prueba.
+Limitar el servidor a `127.0.0.1` con una sola ranura. La visión se activa
+de forma explícita en el lanzador y no concede permisos sobre fotos de HA.
 
 Comprobar la sesión y los permisos aplicables en el servidor antes de consultar
 o mostrar datos. Quien carezca de acceso a setales privados tampoco debe

@@ -5,6 +5,7 @@ const defaultDataBase = viewerConfig.dataBase || (window.location.pathname.inclu
 const DATA_BASE = new URLSearchParams(window.location.search).get("data") || defaultDataBase;
 let historicalMap = null;
 let mapMeasurement = null;
+let mapAssistant = null;
 let mapLoadRevision = 0;
 const AUTH_REQUIRED = Boolean(viewerConfig.authRequired);
 const AUTH_BASE = viewerConfig.authBase || "/auth";
@@ -807,6 +808,7 @@ async function validateStoredSession() {
         canUsePredictionMap: payload.user.can_use_prediction_map === true,
         canUseHistoricalMap: payload.user.can_use_historical_map === true,
         canUseObservationsMap: payload.user.can_use_observations_map === true,
+        canUseMapAssistant: payload.user.can_use_map_assistant === true,
       });
     }
   } else {
@@ -876,6 +878,7 @@ function saveAuthenticatedPayload(payload) {
     canUsePredictionMap: payload.can_use_prediction_map === true,
     canUseHistoricalMap: payload.can_use_historical_map === true,
     canUseObservationsMap: payload.can_use_observations_map === true,
+    canUseMapAssistant: payload.can_use_map_assistant === true,
   });
 }
 
@@ -3643,7 +3646,7 @@ function showTerrainPopup(lngLat) {
 function setupLongPressElevation() {
   function startLongPress(event) {
     didTriggerLongPress = false;
-    if (mapMeasurement?.capturing || event.originalEvent?.target?.closest('.mm-point')) { clearLongPressTimer(); return; }
+    if (mapAssistant?.picking || mapMeasurement?.capturing || event.originalEvent?.target?.closest('.mm-point')) { clearLongPressTimer(); return; }
     longPressStartPoint = event.point;
     clearLongPressTimer();
     longPressTimer = window.setTimeout(() => {
@@ -3681,7 +3684,7 @@ function setupLongPressElevation() {
     if (event.originalEvent?.preventDefault) {
       event.originalEvent.preventDefault();
     }
-    if (mapMeasurement?.capturing || event.originalEvent?.target?.closest('.mm-point')) return;
+    if (mapAssistant?.picking || mapMeasurement?.capturing || event.originalEvent?.target?.closest('.mm-point')) return;
     didTriggerLongPress = true;
     cancelLongPress();
     showTerrainPopup(event.lngLat);
@@ -4407,6 +4410,7 @@ function renderQuickMetricPanel() {
 }
 
 function closeSecondaryPanels({ except = "" } = {}) {
+  if (except !== "assistant") mapAssistant?.fold();
   if (except !== "coordinates") closeCoordinateFinder();
   if (except !== "place-search") closePlaceSearch();
   const quickMapPanel = document.getElementById("quick-map-panel");
@@ -4580,7 +4584,7 @@ function renderSettingsPanel() {
     if (!panel.hasAttribute("hidden")) {
       setSettingsOpen(false);
     }
-    closeSecondaryPanels();
+    closeSecondaryPanels({except: mapAssistant?.picking ? "assistant" : ""});
   });
 
   northToggle.addEventListener("click", () => {
@@ -4883,7 +4887,7 @@ map.on("load", async () => {
 });
 
 map.on("click", CIRCLE_LAYER_ID, (event) => {
-  if (mapMeasurement?.capturing || event.originalEvent?.target?.closest('.mm-point')) return;
+  if (mapAssistant?.picking || mapMeasurement?.capturing || event.originalEvent?.target?.closest('.mm-point')) return;
   if (didTriggerLongPress) {
     didTriggerLongPress = false;
     return;
@@ -4897,12 +4901,12 @@ map.on("click", CIRCLE_LAYER_ID, (event) => {
 });
 
 map.on("mouseenter", CIRCLE_LAYER_ID, (event) => {
-  if (mapMeasurement?.capturing || event.originalEvent?.target?.closest('.mm-point')) return;
+  if (mapAssistant?.picking || mapMeasurement?.capturing || event.originalEvent?.target?.closest('.mm-point')) return;
   map.getCanvas().style.cursor = "pointer";
 });
 
 map.on("mousemove", CIRCLE_LAYER_ID, (event) => {
-  if (mapMeasurement?.capturing || event.originalEvent?.target?.closest('.mm-point')) return;
+  if (mapAssistant?.picking || mapMeasurement?.capturing || event.originalEvent?.target?.closest('.mm-point')) return;
   const feature = event.features?.[0];
   if (feature) {
     showHoverPopup(feature);

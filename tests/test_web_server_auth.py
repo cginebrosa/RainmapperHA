@@ -13975,6 +13975,31 @@ class AuthDeviceLimitTests(unittest.TestCase):
         self.assertTrue(response["can_use_layer_metrics"])
         self.assertTrue(response["can_use_estimated_field"])
 
+    def test_map_assistant_permission_is_independent_and_revocable(self):
+        web = self.web_server
+        key = "can_use_map_assistant"
+        self.assertIn(f'name="{key}" type="checkbox" value="true">', web.render_create_user_modal())
+        for role in ("free", "basic", "pro", "admin"):
+            username = "assistant-" + role
+            old = web.normalize_user_record({"role": role, "username": username})
+            self.assertFalse(web.user_auth_payload(old)[key])
+            web.create_user(username, "Test", "", "secret", role, "true", "2")
+            self.assertFalse(web.user_auth_payload(web.read_users()[username])[key])
+            args = (username, "Test", "", role, "true", "2", "true", "false", "true")
+            web.update_user(*args, can_use_map_assistant="true")
+            user = web.read_users()[username]
+            self.assertIn(f'name="{key}" type="checkbox" value="true" checked', web.render_user_card(username, user, []))
+            status, payload = self.login(username, "secret", "assistant-" + role)
+            self.assertEqual(status, 200)
+            self.assertTrue(payload[key])
+            for other in ("can_use_prediction_map", "can_use_historical_map", "can_use_observations_map"):
+                self.assertFalse(payload[other])
+            web.update_user(*args, can_use_prediction_map="true", can_use_map_assistant="false")
+            ok, current = web.authenticate_session(payload["session_token"], payload["device_id"])
+            self.assertTrue(ok)
+            self.assertFalse(current[key])
+            self.assertTrue(current["can_use_prediction_map"])
+
     def test_observation_map_permission_roundtrip_and_revocation(self) -> None:
         for role in ('admin','pro','basic','free'):
             username='observations-'+role
@@ -14200,7 +14225,7 @@ class AuthDeviceLimitTests(unittest.TestCase):
         self.assertIn('id="users-list"', page)
         self.assertIn('class="user-card"', page)
         self.assertIn('data-username="diego"', page)
-        self.assertIn('data-user-search="diego Diego Mobile diego@example.com free enabled no heatmap no metrics no estimated field no prediction no history no observations current 1 1', page)
+        self.assertIn('data-user-search="diego Diego Mobile diego@example.com free enabled no heatmap no metrics no estimated field no prediction no history no observations no assistant current 1 1', page)
         self.assertIn('data-device-search="device-mobile diego diego@example.com Mobile Safari Test Agent', page)
         self.assertIn("data-user-toggle", page)
         self.assertIn('aria-expanded="false"', page)

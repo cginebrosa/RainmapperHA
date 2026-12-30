@@ -148,6 +148,12 @@ def serve_api(handler, path: str, *, post: bool = False) -> None:
     if not user:
         return
     action = path.removeprefix(contract.API_PATH)
+    if action.startswith("/read/"):
+        from rainmapper_core import mushroom_map_read
+        status, result = mushroom_map_read.dispatch(
+            action.removeprefix(mushroom_map_read.PREFIX), urlsplit(handler.path).query, user, post)
+        send_json(handler, status, result)
+        return
     if action == '/known-sites':
         if user.get(known_sites.PERMISSION) is not True:
             send_json(handler, 403, {'error': 'forbidden'})
@@ -190,13 +196,18 @@ def serve_api(handler, path: str, *, post: bool = False) -> None:
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             send_json(handler, 503, {'error': 'observations_unavailable'})
         return
-    if not contract.can_access(user) and user.get(history.PERMISSION) is not True and user.get(observations.PERMISSION) is not True:
+    assistant_access = user.get("can_use_map_assistant") is True
+    observation_access = user.get(observations.PERMISSION) is True
+    if not contract.can_access(user) and user.get(history.PERMISSION) is not True and not observation_access and not (
+        assistant_access and not post and action == "/capabilities"
+    ):
         send_json(handler, 403, {"ok": False, "error": "forbidden"})
         return
     if not post and action == "/capabilities":
         if not contract.can_access(user) and user.get(history.PERMISSION) is not True:
             send_json(handler, 200, {contract.PERMISSION: False, history.PERMISSION: False,
-                                   observations.PERMISSION: True, 'executors': {'local': False, 'worker': False}})
+                                   observations.PERMISSION: observation_access, "can_use_map_assistant": assistant_access,
+                                   'executors': {'local': False, 'worker': False}})
             return
         current = broker()
         available = current.capabilities()
@@ -204,7 +215,7 @@ def serve_api(handler, path: str, *, post: bool = False) -> None:
         send_json(handler, 200, {
             "contract": contract.CONTRACT_ID, contract.PERMISSION: contract.can_access(user),
             history.PERMISSION: user.get(history.PERMISSION) is True,
-            observations.PERMISSION: user.get(observations.PERMISSION) is True,
+            observations.PERMISSION: observation_access, "can_use_map_assistant": assistant_access,
             "history_contract": history.CONTRACT,
             "admin_only": False, "data_mode": data_mode, "worker_ready": available["worker"],
             "executors": available,
@@ -264,6 +275,11 @@ def serve_api(handler, path: str, *, post: bool = False) -> None:
     send_json(handler, 404, {"ok": False, "error": "not_found"})
 
 
+def assistant_demo_enabled() -> bool:
+    return (os.environ.get("RAINMAPPER_APP_VERSION") == "local-ha-ui"
+            and os.environ.get("RAINMAPPER_MAP_ASSISTANT_DEMO") == "true")
+
+
 def serve_viewer(handler, requested_path: str, *, assets: Path, config_js: str, cache_bust) -> None:
     if not requested_path:
         handler.redirect_to("/protected/maplibre/index.html")
@@ -290,11 +306,17 @@ def serve_viewer(handler, requested_path: str, *, assets: Path, config_js: str, 
                   "historyContract": history.CONTRACT,
                   "calendarTimezones": sorted(available_timezones()),
                   "defaultCalendarTimezone": "Europe/Madrid"}
+        if assistant_demo_enabled():
+            config["assistantDemo"] = True
         source = config_js + "\nwindow.RAINMAPPER_CONFIG.predictionMap = " + json.dumps(config) + ";\n"
         handler.send_bytes(200, source.encode("utf-8"), "application/javascript",
                            {"Cache-Control": "no-store, max-age=0"})
         return
-    if relative in {"prediction-bootstrap.js", "prediction-mode.js", "prediction-mode.css", "prediction-weather.js", "historical-mode.js", "historical-mode.css", "observations-mode.js", "observations-mode.css", "known-sites-mode.js", "known-sites-mode.css", "measurement-mode.js", "measurement-mode.css", "measurement-terrain.js"}:
+    assistant_assets = {"assistant.js", "assistant.css", "assistant-demo.js", "assistant-voice.js", "assistant-labels.js"}
+    if relative in assistant_assets and not assistant_demo_enabled():
+        handler.send_bytes(404, b"Not found", "text/plain; charset=utf-8")
+        return
+    if relative in assistant_assets or relative in {"prediction-bootstrap.js", "prediction-mode.js", "prediction-mode.css", "prediction-weather.js", "historical-mode.js", "historical-mode.css", "observations-mode.js", "observations-mode.css", "known-sites-mode.js", "known-sites-mode.css", "measurement-mode.js", "measurement-mode.css", "measurement-terrain.js"}:
         content_type = "text/css" if relative.endswith(".css") else "application/javascript"
         try:
             source = (extension_assets / relative).read_bytes()
