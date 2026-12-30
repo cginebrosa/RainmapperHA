@@ -1,10 +1,26 @@
-# Contexto activo — actualización del 28/12/2026
+# Contexto activo — actualización del 30/12/2026
 
-Leer con [codex-start-here.md](codex-start-here.md); [todo.md](todo.md) sólo para
-ampliar pendientes. Última publicación comprobada: **HA 0.2.343**, del 09/12,
-con el mapa de observaciones ampliado y apertura sin coordenadas previas.
-Incluye las búsquedas de coordenadas y espera Photon de 60 s de 0.2.342.
-El usuario confirmó el 26/12 que **0.2.343 está instalada y funciona en HA real**.
+Leer con [codex-start-here.md](codex-start-here.md) y [todo.md](todo.md).
+**Rainmapper HA 0.2.346 se instaló en la Raspberry Pi 4 el 29/12.**
+El worker privado M1 Personal 1.1.10 conservó sus dos destinos y se verificó
+la autenticación con ambos. [Publicación y pruebas locales](reports/release-ha-0.2.346-2026-12-29.md).
+
+- [Mapa en HA real](reports/mapa-ha-0.2.346.md). En reposo, el tráfico del
+  worker hacia la Pi bajó de 36 a 12 conexiones por minuto. Tras consultar
+  un punto y dejar la ficha abierta volvió a 12. Tras un error puntual, el
+  worker recuperó la conexión en unos dos segundos.
+- [Ciclo programado de las 23:50](reports/ciclo-ha-0.2.346.md). Terminó con
+  código 0 en 9 min 2 s. El worker recogió el precálculo en 1 s. Se verificaron
+  la activación de la revisión 1008 y la limpieza. El mínimo observado de
+  memoria disponible en la Pi fue de 1.494,6 MiB.
+- Queda medir los GET de estado del visor y probar la ejecución con Local
+  elegido expresamente en HA real. Estas medidas de tráfico solo cubren el
+  tramo entre el worker y la Pi.
+
+Se conservan los [60 segundos de inactividad de los lectores locales de 0.2.344](reports/release-ha-0.2.344-2026-12-29.md).
+El plazo de 120 segundos de 0.2.345 controla el sondeo del worker en el mapa.
+«Selección y comparación» mantiene su actualización automática. Revisar su
+utilidad con el usuario antes de cambiarla.
 
 ## Mapa de observaciones — publicado en 0.2.343 el 09/12
 
@@ -143,7 +159,7 @@ no al reiniciar; los archivos SQLite conservan páginas libres reutilizables.
   (`rainmapper-local/options.local-ha-ui.json`). HA real usa 1 según el usuario;
   el **default para nuevas instalaciones** de `rainmapper-app/config.yaml` sigue
   siendo 3. No cambiar ni confundir esos tres ámbitos.
-- M1 Personal (`rainmapper-worker:1.1.7`, retención histórica). El **23/12**
+- Antecedentes de M1 Personal con el worker 1.1.7. El **23/12**
   `docker inspect` mostró que el worker y HA local habían salido con código 255
   el 12/12 a las 19:58 CET. La causa de la parada queda sin confirmar.
   Entonces la política de reinicio era `no`. A las 01:56 CET se
@@ -151,7 +167,7 @@ no al reiniciar; los archivos SQLite conservan páginas libres reutilizables.
   Se verificaron los dos destinos persistidos antes y después, sin cambios.
   `docker logs` registró `heartbeat_restored` para el primario
   `http://100.111.77.48:8100`. El adicional `http://rainmapper-ha-ui:8100`
-  permanece detenido (el 09/12 había rechazado la credencial conservada).
+  seguía detenido entonces. El 29/12 se renovó su credencial local.
   `GET http://127.0.0.1:8110/health` mostró el precálculo en `lanes.background`.
   HA confirmó el fin de `worker_job_IoyIS7jahqEs` (`finish_acknowledged: true`).
   La tabla `metadata` de `predictor_precompute/active.sqlite3` confirmó la
@@ -285,9 +301,11 @@ describe a continuación.
 
 ## Rutas y precauciones para continuar
 
-- Un único checkout en `/Users/carlosginebrosa/Developer/RainmapperHA`.
-  Desarrollar el asistente en `feature/map-assistant`, creada desde `inicial`.
-  No recrear worktrees permanentes ni mezclar LLM. [Mapa](repository-branches.md).
+- El 30/12 la raíz de trabajo estaba en `feature/map-assistant` y los cambios
+  del asistente se guardaron en `421d8567`. Se usó la carpeta auxiliar
+  `RainmapperHA-rpi4` para publicar en `inicial`. Comprobar `git worktree list`
+  antes de cambiar de rama.
+  [Ramas y carpetas](repository-branches.md).
 - Los dos snapshots de observaciones están **autorizados y versionados**:
   `mushroom-data/mushroom_observations.json` (441) y
   `mushroom_observations.json` (520). No fusionarlos ni tratarlos como basura.

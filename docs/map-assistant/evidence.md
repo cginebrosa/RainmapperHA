@@ -515,6 +515,37 @@ bash scripts/smoke-test.sh
   Para autorizar una versión hay que revisar el estado que se vaya a publicar,
   seguir el [flujo de release](../release-flow.md) y obtener aceptación expresa.
 
+## Integración con HA 0.2.346 en el Mac · 30/12/2026
+
+Se incorporó `inicial` hasta `b2603463` al prototipo guardado en `421d8567`.
+El smoke pasó con 2.257 pruebas Python, 55 omitidas. Las diez pruebas de
+`node --test tests/map_assistant.test.mjs` pasaron. Se comprobó también que
+el permiso exclusivo de asistente deja al worker del mapa en reposo.
+
+- En Chrome, el recorrido del asistente pasó con Whisper y también con
+  Whisper y Qwen4, sin crear trabajos. Se usaron el audio sintético y las
+  zonas ficticias del [prototipo](prototype.md). Dos intentos con Qwen
+  fallaron en la primera pregunta. Se observó el servidor ocupado en una
+  comprobación independiente. El recorrido completo pasó tras repetir el
+  primer turno con la caché caliente. Queda por medir el arranque en frío.
+- El visor ordinario agotó el tiempo de una prueba y en otra midió el lienzo
+  antes de que terminase el ajuste de tamaño. Después del smoke se sustituyó
+  la pausa fija de 150 ms en el test móvil por una espera de alineación
+  con el mismo margen de un píxel. Pasó el recorrido completo en Chrome
+  con 69 consultas de demostración y 16 de histórico.
+- Se reconstruyó la imagen en local y se probó en un contenedor efímero sin
+  red externa y con montajes de solo lectura. Se adaptaron solo en memoria
+  las fechas y la reproducción de `assistant/evaluation/map_ha_local.py`
+  a la revisión local 1008, del 29/12 al 04/01. Coincidieron los seis archivos
+  verificados. Pasaron los controles de acceso, revocación, caducidad fuera de
+  cobertura y comparación con el Predictor del 30/12 sin iniciar el gestor
+  de consultas. La prueba original sigue destinada al histórico de noviembre.
+
+Estas pruebas preceden al cambio de Docker Desktop del Mac de 11.008 a
+5.120 MiB. Tras reiniciar, HA local respondió con HTTP 200 y el worker
+1.1.10 volvió a estar disponible con las mismas dos URL. Queda validar
+el consumo en los trabajos habituales con el nuevo límite.
+
 ## Reutilización y compatibilidad por comprobar
 
 - El cliente experimental `assistant/rag/llama_cpp.py` consulta llama.cpp por

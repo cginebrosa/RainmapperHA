@@ -1,5 +1,181 @@
 # Worker multicoordinador
 
+## Recogida de trabajos · HA 0.2.346 y worker 1.1.10
+
+El latido de cada coordinador incluye en su respuesta `claim_lanes`. El valor
+es una lista de cero a dos nombres, `foreground` y `background`. Aumenta la
+respuesta JSON entre 19 y 45 bytes con el formato de `send_json`. No contiene
+identificadores de trabajo ni datos del mapa.
+
+- En [HA](../../rainmapper-app/app/web_server.py#L12345), bajo `RUN_LOCK`,
+  [una lectura de la cola](../../rainmapper_core/mushroom_worker_jobs.py#L2209)
+  basta para procesar confirmaciones de limpieza y descarte e identificar los
+  canales con trabajo para ese worker. Las confirmaciones se guardan juntas.
+  Una reserva vencida sin inicio vuelve a anunciarse. Sólo `claim_next` puede
+  devolverla a la cola y conceder una nueva reserva.
+- En el [worker](../../rainmapper_core/mushroom_worker_service.py#L2951),
+  cada canal libre pide trabajo a los destinos que lo anuncian en ese ciclo.
+  Una lista vacía evita ambas peticiones. Un valor ausente o inválido conserva
+  la consulta de los dos canales. Los resultados pendientes de entrega se
+  reintentan aunque la lista esté vacía.
+- Un trabajo que llega después de la lectura se anunciará en el siguiente
+  latido. La espera depende de la cadencia configurada de cinco segundos,
+  de la red, de los demás destinos y de si el canal está libre. El reposo
+  y la reactivación del mapa conservan su propio mecanismo.
+
+[Pruebas locales y publicación](../reports/release-ha-0.2.346-2026-12-29.md).
+En la Pi se verificaron el [regreso a 12 conexiones por minuto en reposo](../reports/mapa-ha-0.2.346.md)
+y la [entrega del precálculo del ciclo de las 23:50](../reports/ciclo-ha-0.2.346.md).
+
+## Reposo del mapa en la Raspberry Pi 4 · HA 0.2.345 y worker 1.1.9
+
+El propósito es que un mapa desocupado no añada peticiones periódicas a la Pi.
+Rainmapper y el worker usan la petición de permisos que el visor ya hace
+al abrirse. No se guarda un registro de usuarios activos.
+
+1. Al arrancar, el worker anuncia `map_idle_v1` en la petición normal del mapa.
+   Rainmapper comprueba que ya tiene los datos correctos y que no hay consultas
+   pendientes. Concede el reposo con `map_idle: true`.
+2. El worker deja de enviar `poll` y `busy` al mapa de ese coordinador. En sus
+   latidos habituales indica que el hilo sigue vivo y en reposo. Este indicador
+   booleano añade 18 bytes al JSON con espacios y 16 al compacto. El coordinador
+   contrasta en memoria las dos huellas de las publicaciones con las de la
+   última consulta válida. No abre ficheros para esta comprobación.
+3. Una apertura autorizada de predicción o histórico, o una consulta dirigida
+   al worker, activa un único plazo de 120 s compartido por los usuarios. En el
+   próximo latido se omite el permiso de reposo y el worker reanuda el sondeo.
+   Un cambio de publicación también lo despierta para sincronizar. El latido
+   se configura cada 5 s en Compose. El transporte y otros destinos pueden
+   añadir demora.
+4. Mientras se usa el mapa, el worker espera un segundo entre vueltas. Cuando
+   vence el plazo y no queda trabajo del mapa, vuelve al reposo. Un cambio de
+   datos por sí solo no abre la ventana de uso interactivo.
+
+El worker vuelve a comprobar el mapa si pasan 10 s sin confirmación. Un hilo
+que lleva 3 s sin actualizar su estado deja de acreditar reposo. Se mantiene la
+caducidad de 15 s del coordinador y la espera progresiva por errores. Con una
+versión antigua en cualquiera de los extremos se conserva el sondeo anterior.
+Las comprobaciones de publicaciones, los latidos y las peticiones de trabajos
+generales siguen funcionando. El reposo se limita al canal del mapa.
+
+### Visor, cola y ficheros
+
+- [El visor](../../rainmapper_core/viewers/prediction-map/prediction-mode.js)
+  usa el mismo GET de estado con `?wait=1` (7 bytes de URL). Predicción,
+  detalle de aplicabilidad e histórico conservan el retardo inicial y el plazo
+  global. La [cola](../../rainmapper_core/mushroom_map_queries.py) admite una
+  espera de hasta 8 s por consulta, con un máximo de ocho. Al recibir resultado,
+  error o cancelación despierta sólo a quien espera esa consulta. También
+  despierta al caducar o cerrar. Cada espera ocupa un hilo HTTP y no mantiene
+  el bloqueo de la cola. Las peticiones antiguas siguen contestándose al momento.
+  El [manejador](../../rainmapper-app/app/mushroom_prediction_map_ui.py)
+  comprueba titular y permisos antes y después de esperar.
+- Con Worker seleccionado, un rechazo muestra el motivo sin repetir el cálculo
+  en la Pi. Un worker preparado pero con su turno ocupado puede aceptar cola.
+  Si se llenan los ocho huecos, se rechaza la siguiente petición con HTTP 429.
+  La opción Local sigue disponible y se respetan las preferencias guardadas.
+  Esta decisión corresponde al visor actualizado. Un cliente antiguo puede
+  seguir solicitando Local explícitamente al servidor.
+- Las publicaciones del mapa y de geografía revisan sus entradas cada 10 s
+  en reposo y cada 2 s con actividad. Pasar a activo interrumpe la espera.
+  Una referencia solicitada sigue comprobando los ficheros al momento y
+  rechaza datos pendientes de actualizar. El hilo de ejecución local se
+  despierta por evento, por el plazo del lector o para limpiar cada 10 s.
+- Tras el runner, el [coordinador](../../rainmapper-app/app/web_server.py)
+  prepara las áreas y después revisa el histórico en el mismo hilo de fondo,
+  incluso si falla el primer plan. Las peticiones manuales conservan la
+  planificación asíncrona anterior. El [plan de áreas](../../rainmapper-app/app/mushroom_predictor_ui.py)
+  usa una lectura común sin retener predictores por especie y respeta las
+  respuestas ya preparadas. El módulo numérico se mantiene idéntico porque
+  su contenido forma parte de la revisión del histórico.
+
+### Ensayo local del 29/12/2026
+
+Se reconstruyeron `rainmapperha:adaptive-lab` y `rainmapper-worker:adaptive-lab`
+en el mismo árbol. En dos contenedores sin acceso a la LAN se compararon
+13 archivos de HA y 7 del worker, además de las rutas y huellas de los módulos
+importados. Se usaron el servidor HTTP y el servicio del worker con identidad,
+perfil y cálculo de prueba. Se aisló la cola de trabajos generales. La prueba
+[de reposo](../../tests/test_mushroom_map_queries.py#L226) cubre una hora con
+reloj simulado y el segundo coordinador sin la extensión.
+
+En tres intervalos estables de latido se contaron cero sondeos completos.
+Tras cambiar el perfil de prueba se comprobó la resincronización. Al abrir
+el mapa, la primera petición de recogida llegó a los 5,812 s y el resultado
+se entregó con HTTP 200. Las dos vueltas siguientes fueron de 1,010 y 1,008 s.
+Los cinco segundos de latido no garantizan la espera máxima.
+
+Con un worker y ocho peticiones de predicción distintas a la vez se midió
+la misma API primero con GET cada 400 ms y luego con espera acotada. Los
+clientes HTTP de prueba compartieron identidad y enviaron identificadores
+distintos. La [prueba de cola](../../tests/test_mushroom_map_queries.py#L323)
+usa ocho titulares distintos y comprueba la cancelación y el aislamiento.
+
+| Métrica del ensayo | GET inmediato | GET con espera |
+|---|---:|---:|
+| Respuestas entregadas | 8 | 8 |
+| Novena solicitud con la cola llena | 429 | 429 |
+| GET de estado | 89 | 8 |
+| Última entrega desde el inicio de la tanda | 8,155 s | 7,947 s |
+| CPU del proceso de ensayo, clientes incluidos | 193,2 ms | 54,1 ms |
+| Incremento de RssAnon al terminar | 276 KiB | 116 KiB |
+| Incremento de write_bytes del proceso | 0 | 0 |
+
+Una tanda por modalidad en el mismo proceso. La CPU incluye el generador de
+peticiones y los contadores de escritura son del proceso. La prueba mide el
+tráfico de espera y el límite de la cola, sin medir la capacidad de cálculo
+científico ni el desgaste del SSD de la Raspberry.
+
+En otra prueba de planificación se utilizó una CPU, límite de 768 MiB y
+datos locales de solo lectura con el manifiesto ya publicado. Se comparó
+`rainmapperha:postrun-lab` con la candidata. En dos vueltas de cada una
+coincidieron las huellas SHA-256 de identidad y áreas (10 especies, 141 pares)
+y de especificación y dependencias del histórico. En la primera vuelta,
+el incremento de memoria anónima fue de 71,76 y 38,64 MiB, el tiempo de
+2,095 y 1,277 s y los predictores retenidos pasaron de 10 a 0. En la
+segunda, el incremento acumulado desde el arranque fue de 76,26 y 55,80 MiB.
+Se ensayaron los dos planes con dos hilos y con uno. En las imágenes se
+probaron también el contrato de áreas, lotes sintéticos y publicación en
+dos fases. Se ejecutaron 11 pruebas dentro de la imagen del worker y dos
+dentro de HA. `tests/prediction_map_browser_check.mjs` terminó en Chrome
+con 69 peticiones de demostración y 16 de histórico. El smoke final de
+`scripts/smoke-test.sh` registró 2.222 pruebas, 55 omitidas y cero fallos.
+Se verificaron los dos destinos y la identidad del worker en uso antes y
+después del ensayo. El contenedor siguió en 1.1.7 sin reinicio.
+
+### Ciclo operativo local del 29/12/2026
+
+Tras el ensayo aislado, el usuario autorizó ejecutar una actualización en el
+Mac con datos descargados de la Pi. Se verificaron los dos destinos del worker
+M1 Personal 1.1.9 y la paridad de 18 archivos de HA local y 12 del worker con
+la rama `fix/worker-map-backoff`. Las horas siguientes corresponden a Madrid.
+
+| Etapa | Inicio | Fin | Resultado |
+|---|---|---|---|
+| Actualización meteorológica | 22:03:41 | 22:05:43 | Código 0. Wunderground actualizó 108 de 113 estaciones. |
+| Precálculo semanal | 22:05:45 | 22:08:39 | Revisión 1008 activa del 29/12 al 04/01. |
+| Selección y comparación | 22:08:40 | 22:12:06 | Se añadió K=2 y se conservó K=4. Sin pendientes. |
+
+Los tiempos de los trabajos excluyen la espera en cola. Los dos terminaron al
+100 % y completaron la limpieza. Se contrastaron los recibos con los archivos
+activos y se verificó el estado en `/api/mushrooms/workers/status`. Los datos
+proceden de cuatro archivos de `docker-data` del Mac, `last_run.log`,
+`diagnostics/runtime_summary.jsonl`,
+`mushroom-data/mushroom_worker_jobs.json` y `mushroom-data/prediction-competing-control.json`.
+
+A las 22:22 HA real seguía en 0.2.344 según `diagnostics/runtime_state.json`.
+Tras la aceptación se [publicó 0.2.345 en GHCR](../reports/release-ha-0.2.345-2026-12-29.md).
+El usuario instaló 0.2.345. Se observaron 36 conexiones por minuto en reposo
+y una consulta en Olvan de 4,54 s con 4,19 s de cálculo.
+
+## Antecedentes
+
+**Ensayo local del 29/12/2026.** El candidato 1.1.8 introduce esperas por
+coordinador en el canal de mapas. Durante la espera se omiten tanto el sondeo
+como el aviso de ocupado. El primer fallo, los recordatorios cada cinco
+minutos como máximo y la recuperación se registran por separado para cada
+destino. [Validación y límites](../reports/rpi4-worker-y-memoria-2026-12-29.md).
+
 **Actualización de diseño 09/12/2026:** el aislamiento y los presupuestos de la
 caché histórica se concretan en [4.1](#41-retención-histórica-por-coordinador--09122026).
 Corrección instalada en el worker 1.1.7 con paridad y pruebas en su imagen. Las

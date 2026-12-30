@@ -367,6 +367,26 @@ def trained_species_ids() -> list[str]:
     return sorted(model_species & report_species)
 
 
+def predictor_areas_by_species(species_ids) -> dict[str, list[str]]:
+    """Do not populate the interactive predictor cache while planning a worker job."""
+    if not species_ids:
+        return {}
+    if _prepared_response.get() is not None:
+        return {species: predictor_area_ids(species) for species in species_ids}
+    # Both files contain all species. Keep the index local to this plan:
+    # changing the numerical module would also invalidate historical evidence.
+    snapshot = MushroomMLPredictor(species_ids[0])
+    snapshot._ensure_micro_area_profiles()
+    areas = {species: [] for species in species_ids}
+    for area_id, profile in (snapshot._area_profiles or {}).items():
+        for species in profile.observed_species:
+            if species in areas:
+                areas[species].append(area_id)
+    for ids in areas.values():
+        ids.sort()
+    return areas
+
+
 def predictor_area_ids(species_id: str) -> list[str]:
     """Return the stable precompute area scope without running predictions."""
     return sorted(set(_get_predictor(species_id).areas_with_species_observations()))

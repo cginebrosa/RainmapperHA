@@ -24,7 +24,7 @@ from urllib.request import Request, urlopen
 from rainmapper_core import mushroom_predictor_runtime as runtime
 from rainmapper_core import mushroom_ml_policy_store as policy_store
 from rainmapper_core.mushroom_map_execution import PointExecutor
-from rainmapper_core.mushroom_map_queries import WORKER_PATH, QueryError, TTL, MAX_QUERIES
+from rainmapper_core.mushroom_map_queries import WORKER_PATH, QueryError, TTL, MAX_QUERIES, PublicationSchedule
 from rainmapper_core.mushroom_worker_config import validate_coordinator_id
 from rainmapper_core.weather_history_dataset import pin_weather_generation
 
@@ -136,7 +136,7 @@ class MapPublication:
         self.current_path = (self.root/config['weather_data']).resolve()/'weather-history/CURRENT.json'
         self.lock = threading.RLock()
         self.stop = threading.Event()
-        self.wake = threading.Event()
+        self.schedule = PublicationSchedule()
         self.signature = None
         self.current = None
         self.snapshots = {}
@@ -177,7 +177,7 @@ class MapPublication:
         return raw, sha
 
     def close(self):
-        self.stop.set(); self.wake.set()
+        self.stop.set(); self.schedule.wake.set()
         if self.thread: self.thread.join(timeout=2)
         with self.lock:
             for row in self.snapshots.values():
@@ -188,14 +188,14 @@ class MapPublication:
             try: self.refresh()
             except Exception as error:
                 self.last_error = type(error).__name__ + ': ' + str(error)
-            self.wake.wait(2); self.wake.clear()
+            self.schedule.wait()
 
     def reference(self):
         with self.lock:
             try: unchanged = self.current is not None and self._signature() == self.signature
             except OSError: unchanged = False
             if not unchanged:
-                self.wake.set()
+                self.schedule.wake.set()
                 raise QueryError('map_data_not_ready', 503)
             self.snapshots[self.current]['used'] = time.monotonic()
             return {'fingerprint': self.current,

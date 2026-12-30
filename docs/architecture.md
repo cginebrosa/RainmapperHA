@@ -96,8 +96,12 @@ nulo en cero. La UI expresa IFF, no probabilidad de presencia.
 El cliente prefiere worker y reintenta una vez en local si el envío recibe 503
 `worker_busy` o `executor_unavailable` (`prediction-mode.js`). No cambia la
 preferencia persistida y no reenvía una consulta ya aceptada. «Local» designa el
-servidor que sirve el mapa. `QueryBroker._local_loop` registra errores, pero no
-reintenta su inicialización fallida automáticamente.
+servidor que sirve el mapa. `QueryBroker._local_loop` comprueba los lectores
+al inicializarse y los cierra tras 60 segundos sin consultas locales, contados
+desde el final de la comprobación o de la última consulta. Los sondeos del
+worker no prolongan el plazo. La siguiente consulta abre solo los lectores
+que necesita. Si falla la preparación inicial, se liberan los lectores y se
+registra el error sin reintentar automáticamente.
 
 Geografía pesada y modelos son datos persistentes distribuidos fuera de la
 imagen; configuración explícita y manifiestos determinan lo activo. La integración

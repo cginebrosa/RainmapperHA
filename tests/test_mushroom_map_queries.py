@@ -1,12 +1,16 @@
 import json
+import sys
 import threading
 import time
 import unittest
 from copy import deepcopy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
+from unittest import mock
 
 from rainmapper_core import mushroom_prediction_map as contract
-from rainmapper_core.mushroom_map_queries import QueryBroker, QueryError, MAX_QUERIES
+from rainmapper_core.mushroom_map_execution import ResidentReader
+from rainmapper_core.mushroom_map_queries import LOCAL_READER_IDLE_SECONDS, QueryBroker, QueryError, MAX_QUERIES
 from rainmapper_core import mushroom_map_worker as worker
 
 
@@ -22,6 +26,356 @@ class Executor:
         result = contract.demo_result(req)
         result["execution"] = {"mode":req["execution"],"compute_ms":1.0}
         return result
+
+
+class LocalReaderLifetimeTests(unittest.TestCase):
+    def wait_for(self, condition):
+        until = time.monotonic() + 4
+        while not condition():
+            if time.monotonic() >= until:
+                self.fail("Timed out waiting for the local executor")
+            time.sleep(.01)
+
+    def test_idle_process_is_reaped_then_reopened_only_for_local_work(self):
+        reader = ResidentReader(sys.executable, "unused", [])
+        reader.command = [sys.executable, "-u", "-c",
+                          "import sys\nfor line in sys.stdin: print(line.strip())"]
+        stopped = threading.Event()
+        started = threading.Event()
+        resume = threading.Event()
+        now = [0.]
+
+        class ProcessExecutor(Executor):
+            def ready(self):
+                return reader.call({"op": "check"}) == {"op": "check"}
+
+            def close(self):
+                reader.close()
+                stopped.set()
+
+            def execute(self, req):
+                reader.call({"op": "execute"})
+                started.set()
+                if not resume.wait(4):
+                    raise TimeoutError
+                return super().execute(req)
+
+        broker = QueryBroker(ProcessExecutor(), clock=lambda: now[0])
+        self.addCleanup(broker.close)
+        self.addCleanup(resume.set)
+        self.wait_for(lambda: broker.local_ready)
+        first = reader.process
+        now[0] += LOCAL_READER_IDLE_SECONDS
+        broker.worker_poll("worker-A")
+        broker.wake.set()
+        self.assertTrue(stopped.wait(4))
+        self.assertIsNotNone(first.poll())
+        stopped.clear()
+        accepted = broker.submit("alice", request())
+        self.assertEqual(broker.worker_poll("worker-A")["query"]["query_id"], accepted["query_id"])
+        self.assertIsNone(reader.process)
+
+        local = broker.submit("bob", {**request(), "execution": "local"})
+        self.assertTrue(started.wait(4))
+        second = reader.process
+        self.assertIsNot(first, second)
+        now[0] += LOCAL_READER_IDLE_SECONDS + 1
+        broker.wake.set()
+        self.assertFalse(stopped.is_set())
+        resume.set()
+        self.wait_for(lambda: broker.status("bob", local["query_id"])[0] == 200)
+        self.assertIsNone(second.poll())
+        self.assertEqual(broker.status("bob", local["query_id"])[1]["execution"]["mode"], "local")
+        now[0] += LOCAL_READER_IDLE_SECONDS
+        broker.wake.set()
+        self.assertTrue(stopped.wait(4))
+        self.assertIsNotNone(second.poll())
+
+    def test_failed_initialization_closes_partial_readers_and_keeps_worker_available(self):
+        stopped = threading.Event()
+
+        class FailedExecutor(Executor):
+            def ready(self): return False
+            def close(self): stopped.set()
+
+        with self.assertLogs("rainmapper_core.mushroom_map_queries", level="ERROR"):
+            broker = QueryBroker(FailedExecutor())
+            self.addCleanup(broker.close)
+            self.assertTrue(stopped.wait(4))
+        broker.worker_poll("worker-A")
+        self.assertEqual(broker.capabilities(), {"local": False, "worker": True})
+
+
+class WorkerRetryTests(unittest.TestCase):
+    class Clock:
+        def __init__(self, end):
+            self.now = 0
+            self.end = end
+
+        def is_set(self):
+            return self.now >= self.end
+
+        def wait(self, seconds):
+            self.now += seconds
+            return self.is_set()
+
+    def run_associations(self, clock, transport, busy=False):
+        slot = threading.Lock()
+        targets = [{"coordinator_id": key} for key in ("local", "primary")]
+        executors = {c["coordinator_id"]: Executor() for c in targets}
+        with mock.patch.object(worker, "time", SimpleNamespace(monotonic=lambda: clock.now)):
+            with self.assertLogs(worker.__name__, level="INFO") as logs:
+                worker.run_loop(targets, "worker-A", executors, clock,
+                                busy=lambda: busy, transport=transport, online_slot=slot)
+        self.assertFalse(slot.locked())
+        return logs.output
+
+    def test_outage_is_silent_between_attempts_and_other_target_keeps_polling(self):
+        clock = self.Clock(1180)
+        calls = {"local": [], "primary": []}
+
+        def transport(coordinator, payload):
+            key = coordinator["coordinator_id"]
+            calls[key].append((clock.now, payload["action"]))
+            if key == "local":
+                raise OSError("sensitive connection details")
+            return {"query": None}
+
+        logs = self.run_associations(clock, transport)
+        attempts = [0, 2, 6, 14, *range(30, 1180, 30)]
+        self.assertEqual(calls["local"], [(t, "poll") for t in attempts])
+        self.assertEqual(calls["primary"], [(t, "poll") for t in range(clock.end)])
+        self.assertIn("local paused after OSError", logs[0])
+        self.assertEqual(len(logs), 4)
+        self.assertIn("failures: 34", logs[-1])
+        self.assertNotIn("sensitive", str(logs))
+        self.assertNotIn("primary", str(logs))
+
+    def test_busy_and_empty_poll_both_reset_retry_delay(self):
+        for busy in (True, False):
+            with self.subTest(busy=busy):
+                clock = self.Clock(11)
+                calls = []
+
+                def transport(coordinator, payload):
+                    if coordinator["coordinator_id"] == "local":
+                        calls.append((clock.now, payload["action"]))
+                        if clock.now in (0, 2, 7):
+                            raise TimeoutError()
+                    return {"query": None}
+
+                logs = self.run_associations(clock, transport, busy)
+                action = "busy" if busy else "poll"
+                self.assertEqual(calls, [(t, action) for t in (0, 2, 6, 7, 9, 10)])
+                self.assertEqual(len(logs), 4)
+                self.assertIn("local recovered after 2 failed attempts", logs[1])
+                self.assertIn("local recovered after 1 failed attempt", logs[3])
+
+    def test_failed_runtime_preparation_does_not_signal_recovery(self):
+        clock = self.Clock(8)
+        attempts = []
+
+        def transport(coordinator, payload):
+            if coordinator["coordinator_id"] == "local":
+                attempts.append(clock.now)
+                return {"runtime": {"fingerprint": "new"}}
+            return {}
+
+        def prepare(executor, runtime):
+            if clock.now < 6:
+                raise ValueError("invalid runtime")
+
+        with mock.patch.object(Executor, "prepare", prepare, create=True), \
+                mock.patch.object(Executor, "fingerprint", "", create=True):
+            logs = self.run_associations(clock, transport)
+        self.assertEqual(attempts, [0, 2, 6, 7])
+        self.assertEqual(len(logs), 2)
+        self.assertIn("local recovered after 2 failed attempts", logs[1])
+
+    def test_recovery_after_completion_keeps_identical_finish_retry(self):
+        clock = self.Clock(5)
+        calls = []
+
+        def transport(coordinator, payload):
+            if coordinator["coordinator_id"] == "primary":
+                return {}
+            calls.append(deepcopy(payload))
+            if len(calls) in (1, 3):
+                raise TimeoutError()
+            if len(calls) == 2:
+                return {"query": {"request": request(), "query_id": "job", "claim": "claim"}}
+            return {}
+
+        logs = self.run_associations(clock, transport)
+        self.assertEqual([p["action"] for p in calls], ["poll", "poll", "finish", "finish", "poll"])
+        self.assertEqual(calls[2], calls[3])
+        self.assertEqual(len(logs), 2)
+        self.assertIn("local recovered", logs[1])
+
+
+class MapIdleTests(unittest.TestCase):
+    def setUp(self):
+        self.clock = WorkerRetryTests.Clock(3600)
+        self.broker = QueryBroker(clock=lambda: self.clock.now)
+        self.caps = [worker.MAP_IDLE_CAPABILITY]
+        self.polling = worker.MapPolling()
+        self.timer = mock.patch.object(worker, "time", SimpleNamespace(monotonic=lambda: self.clock.now))
+        self.timer.start()
+        self.addCleanup(self.timer.stop)
+
+    def test_idle_hour_active_window_and_other_legacy_coordinator(self):
+        calls = {"primary": [], "legacy": []}
+        associations = [{"coordinator_id": key} for key in calls]
+        executors = {key: Executor() for key in calls}
+        def transport(coordinator, payload):
+            key = coordinator["coordinator_id"]
+            self.assertIn(worker.MAP_IDLE_CAPABILITY, payload["capabilities"])
+            calls[key].append(self.clock.now)
+            if key == "legacy":
+                return {"query": None}
+            return self.broker.worker_poll("worker-A", capabilities=payload["capabilities"])
+
+        def advance():
+            self.clock.wait(1)
+            if self.clock.now == 3601:
+                self.broker.note_activity()
+            if self.clock.now == 3650:
+                # A second user renews the same timer, never a second loop.
+                self.broker.note_activity()
+            if self.clock.now % 5 == 0:
+                ticket = self.polling.heartbeat_ticket("primary")
+                if ticket:
+                    response = {"map_idle": self.broker.idle_heartbeat("worker-A")}
+                    self.polling.confirm("primary", ticket, response)
+                self.assertTrue(self.broker.capabilities()["worker"])
+        self.clock.end = 3900
+        self.polling.wait = advance
+        worker.run_loop(associations, "worker-A", executors, self.clock,
+                        transport=transport, polling=self.polling)
+        self.assertEqual(calls["primary"], [0] + list(range(3605, 3771)))
+        self.assertEqual(calls["legacy"], list(range(3900)))
+
+    def test_direct_query_wakes_busy_and_is_claimed_once_when_free(self):
+        self.assertTrue(self.broker.worker_poll("worker-A", busy=True, ready=True, capabilities=self.caps)["map_idle"])
+        key = self.broker.submit("owner", request())["query_id"]
+        self.assertFalse(self.broker.idle_heartbeat("worker-A"))
+        self.assertEqual(self.broker.worker_poll("worker-A", busy=True, ready=True,
+                                                capabilities=self.caps), {"query": None})
+        self.assertEqual(self.broker.worker_poll("worker-A", capabilities=self.caps)["query"]["query_id"], key)
+        self.assertEqual(self.broker.worker_poll("worker-A", capabilities=self.caps), {"query": None})
+
+    def test_only_prepared_workers_sleep_and_heartbeat_cannot_resurrect(self):
+        self.assertEqual(self.broker.worker_poll("legacy-1"), {"query": None})
+        self.assertFalse(self.broker.idle_heartbeat("legacy-1"))
+        self.assertEqual(self.broker.worker_poll("worker-A", busy=True, ready=False,
+                                                capabilities=self.caps), {"query": None})
+        self.assertFalse(self.broker.idle_heartbeat("worker-A"))
+        self.broker.worker_poll("worker-A", capabilities=self.caps)
+        self.clock.now = 15
+        self.assertFalse(self.broker.idle_heartbeat("worker-A"))
+        self.assertFalse(self.broker.capabilities()["worker"])
+        self.assertFalse(self.broker._idle_workers)
+
+    def test_publication_switch_wakes_without_reading_files(self):
+        self.broker.publication = mock.Mock(current="runtime")
+        self.broker.geography = mock.Mock(current="geo")
+        for changed in (self.broker.geography, self.broker.publication):
+            versions = (self.broker.publication.current, self.broker.geography.current)
+            self.broker.worker_poll("worker-A", capabilities=self.caps, versions=versions)
+            self.assertTrue(self.broker.idle_heartbeat("worker-A"))
+            changed.current += "-new"
+            self.assertFalse(self.broker.idle_heartbeat("worker-A"))
+        self.broker.publication.reference.assert_not_called()
+        self.broker.geography.reference.assert_not_called()
+
+    def test_lost_heartbeat_stale_loop_and_late_response(self):
+        self.polling.pause("primary")
+        old = self.polling.heartbeat_ticket("primary")
+        self.clock.now = 3
+        self.assertIsNone(self.polling.heartbeat_ticket("primary"))
+        self.clock.now = 9
+        self.assertTrue(self.polling.skip_poll("primary"))
+        self.clock.now = 10
+        self.assertFalse(self.polling.skip_poll("primary"))
+        self.polling.pause("primary")
+        self.polling.confirm("primary", old, {})
+        self.assertTrue(self.polling.skip_poll("primary"))
+        ticket = self.polling.heartbeat_ticket("primary")
+        self.polling.confirm("primary", ticket, {"ok": True})
+        self.assertFalse(self.polling.skip_poll("primary"))
+
+
+class QueryWaitTests(unittest.TestCase):
+    def setUp(self):
+        self.broker = QueryBroker()
+        self.addCleanup(self.broker.close)
+        self.broker.worker_poll("worker-A")
+        self.key = self.broker.submit("alice", request())["query_id"]
+
+    def test_wait_has_deadline_no_other_owner_and_no_leaks(self):
+        with self.assertRaisesRegex(QueryError, "query_not_found"):
+            self.broker.wait_for_result("bob", self.key)
+        with mock.patch("rainmapper_core.mushroom_map_queries.RESULT_WAIT_SECONDS", 0):
+            self.assertTrue(self.broker.wait_for_result("alice", self.key))
+        self.assertEqual(self.broker.status("alice", self.key)[0], 202)
+        self.assertFalse(self.broker._waiters)
+
+    def test_bounded_waiters_wake_on_result_failure_cancel_and_shutdown(self):
+        from concurrent.futures import ThreadPoolExecutor
+        broker = self.broker
+        keys = [self.key] + [broker.submit(str(i), request())["query_id"] for i in range(1, MAX_QUERIES)]
+        owners = ["alice", *map(str, range(1, MAX_QUERIES))]
+        with ThreadPoolExecutor(max_workers=MAX_QUERIES) as pool:
+            waits = [pool.submit(broker.wait_for_result, owner, key) for owner, key in zip(owners, keys)]
+            deadline = time.monotonic() + 2
+            while len(broker._waiters) < MAX_QUERIES and time.monotonic() < deadline:
+                time.sleep(.005)
+            self.assertEqual(len(broker._waiters), MAX_QUERIES)
+            with self.assertRaisesRegex(QueryError, "query_wait_busy"):
+                broker.wait_for_result("alice", self.key)
+            with self.assertRaisesRegex(QueryError, "query_queue_full"):
+                broker.submit("overflow", request())
+            for i in range(MAX_QUERIES - 2):
+                job = broker.worker_poll("worker-A")["query"]
+                self.assertEqual(job["query_id"], keys[i])
+                payload = {"failed": True} if i == 1 else {"result": Executor().execute(job["request"])}
+                broker.finish("worker-A", {**job, **payload})
+                self.assertTrue(waits[i].result(timeout=1))
+                self.assertFalse(broker.wait_for_result(owners[i], keys[i]))
+                if i == 1:
+                    with self.assertRaisesRegex(QueryError, "query_failed"):
+                        broker.status(owners[i], keys[i])
+                else:
+                    self.assertEqual(broker.status(owners[i], keys[i])[0], 200)
+            broker.status(owners[-2], keys[-2], cancel=True)
+            self.assertTrue(waits[-2].result(timeout=1))
+            self.assertFalse(waits[-1].done())
+            broker.close()
+            self.assertTrue(waits[-1].result(timeout=1))
+        self.assertFalse(broker._waiters)
+
+    def test_idle_publications_wake_once_on_activity_and_slow_down_again(self):
+        from rainmapper_core import mushroom_map_queries as queries
+        schedules = [queries.PublicationSchedule() for _ in range(2)]
+        self.broker.publication, self.broker.geography = [mock.Mock(schedule=s) for s in schedules]
+        with mock.patch.object(queries, "time") as clock:
+            clock.monotonic.return_value = 0
+            for schedule in schedules:
+                schedule.wake = mock.Mock()
+                schedule.wait()
+                schedule.wake.wait.assert_called_with(10)
+            self.broker.note_activity()
+            clock.monotonic.return_value = 59
+            self.broker.note_activity()
+            clock.monotonic.return_value = 121
+            for schedule in schedules:
+                schedule.wake.set.assert_called_once()
+                schedule.wait()
+                schedule.wake.wait.assert_called_with(2)
+            clock.monotonic.return_value = 179
+            for schedule in schedules:
+                schedule.wait()
+                schedule.wake.wait.assert_called_with(10)
 
 
 class QueryTests(unittest.TestCase):

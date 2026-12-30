@@ -14,7 +14,7 @@ import threading
 import time
 
 from rainmapper_core import mushroom_map_volume as volume
-from rainmapper_core.mushroom_map_queries import QueryError
+from rainmapper_core.mushroom_map_queries import QueryError, PublicationSchedule
 from rainmapper_core.mushroom_geography_store import (
     ObjectStore, SourceIdentities, IDENTITIES_FILE, receipt_stamp,
 )
@@ -150,6 +150,7 @@ class GeographyPublication:
         self.current = None
         self.snapshots = {}
         self.stop = threading.Event()
+        self.schedule = PublicationSchedule()
         self.thread = None
         self.last_error = None
         try:
@@ -165,7 +166,10 @@ class GeographyPublication:
         return stat.st_ino, stat.st_size, stat.st_mtime_ns
 
     def _loop(self):
-        while not self.stop.wait(2):
+        while not self.stop.is_set():
+            self.schedule.wait()
+            if self.stop.is_set():
+                break
             try:
                 self.refresh()
             except (OSError, ValueError, KeyError, TypeError) as error:
@@ -214,6 +218,7 @@ class GeographyPublication:
                 if self.signature != self._signature() or not self.current:
                     raise ValueError('changed')
             except (OSError, ValueError) as error:
+                self.schedule.wake.set()
                 raise QueryError('geography_not_ready', 503) from error
             self.snapshots[self.current]['used'] = time.monotonic()
             return {'fingerprint': self.current}
@@ -241,6 +246,7 @@ class GeographyPublication:
 
     def close(self):
         self.stop.set()
+        self.schedule.wake.set()
         if self.thread:
             self.thread.join(timeout=3)
 

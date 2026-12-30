@@ -51,6 +51,12 @@ def broker():
         return _broker
 
 
+def map_idle_heartbeat(worker_id):
+    # A heartbeat must never initialize the map or any of its readers.
+    current = _broker
+    return current is not None and current.idle_heartbeat(worker_id)
+
+
 def serve_worker_api(handler, authenticate):
     from rainmapper_core.mushroom_map_worker import PROTOCOL
     from rainmapper_core.mushroom_worker_registry import WORKER_ID_PATTERN
@@ -125,7 +131,8 @@ def serve_worker_api(handler, authenticate):
             if not current.publication and not current.geography and payload['action'] == 'busy':
                 eligible = False
             result = current.worker_poll(worker_id, busy=payload['action'] == 'busy' or not eligible,
-                ready=eligible, capabilities=payload.get("capabilities"), unavailable_reason=unavailable_reason)
+                ready=eligible, capabilities=payload.get("capabilities"), unavailable_reason=unavailable_reason,
+                versions=((reference or {}).get("fingerprint"), (geo_ref or {}).get("fingerprint")))
             if current.publication: result['runtime'] = reference
             if current.geography:
                 result['geography'] = geo_ref
@@ -210,6 +217,7 @@ def serve_api(handler, path: str, *, post: bool = False) -> None:
                                    'executors': {'local': False, 'worker': False}})
             return
         current = broker()
+        current.note_activity()
         available = current.capabilities()
         data_mode = "prediction" if getattr(current.executor, "model", None) is not None else "simulation"
         send_json(handler, 200, {
@@ -261,13 +269,27 @@ def serve_api(handler, path: str, *, post: bool = False) -> None:
         cancelling = post and len(parts) == 4 and parts[3] == "cancel"
         if cancelling or (not post and len(parts) == 3):
             try:
-                historical = broker().is_history(str(user.get('username', 'admin')), parts[2])
-                if (broker().is_observation_check(str(user.get('username', 'admin')), parts[2])
-                        and user.get(observations.PERMISSION) is not True):
-                    raise QueryError('forbidden', 403)
-                if not (user.get(history.PERMISSION) is True if historical else contract.can_access(user)):
-                    raise QueryError('forbidden', 403)
-                status, result = broker().status(str(user.get("username","admin")),parts[2],cancel=cancelling)
+                queries, key = broker(), parts[2]
+                owner = str(user.get('username', 'admin'))
+                historical = queries.is_history(owner, key)
+                observation = queries.is_observation_check(owner, key)
+
+                def authorize(current):
+                    if str(current.get('username', 'admin')) != owner:
+                        raise QueryError('query_not_found', 404)
+                    if observation and current.get(observations.PERMISSION) is not True:
+                        raise QueryError('forbidden', 403)
+                    if not (current.get(history.PERMISSION) is True if historical else contract.can_access(current)):
+                        raise QueryError('forbidden', 403)
+
+                authorize(user)
+                if (not cancelling and urlsplit(handler.path).query == 'wait=1'
+                        and queries.wait_for_result(owner, key)):
+                    current = handler.require_authentication()
+                    if not current:
+                        return
+                    authorize(current)
+                status, result = queries.status(owner, key, cancel=cancelling)
                 send_json(handler,status,result)
             except QueryError as error:
                 send_json(handler,error.status,{"error":str(error)})

@@ -336,6 +336,57 @@ class AuthDeviceLimitTests(unittest.TestCase):
         self.assertEqual(details["released_predictor_instances"], 2)
         self.assertEqual(details["cache_release_error"], "")
 
+    def test_area_plan_reads_each_input_once_and_respects_prepared_data(self):
+        ui = self.web_server.mushroom_predictor_ui
+        model = ui.MushroomMLPredictor
+        base = Path(self.temp_dir.name)
+        sites, features = base / "sites.json", base / "features.json"
+        sites.write_text(json.dumps({"micro_areas": [
+            {"micro_area_id": m, "area_id": a} for m, a in
+            [("m1", "south"), ("m2", "north"), ("m3", "south")]
+        ]}))
+        features.write_text(json.dumps({"rows": [
+            {"species_id": species, "micro_area_id": micro, "validation_status": valid,
+             "calibration_use": "include", "prediction_target": "favorable"} for species, micro, valid in
+            [("a","m1","valid"), ("a","m2","valid"), ("a","m3","valid"), ("b","m2","valid"),
+             ("b","m1","pending"), ("other","m2","valid")]
+        ]}))
+        ids = ("a", "b", "missing")
+        def predictor(species):
+            return model(species, features_artifact_path=features, known_sites_path=sites)
+        expected = {key: sorted(predictor(key).areas_with_species_observations()) for key in ids}
+        self.assertEqual(expected, {"a": ["north", "south"], "b": ["north"], "missing": []})
+        with mock.patch.object(ui, "MushroomMLPredictor", side_effect=predictor) as create, \
+             mock.patch.object(ui, "_predictor_cache", {}):
+            self.assertEqual(ui.predictor_areas_by_species([]), {})
+            self.assertEqual(ui.predictor_areas_by_species(ids), expected)
+            create.assert_called_once_with("a")
+            self.assertFalse(ui._predictor_cache)
+            token = ui._prepared_response.set({"data": {"species": {
+                "a": {"areas": ["z","x","x"]}, "b": {"rankings": {"day":[{"area_id":"old"}]}}
+            }}})
+            try:
+                self.assertEqual(ui.predictor_areas_by_species(["a","b"]), {"a":["x","z"], "b":["old"]})
+                create.assert_called_once_with("a")
+            finally:
+                ui._prepared_response.reset(token)
+
+    def test_runner_plans_in_order_even_if_first_request_fails(self):
+        server = self.web_server
+        events = []
+        def plan(**kwargs):
+            events.append("areas")
+            return 409, {"error":"fixture"}
+        def history(**kwargs):
+            events.append(("history", kwargs.get("inline", False)))
+        with mock.patch.object(server, "_request_mushroom_predictor_precompute", side_effect=plan), \
+             mock.patch.object(server, "schedule_mushroom_competing_history", side_effect=history):
+            self.assertEqual(server.request_mushroom_predictor_precompute(trigger_origin="runner")[0], 409)
+            self.assertEqual(events, ["areas", ("history", True)])
+            events.clear()
+            self.assertEqual(server.request_mushroom_predictor_precompute(trigger_origin="manual")[0], 409)
+            self.assertEqual(events, [("history", False), "areas"])
+
     def test_post_runner_precompute_request_is_started_asynchronously(self) -> None:
         fake_thread = mock.MagicMock()
         with (

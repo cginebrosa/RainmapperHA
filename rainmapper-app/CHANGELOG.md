@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.346
+
+- Report pending work in `claim_lanes` on each five-second heartbeat. Skip empty job claims with private worker 1.1.10 and keep polling older coordinators as before.
+- Read the job queue once per heartbeat for cleanup, discarded results and assignments. Recover expired reservations for jobs that have not started.
+
+## 0.2.345
+
+- Pause prediction and history map polling after two minutes of inactivity with worker 1.1.9. Resume on the next heartbeat after map activity or a data update.
+- Reduce status requests with `?wait=1` and check map input files less often while idle.
+- Keep the selected executor when a worker request fails. Show the reason and let the user choose Local explicitly.
+- Prepare weekly areas and historical comparisons in sequence after weather updates to reduce peak memory use.
+- Respect retry delays and group repeated connection warnings separately for each worker coordinator.
+
+## 0.2.344
+
+- Close the local prediction map readers after 60 seconds of inactivity, even while the worker polls the server.
+- Reopen only the readers needed for the next local query.
+- Release partially initialized readers if the initial availability check fails.
+
 ## 0.2.343
 
 - Expand the observation map into a responsive workspace shared by new, edited and duplicated observations.
