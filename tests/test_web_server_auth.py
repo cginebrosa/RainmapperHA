@@ -10981,6 +10981,17 @@ class AuthDeviceLimitTests(unittest.TestCase):
         self.assertFalse(is_error)
 
     def test_candidate_rebuild_upload_is_claim_bound_and_finished_from_trusted_verification(self) -> None:
+        data_dir = Path(self.temp_dir.name) / "candidate-data"
+        data_dir.mkdir()
+        (data_dir / "mushroom_observations.json").write_text(json.dumps({
+            "observations": [{
+                "observation_id": "obs_candidate_test",
+                "species_id": "boletus_edulis",
+                "validation_status": "valid",
+                "calibration_use": "include",
+                "location": {"lat": 42.0, "lon": 2.0},
+            }]
+        }), encoding="utf-8")
         registry_path = Path(self.temp_dir.name) / "mushroom_workers.json"
         jobs_path = Path(self.temp_dir.name) / "mushroom_worker_jobs.json"
         bundle_root = Path(self.temp_dir.name) / "bundles"
@@ -11018,7 +11029,11 @@ class AuthDeviceLimitTests(unittest.TestCase):
             "verified_artifacts": 9,
             "comparison_status": "equivalent",
         }
-        with mock.patch.dict(os.environ, {"RAINMAPPER_WORKER_API_ENABLED": "true", "RAINMAPPER_WORKER_AUTH_REQUIRED": "false"}), mock.patch.object(
+        with mock.patch.dict(os.environ, {
+            "RAINMAPPER_WORKER_API_ENABLED": "true",
+            "RAINMAPPER_WORKER_AUTH_REQUIRED": "false",
+            "RAINMAPPER_MUSHROOM_DATA_DIR": str(data_dir),
+        }), mock.patch.object(
             self.web_server, "mushroom_worker_registry_path", return_value=registry_path
         ), mock.patch.object(
             self.web_server, "mushroom_worker_jobs_path", return_value=jobs_path

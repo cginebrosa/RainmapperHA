@@ -57,3 +57,14 @@ gbif-revision-*.json
 /local-apps/*/data/
 # Operator-managed station location overrides; only the example is versioned.
 meteoclimatic-fixed-coordinates.txt
+
+# Private field observations and locally generated datasets
+/mushroom_observations.json
+/mushroom-data/mushroom_observations.json
+/mushroom-data/mushroom_gis_observation_reconstruction.json
+/mushroom-data/mushroom_observation_features_v0.json
+/mushroom-data/mushroom_observation_features_v0.csv
+/mushroom-data/mushroom_observations_weather_features.json
+/mushroom-data/mushroom_observations_weather_features.csv
+/mushroom-data/mushroom_model_v0.json
+/mushroom-data/reports/mushroom_observations_weather_features.md

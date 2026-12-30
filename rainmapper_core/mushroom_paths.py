@@ -176,6 +176,15 @@ def mushroom_observation_images_dir() -> Path:
     return mushroom_observation_photos_dir()
 
 
+def default_observations_file(defaults: Path) -> Path:
+    """The source checkout ships the same empty template copied into the HA image."""
+    if defaults.resolve() == repo_root() / "mushroom-data":
+        template = repo_root() / "rainmapper-app" / "defaults" / "mushroom_observations.json"
+        if template.is_file():
+            return template
+    return defaults / "mushroom_observations.json"
+
+
 def mushroom_observations_path() -> Path:
     configured = os.environ.get("RAINMAPPER_MUSHROOM_OBSERVATIONS_PATH", "").strip()
     if configured:
@@ -183,7 +192,7 @@ def mushroom_observations_path() -> Path:
     persistent_path = mushroom_data_file("mushroom_observations.json")
     if persistent_path.exists():
         return persistent_path
-    return app_mushroom_defaults_dir() / "mushroom_observations.json"
+    return default_observations_file(app_mushroom_defaults_dir())
 
 
 def mushroom_reference_catalogs_path() -> Path:

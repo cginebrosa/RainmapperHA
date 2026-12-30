@@ -24,7 +24,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from rainmapper_core import mushroom_known_sites, mushroom_ml_version_registry
+from rainmapper_core import mushroom_known_sites, mushroom_ml_version_registry, mushroom_paths
 from rainmapper_core.mushroom_validation import validate_profile_semantics
 
 DEFAULT_DATA_DIR = REPO_ROOT / "mushroom-data"
@@ -1326,7 +1326,10 @@ def validate_mushroom_data(data_dir: Path = DEFAULT_DATA_DIR) -> list[Validation
     profile_payload, profile_messages = load_json(data_dir / PROFILE_FILE)
     catalog_payload, catalog_messages = load_json(data_dir / CATALOG_FILE)
     gis_payload, gis_messages = load_json(data_dir / GIS_FILE)
-    observations_payload, observations_messages = load_json(data_dir / OBSERVATIONS_FILE)
+    observations_file = data_dir / OBSERVATIONS_FILE
+    if not observations_file.exists():
+        observations_file = mushroom_paths.default_observations_file(data_dir)
+    observations_payload, observations_messages = load_json(observations_file)
     messages = [*profile_messages, *catalog_messages, *gis_messages, *observations_messages]
     if profile_payload is None or catalog_payload is None or gis_payload is None or observations_payload is None:
         return messages

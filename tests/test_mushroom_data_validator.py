@@ -73,7 +73,8 @@ class MushroomDataValidatorTests(unittest.TestCase):
         self.profiles = load_json("mushroom_profiles.json")
         self.catalogs = load_json("mushroom_reference_catalogs.json")
         self.gis = load_json("mushroom_gis_mappings.json")
-        self.observations = load_json("mushroom_observations.json")
+        template = REPO_ROOT / "rainmapper-app" / "defaults" / "mushroom_observations.json"
+        self.observations = json.loads(template.read_text(encoding="utf-8"))
 
     def validate_temp_dataset(self, profiles=None, catalogs=None, gis=None, observations=None):
         with tempfile.TemporaryDirectory() as tmpdir:
