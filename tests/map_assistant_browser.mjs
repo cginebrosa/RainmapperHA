@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-export async function checkAssistant({send, evaluate, until, clickAt, pause, profile, assistantURL, origin, whisper, qwen, testWav, revoke}) {
+export async function checkAssistant({send, evaluate, until, clickAt, pause, profile, assistantURL, origin, whisper, qwen, fieldKey, waitWarm, testWav, locationWav, revoke}) {
   const size = (width,height) => send('Emulation.setDeviceMetricsOverride',{width,height,mobile:width<720,deviceScaleFactor:1});
   async function shot(name) {
     await pause(150);
@@ -41,21 +41,118 @@ export async function checkAssistant({send, evaluate, until, clickAt, pause, pro
   `);
   const click = id => evaluate("el('"+id+"').click()");
   const idle = async () => {
-    if (qwen) await until("!el('input').disabled",450);
+    await until("!el('input').disabled",450);
   };
   const ask = async text => {
     await evaluate('ask('+JSON.stringify(text)+')');
     await idle();
   };
   const content = id => evaluate("el('"+id+"').textContent");
+  const testHeaders = fieldKey ? {'x-field-test':fieldKey} : {};
   assert.equal(await evaluate('gpsReads'),0);
   assert.equal(await evaluate('el("lang").value'),'es');
   await shot('welcome');
+  await evaluate(`{
+    const input=el('input');
+    input.value='¿Dónde puedo ir a buscar camagrocs mañana a menos de 30 kilómetros de Berga?';
+    input.dispatchEvent(new Event('input'));
+    input.focus();
+    const start=input.value.indexOf('camagrocs');
+    input.setSelectionRange(start,start+9);
+    input.setRangeText('níscalos');
+    input.dispatchEvent(new Event('input'));
+    el('panel').style.setProperty('--ma-inset','300px');
+  }`);
+  await shot('editor');
+  assert.equal(await evaluate(`(()=>{
+    const input=el('input'),panel=el('panel');
+    return input.tagName==='TEXTAREA' && input.value.includes('buscar níscalos mañana')
+      && input.clientWidth>panel.clientWidth-40 && input.scrollWidth<=input.clientWidth+1
+      && input.scrollHeight<=input.clientHeight+1 && panel.scrollWidth<=panel.clientWidth+1
+      && input.getBoundingClientRect().top>=0 && el('send').getBoundingClientRect().bottom<=innerHeight-300;
+  })()`),true);
+  if (fieldKey) assert.ok(await evaluate("el('panel').querySelector('header').offsetHeight<=55"));
+  // Exercise the iOS sizing rule in Chromium, without emulating Safari's focus zoom.
+  const layout = await evaluate(`(()=>{
+    const style=document.createElement('style');
+    const rules=document.getElementById('assistant-style').sheet.cssRules;
+    style.textContent=[...rules].find(rule=>rule.conditionText?.includes('touch-callout')).cssRules[0].cssText;
+    document.head.append(style);
+    const input=el('input'),panel=el('panel');
+    input.value+=' ¿Hay opciones más cerca del punto de salida en los bosques de esa zona?';
+    input.dispatchEvent(new Event('input'));
+    const rect=input.getBoundingClientRect();
+    const metrics=[panel.scrollWidth-panel.clientWidth, Math.round(rect.width-panel.clientWidth),
+      input.scrollHeight-input.clientHeight, Math.round(el('send').getBoundingClientRect().top-rect.bottom)];
+    style.remove();
+    return metrics;
+  })()`);
+  assert.ok(layout[0]<=1 && layout[1]>=-40 && layout[1]<=0 && layout[2]<=1 && layout[3]>=4,JSON.stringify(layout));
+  await evaluate("el('panel').style.removeProperty('--ma-inset');el('input').blur();el('reset').click()");
   assert.equal(await evaluate("el('engine').hidden"),!qwen);
+  async function mockMic(file) {
+    const wav = await fs.readFile(file);
+    await evaluate(`(async()=>{
+      const ctx = new AudioContext();
+      const clip = await ctx.decodeAudioData(Uint8Array.from(atob('`+wav.toString('base64')+`'),c=>c.charCodeAt(0)).buffer);
+      navigator.mediaDevices.getUserMedia = async () => {
+        await ctx.resume();
+        const dest=ctx.createMediaStreamDestination(), src=ctx.createBufferSource();
+        src.buffer=clip;src.connect(dest);src.start(ctx.currentTime+.12);
+        window.tracks=dest.stream.getTracks();
+        return dest.stream;
+      };
+    })()`);
+  }
+  async function checkRoute(selector, expected) {
+    await until("!!document.querySelector('"+selector+"')");
+    const url = new URL(await evaluate("document.querySelector('"+selector+"').href"));
+    assert.equal(url.origin + url.pathname,'https://www.google.com/maps/dir/');
+    assert.equal(url.searchParams.get('destination'),expected);
+    assert.equal(url.searchParams.has('origin'),false);
+    assert.equal(await evaluate("el('toggle').hidden"),false);
+    await click('toggle');
+    await click('reset');
+  }
+  await until("!!document.querySelector('#observations-mode-toggle')");
+  await ask('Muéstrame la última observación de níscalos');
+  await checkRoute('.om-google-maps','42,1.9');
+  await ask('Muéstrame las zonas favorables del Predictor para rovellones a 30 km de Berga');
+  assert.equal(await evaluate("document.querySelectorAll('.ma-saved').length"),2);
+  await ask('Muéstrame la segunda');
+  assert.match(await evaluate("document.querySelector('.ma-destination').textContent"),/Zona B.*aproximado/);
+  await checkRoute('.ma-destination a','42.01,1.95');
+  await ask('Muéstrame en el mapa Alinyà');
+  await checkRoute('.ma-destination a','42,1.9');
+  await ask('Muéstrame Sant Iscle de Vallalta');
+  assert.match(await evaluate("document.querySelector('.ma-destination').textContent"),/Sant Iscle de Vallalta.*Municipio.*IGN/);
+  await checkRoute('.ma-destination a','41,2');
+  await ask('Muéstrame las zonas compatibles para camagrocs');
+  await checkRoute('.ma-destination a','42,1.9');
+  await ask('Muéstrame zona desconocida');
+  assert.equal(await evaluate("!!document.querySelector('.ma-saved,.ma-destination')"),false);
+  await click('reset');
+  if (whisper && locationWav) {
+    await mockMic(locationWav);
+    await click('mic');
+    await until("el('mic').getAttribute('aria-pressed')==='true'");
+    await pause(3500);
+    await click('mic');
+    await idle();
+    console.log("Synthetic location",await evaluate("el('input').value"));
+    await click('send');
+    await idle();
+    await checkRoute('.om-google-maps','42,1.9');
+  }
   if (qwen) {
     assert.match(await content('engine'),/Qwen4/);
     const url = origin + '/assistant-preview/interpret';
     const headers = {origin,'Content-Type':'application/json'};
+    await waitWarm();
+    if (fieldKey) assert.equal((await fetch(url,{method:'POST',headers,body:'{}'})).status,403);
+    Object.assign(headers,testHeaders);
+    assert.equal((await fetch(origin+'/assistant-preview/warmup',{method:'POST'})).status,403);
+    assert.equal((await fetch(origin+'/assistant-preview/warmup',{method:'POST',headers,body:'{}'})).status,403);
     assert.equal((await fetch(url,{method:'POST',body:'{}'})).status,403);
     assert.equal((await fetch(url,{method:'POST',headers,body:'x'.repeat(2049)})).status,413);
     assert.equal((await fetch(url,{method:'POST',headers,body:'{}'})).status,422);
@@ -67,6 +164,9 @@ export async function checkAssistant({send, evaluate, until, clickAt, pause, pro
         submitted.push(JSON.parse(opts.body));
         if (window.stall) return new Promise(done=>{window.late=()=>done(Response.json({plan:{tool:'zoom',args:{direccion:'acercar'}}}))});
         if (window.unavailable) return new Response('',{status:503});
+        const headers = new Headers(opts.headers);
+        for (const [k,v] of Object.entries(${JSON.stringify(testHeaders)})) headers.set(k,v);
+        opts.headers = headers;
         return nativeFetch(url,opts);
       };
       window.stall=true;window.initialView=checkView();
@@ -81,12 +181,154 @@ export async function checkAssistant({send, evaluate, until, clickAt, pause, pro
     assert.match(await content('notice'),/Qwen no responde/);
     assert.equal(await evaluate("el('sample').hidden"),false);
     await evaluate("window.unavailable=false");
+    if (fieldKey) {
+      for (const date of ['del mes de noviembre','durante el mes de noviembre']) {
+        const n = await evaluate('submitted.length');
+        await ask('Muéstrame Observaciones de Rovellons '+date+'.');
+        assert.equal(await content('answer'),'¿De qué año?');
+        assert.match(await content('summary'),/rovellons · noviembre/i);
+        assert.equal(await evaluate("document.querySelectorAll('.ma-saved').length"),0);
+        if (date.startsWith('durante')) {
+          await ask('2026');
+          assert.match(await content('summary'),/noviembre · 2026 · 0 de 0/);
+        } else {
+          await evaluate("el('destinations').lastElementChild.click()");
+          await idle();
+          assert.match(await content('summary'),/noviembre · todos los años · 2 de 2/);
+          assert.equal(await evaluate("document.querySelectorAll('.ma-saved').length"),2);
+        }
+        assert.equal(await evaluate('submitted.length'),n+1);
+        await click('reset');
+      }
+      if (process.argv.includes('--month-check')) {
+        await ask('¿Qué especies tienen predicción favorable para mañana?');
+        await until("el('insight').textContent === 'Interpretación de prueba.'",50);
+        assert.equal(await content('answer'),'Predictor');
+        assert.match(await content('summary'),/El Predictor se abstiene de recomendar zonas/);
+        assert.ok(await evaluate("!el('analysis').hidden && el('summary').nextElementSibling === el('analysis')"));
+        assert.ok(await evaluate("el('summary').getBoundingClientRect().bottom <= el('analysis').getBoundingClientRect().top"));
+        assert.equal(await evaluate("document.querySelectorAll('.ma-saved').length"),0);
+        await ask('¿Dónde puedo ir a buscar níscalos hoy?');
+        assert.equal(await content('insight'),'');
+        assert.equal(await content('answer'),'Predictor');
+        assert.equal(await evaluate("document.querySelectorAll('.ma-saved').length"),2);
+        await ask('¿Dónde puedo ir a buscar niscalos mañana?');
+        assert.equal(await content('answer'),'Predictor');
+        assert.match(await content('summary'),/niscalos.*fuera de temporada/i);
+        assert.equal(await evaluate("document.querySelectorAll('.ma-saved').length"),0);
+        await click('reset');
+        await evaluate(`
+          window.reads = [];
+          window.readYears = [];
+          const previousFetch = window.fetch;
+          window.fetch = async (url, opts) => {
+            if (url === '/assistant-preview/suggest-species') {
+              const {species} = JSON.parse(opts.body);
+              if (species.toLowerCase() === 'rovellón')
+                return Response.json({suggestion:{names:['Rovelló','Níscalo'],scientific:'Lactarius deliciosus'}});
+              if (species.toLowerCase() !== 'marsot') throw Error('Unexpected name');
+              return Response.json({suggestion:{names:['Marçot','Marzuelo'],scientific:'Hygrophorus marzuolus'}});
+            }
+            if (String(url).includes('/read/map-records?')) {
+              const params = new URL(url, location.href).searchParams;
+              reads.push(params.get('species'));
+              readYears.push(params.get('year'));
+              if (['marsot','rovellón'].includes(params.get('species').toLowerCase()))
+                return Response.json({error:'unknown_species'},{status:400});
+              return Response.json({consulta:'records',especie:params.get('species'),revision:'fixture',registros:2,
+                puntos:[{id:'one',fecha:'2026-04-30',point:[1.9,42]},{id:'two',fecha:'2026-04-25',point:[2,42]}]});
+            }
+            return previousFetch(url,opts);
+          };
+        `);
+        const thisYear = await evaluate("new Intl.DateTimeFormat('es',{year:'numeric',timeZone:'Europe/Madrid'}).format(new Date())");
+        for (const phrase of ['Muéstrame Rovellón este año.', 'Muéstrame Observaciones de Rovellón Este Año.',
+                              'Observaciones de Rovello este año.']) {
+          await ask(phrase);
+          assert.equal(await content('last'),phrase);
+          assert.equal(await evaluate('reads.length'),1,await content('notice'));
+          if (phrase.includes('Rovellón')) {
+            assert.equal(await content('answer'),'¿Te referías a Rovelló?');
+            await evaluate("el('destinations').firstElementChild.click()");
+            await idle();
+            assert.equal(await evaluate('reads[1]'),'Lactarius deliciosus');
+          }
+          assert.ok((await evaluate('readYears')).every(year=>year===thisYear));
+          assert.equal(await evaluate("document.querySelectorAll('.ma-saved').length"),2);
+          await evaluate('reads.length=readYears.length=0');
+          await click('reset');
+        }
+        for (const yes of [false,true]) {
+          await ask('Observaciones de Marsot.');
+          assert.equal(await content('answer'),'¿Te referías a Marçot?');
+          assert.equal(await evaluate('reads.length'),1);
+          assert.equal(await evaluate("document.querySelectorAll('.ma-saved').length"),0);
+          if (!yes) {
+            await evaluate("el('destinations').lastElementChild.click()");
+            assert.equal(await evaluate("el('input').value"),'Observaciones de Marsot.');
+            assert.equal(await evaluate('reads.length'),1);
+            await evaluate('reads.length = 0');
+          } else {
+            await evaluate("el('destinations').firstElementChild.click()");
+            await idle();
+            assert.equal(await evaluate('reads[1]'),'Hygrophorus marzuolus');
+            assert.equal(await evaluate("document.querySelectorAll('.ma-saved').length"),2);
+          }
+          await click('reset');
+        }
+        return;
+      }
+      // Dated local snapshot. Compare only the rendered fields, never log the private record.
+      for (const [kind,text,expected] of [
+        ['last','¿Cuándo fue la última salida por rovellones?',[/Lactarius deliciosus/,/2026-11-29/,/No acredita una salida/]],
+        ['habitat','¿Dónde se han dado condiciones para camagrocs en 30 km de Berga sin Predictor?',
+          [/Berga · 30 km/,/14 de 41/,/incompleto en 10/,/Pinar montano/,/14\/15 días/,/no confirma fructificación/]],
+        ['week','¿Y en los últimos 7 días?',[/Berga · 30 km/,/Cantharellus lutescens/,/6\/7 días/]],
+        ['alternative','¿Otra hipótesis?',[/Berga · 30 km/,/6\/7 días/]],
+        ['frost','¿Y las heladas?',[/Berga · 30 km/,/Cantharellus lutescens/,/6\/7 días/]],
+        ['dates','¿Cuándo fueron las salidas a 30 km de Berga en 2026?',[/92 observaciones/,/2026-11-29/,/Hay fechas anteriores/]],
+        ['season','¿Dónde se han dado condiciones de fructificación para las setas que están de temporada en un radio de 30 km de Berga?',
+          [/Berga · 30 km/,/30 de 41/,/incompleto en 10/,/no confirma fructificación/]]
+      ]) {
+        const start = performance.now();
+        await evaluate('ask('+JSON.stringify(text)+')');
+        await until("el('answer').textContent.includes('Copia local del Mac')",450);
+        await evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))");
+        console.log({kind,visibleMs:Math.round(performance.now()-start)});
+        await idle();
+        await evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))");
+        const analysis = !!await content('insight');
+        console.log({kind,completeMs:Math.round(performance.now()-start),analysis});
+        assert.ok(analysis,kind+' missing interpretation');
+        if (kind === 'season' || kind === 'habitat' || kind === 'week') {
+          const idea = await content('insight');
+          assert.ok(idea.includes((kind === 'week' ? '6/7' : '14/15')+' días medidos por estación'),kind+' coverage');
+          assert.ok(/¿.+\?|Mediría|Compararía|Observaría|Revisaría|Comprobaría|Registraría|Verificaría/i.test(idea),
+            kind+' field research');
+        }
+        if (kind === 'alternative') assert.match(await content('insight'),/Hipótesis alternativa .*Para comprobarla/);
+        if (kind === 'frost') assert.ok((await content('insight')).startsWith('Días con mínima bajo cero (6/7'),
+          'Follow-up must keep both filters and compare frost days');
+        assert.match(await content('answer'),/Copia local del Mac/);
+        const summary = await content('summary');
+        for (const pattern of expected) assert.ok(pattern.test(summary),kind+' '+pattern);
+        assert.equal(await evaluate("el('cards').children.length===0 && checkView()===initialView"),true);
+      }
+      await click('reset');
+      assert.equal(await content('insight'),'');
+      assert.equal((await content('summary')).includes('2026-11-29'),false);
+      const count = await evaluate('submitted.length');
+      await ask('¿Y las heladas?');
+      assert.equal(await evaluate('submitted.length'),count);
+      assert.match(await content('notice'),/claro/);
+      await click('reset');
+    }
   }
   await evaluate("ask('¿Dónde buscar camagrocs mañana a menos de 30 km?')");
   if (qwen) {
     await pause(120);
     const second = await fetch(origin+'/assistant-preview/interpret',{
-      method:'POST',headers:{origin,'Content-Type':'application/json'},body:'{}'});
+      method:'POST',headers:{origin,'Content-Type':'application/json',...testHeaders},body:'{}'});
     assert.equal(second.status,429);
   }
   await idle();
@@ -270,22 +512,11 @@ export async function checkAssistant({send, evaluate, until, clickAt, pause, pro
   assert.match(await content('summary'),/camagrocs.*30 km/);
   await click('reset');
   if (whisper) {
-    const wav = await fs.readFile(testWav);
     const denied = await fetch(origin+'/assistant-preview/transcribe',{method:'POST',body:'invalid'});
     assert.equal(denied.status,403);
     const large = await fetch(origin+'/assistant-preview/transcribe',{method:'POST',headers:{origin,'Content-Type':'application/octet-stream','X-Assistant-Language':'es'},body:new Uint8Array(384002)});
     assert.equal(large.status,413);
-    await evaluate(`(async()=>{
-      const ctx = new AudioContext();
-      const clip = await ctx.decodeAudioData(Uint8Array.from(atob('`+wav.toString('base64')+`'),c=>c.charCodeAt(0)).buffer);
-      navigator.mediaDevices.getUserMedia = async () => {
-        await ctx.resume();
-        const dest=ctx.createMediaStreamDestination(), src=ctx.createBufferSource();
-        src.buffer=clip;src.connect(dest);src.start(ctx.currentTime+.12);
-        window.tracks=dest.stream.getTracks();
-        return dest.stream;
-      };
-    })()`);
+    await mockMic(testWav);
     await click('mic');
     await until("el('mic').getAttribute('aria-pressed')==='true'");
     await click('cancel');
@@ -324,8 +555,10 @@ export async function checkAssistant({send, evaluate, until, clickAt, pause, pro
   await until("!document.querySelector('#assistant-toggle')");
   await until("!!document.querySelector('#prediction-mode-toggle')");
   if (qwen) {
+    assert.equal((await fetch(origin+'/assistant-preview/warmup',{
+      method:'POST',headers:{origin,'Content-Type':'application/json'}})).status,403);
     const denied = await fetch(origin + '/assistant-preview/interpret', {
-      method:'POST', headers:{origin, 'Content-Type':'application/json'}, body:'{}'
+      method:'POST', headers:{origin, 'Content-Type':'application/json',...testHeaders}, body:'{}'
     });
     assert.equal(denied.status, 403);
   }

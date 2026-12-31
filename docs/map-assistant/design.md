@@ -82,7 +82,7 @@ Mac del usuario
 |---|---|---|
 | Mapa conectado a Rainmapper, diseño objetivo | El servidor valida la sesión del usuario, el permiso de asistente y los permisos de la operación. | Texto y estado mínimo del turno. Devuelve una propuesta que valida Rainmapper. |
 | Vista previa local del Mac | Sesión ficticia del visor. Sin acceso a HA. | El texto, filtros y distancias ficticias. Sin token ni coordenadas del dispositivo. |
-| [Llama Chat con MCP](mcp.md) | Sesión propia del Mac. Cada GET conserva los permisos de la API de Rainmapper. | Perfiles e IGN en el Mac, permisos y observaciones en HA. Meteorología y comparación semanal pendientes de versión. Sin control del visor. |
+| [Llama Chat con MCP](mcp.md) | Sesión propia del Mac. Cada GET conserva los permisos de la API de Rainmapper. | La instalación de Rainmapper resuelve perfiles, IGN, observaciones, estaciones y comparación semanal. Rutas pendientes de publicación. Sin control del visor. |
 
 El [visor](../../rainmapper_core/viewers/maplibre-viewer/app.js#L674) ya usa
 `authFetch` con `Authorization: Bearer …` y `X-Rainmapper-Device`. El
@@ -105,6 +105,11 @@ solo aplica acciones admitidas. La vista previa muestra resultados ficticios
 incluso si el chat independiente tiene una sesión válida de Rainmapper.
 
 ## 3. Un turno de conversación
+
+Para preguntas sobre datos, [evaluar la elección de herramientas por Qwen](mcp-dialogues.md).
+El adaptador del Mac enviaría el contexto de la sesión y las definiciones permitidas
+en cada petición local. Una pregunta puede exigir varias llamadas al modelo.
+El siguiente flujo describe también las acciones del visor y los cambios de filtros.
 
 1. **Capturar.** El visor crea un identificador de turno y conserva el borrador.
    Texto y transcripción siguen el mismo flujo. Un control de interfaz explícito,
@@ -250,6 +255,35 @@ duración y tamaño. Distinguir pérdida de red, servidor ocupado, denegación,
 transcripción fallida y datos no disponibles. Conservar los controles ordinarios
 del mapa. La desactivación de la función debe restituir el visor habitual.
 
+### Primera consulta desde el móvil
+
+**Decisión del 31/12/2026, probada en la vista previa local.** La primera orden sencilla
+debe responder tan rápido como las siguientes. Mantener una sola instancia de
+Qwen en el Mac, accesible al adaptador aunque Cherry esté cerrado. Cherry y el
+mapa comparten la única ranura de `llama-server`.
+
+En las [pruebas locales de campo](prototype.md#lecturas-de-campo-en-chrome)
+Qwen elige la consulta, Rainmapper valida y muestra la evidencia y Qwen
+interpreta los datos en una segunda llamada. El canal autenticado de T05 y
+la medición desde un teléfono siguen pendientes.
+
+Al arrancar el servicio del mapa, preparar en segundo plano el prefijo común
+del [intérprete](../../assistant/map/interpret.py) con la misma plantilla,
+instrucciones y herramientas en el mismo orden. Usar estado sintético, descartar
+la salida y no ejecutar herramientas ni consultar HA. Un saludo genérico no
+prepara ese contexto. Dejar los datos del usuario y del turno fuera del prefijo.
+
+Al abrir el asistente, comprobar si hace falta recuperar el prefijo, por ejemplo
+tras usar Cherry. Aprovechar el tiempo de escritura o dictado solo si la ranura
+está libre. Dar prioridad a las peticiones reales, evitar preparaciones duplicadas
+y avisar si el modelo está ocupado. No exigir un primer mensaje de prueba.
+
+La [medición local del 30/12](evidence.md#tiempos-y-reanudación) dio 16,14 s
+en un único turno en frío y 4,05 s de mediana en 106 llamadas posteriores.
+Tomar 4–6 s como objetivo inicial de interpretación de órdenes simples.
+Queda medir la espera completa en el móvil y, aparte, las consultas que
+requieren varias lecturas de Rainmapper. Ver [T06a y A13](tasks.md#hito-2--qwen-interpreta-y-rainmapper-resuelve).
+
 ## 7. Puntos de integración que revisar al implementar
 
 | Fuente concreta | Uso previsto |
@@ -280,6 +314,9 @@ exige sesión y comprueba los permisos por operación.
 |---|---|
 | `GET /capabilities` | Permisos, zona horaria y ejecutores. No acredita cobertura de una búsqueda. |
 | `GET /known-sites` y `GET /observations/…` | Datos protegidos del mapa. No enviar el catálogo ni las observaciones completas al modelo. |
+| `GET /read/seasons` | Perfiles de la instalación y hábitat de una especie. |
+| `GET /read/municipality` | Referencia municipal de la capa IGN de la instalación. |
+| `GET /read/observations` y `GET /read/records` | Recuentos filtrados y detalle de una especie, sin transportar puntos al Mac. |
 | `GET /read/weather` | HA local. Cinco estaciones cercanas como máximo, periodo y cobertura por variable. |
 | `GET /read/forecast` | HA local. Comparación de áreas con cobertura comprobada y dos permisos. |
 | `POST /demo` | Ejemplo del contrato puntual. No es una comparación de áreas. |
@@ -298,8 +335,8 @@ inicia cálculo ni se usa el intermediario de trabajos si falta una entrada.
 
 El [resolver municipal](../../rainmapper_core/mushroom_read_places.py) busca
 coincidencias exactas normalizadas y usa el centro de la envolvente del IGN.
-En caso de ambigüedad pide el código. Las nuevas rutas verifican en ambos
-extremos municipio, código y edición. La [geometría](../../rainmapper_core/mushroom_read_geometry.py)
+En caso de ambigüedad pide el código. Rainmapper devuelve el código, el nombre y la edición.
+El cliente contrasta el nombre o código solicitado. La [geometría](../../rainmapper_core/mushroom_read_geometry.py)
 reutiliza selectivamente las comprobaciones y el centroide de
 `c20d3c6d:rainmapper-app/app/mushroom_mcp_places.py` de `feature/local-llm`.
 Se omiten geometrías inválidas y se informa de la cobertura incompleta.

@@ -1,6 +1,7 @@
 // Mac preview only. Qwen chooses the tool. Coordinates, calendar arithmetic,
 // catalog resolution and execution stay in Rainmapper.
 import {alternatives, places, weekdays, words} from './assistant-demo.js';
+import {recordPeriod} from './assistant-places.js';
 
 export function context(text, lang, state, proposal, selected) {
   const zones = proposal ? [] : alternatives(state).map(zone => Number(zone.km.toFixed(2)));
@@ -11,6 +12,38 @@ export function context(text, lang, state, proposal, selected) {
 }
 
 const species = ['camagrocs','rovellons','ceps'];
+
+// Only the last verified filters live in the panel. A follow-up sends a fresh
+// question, never cached observations, generated text or a session identifier.
+export function fieldQuestion(input, scope) {
+  const text = words(input);
+  const period = text.match(/^y (?:en |durante )?(?:los )?(?:ultimos )?(\d+) dias?$/);
+  const distance = text.match(/^y (?:a |en |en un radio de )?(\d+) (?:km|kilometros)$/);
+  const variable = text.match(/^y (?:las? |los )?(heladas|lluvia|dias con lluvia)$/);
+  const alternative = /^(?:y )?(?:dame |propon |tienes )?(?:otra (?:hipotesis|explicacion)|una (?:hipotesis|explicacion) alternativa)$/.test(text);
+  if (!period && !distance && !variable && !alternative) return input;
+  if (!scope || (distance && !scope.municipio)) return null;
+  const days = period ? Number(period[1]) : scope.dias;
+  const km = distance ? Number(distance[1]) : scope.radio_km;
+  if ((period && (!days || days > 30)) || (distance && (!km || km > 200))) return null;
+  const target = scope.especie || 'las setas de temporada';
+  const area = km ? ' a '+km+' km de '+scope.municipio : '';
+  const interval = days ? ' en los últimos '+days+' días' : '';
+  const focus = variable ? ' de '+variable[1] : '';
+  return '¿Qué condiciones'+focus+' hay para '+target+area+interval+' sin Predictor?'+
+    (alternative ? ' ¿Otra hipótesis?' : '');
+}
+
+function validScope(scope, input) {
+  if (!scope || typeof scope !== 'object' || Array.isArray(scope)) return false;
+  if (('municipio' in scope) !== ('radio_km' in scope)) return false;
+  return Object.entries(scope).every(([key,v]) => {
+    if (key === 'dias' || key === 'radio_km')
+      return Number.isInteger(v) && v >= 1 && v <= (key === 'dias' ? 30 : 200);
+    return ['especie','municipio'].includes(key) && typeof v === 'string' &&
+      v.length <= 64 && !!words(v) && words(input).includes(words(v));
+  });
+}
 const relatives = {hoy:0, avui:0, today:0, manana:1, dema:1, tomorrow:1, 'pasado manana':2, 'dema passat':2};
 function resolveDay(value, today) {
   const day = words(value);
@@ -67,17 +100,66 @@ function search(args, state, today, text) {
   return {next};
 }
 
-export function resolve(plan, input, state, today) {
+// A field search uses the installed catalog and the signed-in Predictor.
+// Never pass it through the demo's sample species, origins or distances.
+function forecastSearch(args, today, text) {
+  const {especie,dia,radio,salida,destino,todas} = args;
+  if (destino || nearby.test(text) || !!radio !== !!salida || (!radio && kmUnit.test(text)))
+    return {error:'forecastArea'};
+  if (todas ? especie : !especie || !text.includes(words(especie))) return {error:'forecastSpecies'};
+  const date = dia && resolveDay(dia,today);
+  if (!date || !text.includes(words(dia))) return {error:'whichDay'};
+  const params = {date};
+  if (!todas && !['setas','bolets','mushrooms'].includes(words(especie))) params.species = especie;
+  if (radio) {
+    const radius = Number(radio.split(' ')[0]);
+    if (!/^\d+ km$/.test(radio) || radius < 1 || radius > 200 || !text.includes(words(salida)))
+      return {error:'forecastArea'};
+    Object.assign(params,{place:salida,radius});
+  }
+  return {mapCommand:{kind:'forecast',params}};
+}
+
+export function resolve(plan, input, state, today, field = false) {
   const {tool, args} = plan || {};
   if (!args || typeof args !== 'object' || Array.isArray(args)) return ambiguous;
   const text = words(input);
   const keys = Object.keys(args);
-  if (tool === 'aclarar') return {error:args.motivo === 'fuera' ? 'scope' :
+  if (tool === 'mostrar_registros') {
+    const {mes,anio,...scope} = args;
+    const period = recordPeriod(input,mes,anio);
+    if (!period || !scope.especie || 'dias' in scope || !validScope(scope,input))
+      return {error:'whichFilters'};
+    const params = {species:scope.especie,...period};
+    if (scope.municipio) Object.assign(params,{place:scope.municipio,radius:scope.radio_km});
+    return {mapCommand:{kind:'records',params,one:false}};
+  }
+  if (tool === 'lectura') {
+    let recordScope;
+    if ('registro' in args) {
+      if (!args.registro || typeof args.registro !== 'object' || 'consulta' in args) return ambiguous;
+      const {anio,...scope} = args.registro;
+      if (!scope.especie || 'dias' in scope || !validScope(scope,input) ||
+          (anio !== undefined && (!Number.isInteger(anio) || anio < 1900 || anio > 2100))) return ambiguous;
+      const params = {species:scope.especie};
+      if (anio) params.year = anio;
+      if (scope.municipio) Object.assign(params,{place:scope.municipio,radius:scope.radio_km});
+      recordScope = {kind:'records',params,one:true};
+    }
+    if (keys.some(key => !['texto','analisis','consulta','registro'].includes(key)) ||
+        ('consulta' in args && !validScope(args.consulta,input)) ||
+        ('analisis' in args && (typeof args.analisis !== 'string' || args.analisis.length > 620)) ||
+        typeof args.texto !== 'string' || !args.texto.trim() ||
+        args.texto.length > 1100 || state.origin || state.searching) return ambiguous;
+    return {evidence:args.texto,...(args.analisis ? {analysis:args.analisis} : {}),
+      ...(args.consulta ? {scope:args.consulta} : {}),...(recordScope ? {recordScope} : {})};
+  }
+  if (tool === 'aclarar') return {error:args.motivo === 'filtros' ? 'whichFilters' : args.motivo === 'fuera' ? 'scope' :
     args.motivo === 'ubicacion' ? 'choose' : 'unclear'};
   if (tool === 'buscar') {
-    if (!keys.every(k => ['salida','destino','especie','dia','radio'].includes(k) &&
+    if (!keys.every(k => k === 'todas' ? field && args[k] === true : ['salida','destino','especie','dia','radio'].includes(k) &&
       typeof args[k] === 'string' && args[k].trim())) return ambiguous;
-    return search(args,state,today,text);
+    return field ? forecastSearch(args,today,text) : search(args,state,today,text);
   }
   if (kmUnit.test(text) || nearby.test(text)) return ambiguous;
   if (['enfocar','comparar'].includes(tool) && !alternatives(state).length) return {error:'empty'};
@@ -104,13 +186,88 @@ export function resolve(plan, input, state, today) {
   }
 }
 
-export async function ask(data, signal) {
-  const response = await fetch('/assistant-preview/interpret', {
+function request(path, options) {
+  return globalThis.RAINMAPPER_CONFIG?.predictionMap?.assistantField === true
+    ? authFetch(path, options) : fetch(path, options);
+}
+
+export async function suggestSpecies(species, signal) {
+  const response = await request('/assistant-preview/suggest-species', {
+    method:'POST', cache:'no-store', credentials:'omit', redirect:'error', signal,
+    headers:{'Content-Type':'application/json'}, body:JSON.stringify({species})
+  });
+  if ([401,403].includes(response.status)) throw Error('mapAccess');
+  if (!response.ok) return null;
+  const {suggestion} = await response.json();
+  const valid = value => typeof value === 'string' && value.trim() && value.length <= 100;
+  if (!valid(suggestion?.scientific) || !Array.isArray(suggestion.names) ||
+      !suggestion.names.length || suggestion.names.length > 2 || !suggestion.names.every(valid)) return null;
+  return suggestion;
+}
+
+export function warmup() {
+  // Best effort only. Opening the panel never sends a turn or waits for Qwen.
+  request('/assistant-preview/warmup', {method:'POST', cache:'no-store', credentials:'omit',
+    redirect:'error', headers:{'Content-Type':'application/json'}}).catch(() => {});
+}
+
+// The first line is the authorized map read. An optional second line is text only.
+export async function forecastStream(response) {
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  async function line(limit, first, buffer = '') {
+    while (true) {
+      const {value,done} = await reader.read();
+      if (done) {
+        if (first) throw Error('mapMissing');
+        return JSON.parse(buffer);
+      }
+      buffer += value;
+      if (buffer.length > limit) throw Error('mapMissing');
+      const end = buffer.indexOf('\n');
+      if (first && end >= 0) return [JSON.parse(buffer.slice(0,end)),buffer.slice(end+1)];
+    }
+  }
+  try {
+    const [{result},tail] = await line(12288,true);
+    if (result?.consulta !== 'forecast') throw Error('mapMissing');
+    const analysis = line(4096,false,tail).then(({analysis}) =>
+      typeof analysis === 'string' && analysis.length <= 620 ? analysis : ''
+    ).catch(()=>'').finally(()=>reader.cancel().catch(()=>{}));
+    return {...result,analysis};
+  } catch (error) {
+    reader.cancel().catch(()=>{});
+    throw error;
+  }
+}
+
+export async function ask(data, signal, progress) {
+  const response = await request('/assistant-preview/interpret', {
     method:'POST', cache:'no-store', credentials:'omit', redirect:'error', signal,
     headers:{'Content-Type':'application/json'}, body:JSON.stringify(data),
   });
   if (response.status === 429) return {error:'busy'};
   if (response.status === 422) return ambiguous;
   if (!response.ok) return {error:'offline'};
+  if (response.headers.get('Content-Type') === 'application/x-ndjson') {
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '', evidence;
+    try {
+      while (true) {
+        const {value,done} = await reader.read();
+        if (done) break;
+        buffer += value;
+        if (buffer.length > 4096) throw Error('Oversize turn');
+        const end = buffer.indexOf('\n');
+        if (end < 0 || evidence) continue;
+        evidence = JSON.parse(buffer.slice(0,end)).evidence;
+        if (typeof evidence !== 'string' || !evidence.trim() || evidence.length > 1100) return ambiguous;
+        buffer = buffer.slice(end+1);
+        progress(evidence);
+      }
+      const reply = JSON.parse(buffer);
+      if (reply.error) return reply;
+      return reply.plan?.tool === 'lectura' && reply.plan.args?.texto === evidence ? reply : ambiguous;
+    } finally { reader.cancel().catch(()=>{}); }
+  }
   return response.json();
 }

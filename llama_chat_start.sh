@@ -3,9 +3,9 @@ set -euo pipefail
 
 CDPATH='' cd -- "$(dirname "$0")"
 
-# Without arguments, use the Mac's setup for Rainmapper and Home Assistant.
+# Finder and the no-argument shortcut use the local Rainmapper data copy.
 if [ "$#" -eq 0 ]; then
-    set -- --vision --ui-mcp-proxy
+    set -- --vision --ui-mcp-proxy --local
 fi
 
 exec .venv/bin/python -B -m assistant.map.llama_chat "$@"

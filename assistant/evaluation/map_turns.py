@@ -5,6 +5,7 @@ from statistics import median
 import time
 
 from assistant.map.interpret import interpret
+from .map_fields import summarize
 from .qwen4_cases import cases
 from .qwen4_short import probes
 
@@ -13,6 +14,7 @@ def run():
     elapsed, sizes, failures = [], [], []
     counts = Counter()
     by_lang = {}
+    first_searches = []
     actions = {"buscar": "buscar", "explicar": "explicar", "otro": "aclarar"}
 
     def turn(text, lang, phase, species=None, radius=30):
@@ -34,6 +36,9 @@ def run():
             row = by_lang.setdefault(lang, Counter())
             plan = turn(t["question"], "ca" if lang == "ca" else "es", phase, species, radius)
             expected = actions[t["expected"]["intencion"]]
+            # Later turns describe deltas, whereas their labels describe cumulative state.
+            if i == 0 and expected == "buscar":
+                first_searches.append((case, plan))
             correct = plan.get("tool") == expected
             for tally in (counts, row):
                 tally.update(total=1, valid=int(bool(plan)), intent=int(correct))
@@ -65,7 +70,8 @@ def run():
         short.append(plan == {"tool": "buscar", "args": {key: city}})
     print(json.dumps(dict(main=counts, by_language=by_lang, misses=failures, short=short,
                           median_s=round(median(elapsed), 2), max_s=round(max(elapsed), 2),
-                          max_bytes=list(map(max, zip(*sizes)))), indent=2))
+                          max_bytes=list(map(max, zip(*sizes))),
+                          first_searches=summarize(first_searches)), indent=2))
 
 
 if __name__ == "__main__":

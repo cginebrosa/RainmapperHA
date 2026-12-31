@@ -19,6 +19,12 @@ def key(text):
     return " ".join("".join(c for c in text if not unicodedata.combining(c)).split())
 
 
+def valid_lookup(value):
+    """Allow official bilingual names and grouped scientific names."""
+    return isinstance(value, str) and len(value) <= 100 and bool(
+        re.fullmatch(r"[\w .,'’·()ºª&+-]+(?: / [\w .,'’·()ºª&+-]+)?", value) and value.strip())
+
+
 def municipality(name):
     """Use only the official name, code and extent, never a private site's coordinates."""
     target = key(name)

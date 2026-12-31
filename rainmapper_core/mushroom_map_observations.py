@@ -172,6 +172,20 @@ def snapshot():
         species_names = {r['species_id']: _string(r.get('scientific_name') or r['species_id']) for r in profiles if isinstance(r, dict) and r.get('species_id')}
         areas = {r['area_id']: _string(r.get('name')) for r in sites.get('areas', [])}
         micros = {r['micro_area_id']: (_string(r.get('name')), areas.get(r.get('area_id'), '')) for r in sites.get('micro_areas', [])}
+        # Keep only references to active areas and the small habitat projection.
+        # Never retain shapes or notes in the assistant's index.
+        active = {r['area_id']: areas[r['area_id']] for r in sites.get('areas', [])
+                  if not r.get('archived') and areas[r['area_id']]}
+        habitats = {}
+        for site in sites.get('micro_areas', []):
+            if site.get('archived') or site.get('area_id') not in active:
+                continue
+            eco = site.get('ecology') or {}
+            altitude = site.get('altitude') or {}
+            habitats[site['micro_area_id']] = dict(
+                area_id=site['area_id'], area=active[site['area_id']],
+                point=site.get('representative_location'), low=altitude.get('min_m'), high=altitude.get('max_m'),
+                hosts=tuple(eco.get('host_ids') or ()), forest=tuple(eco.get('forest_type_ids') or ()))
         labels = {key: {r['id']: _label(r) for r in catalogs.get(key, [])} for key in ('host_taxa', 'forest_types', 'observation_flush_abundance')}
         records, by_species, counts, favorable_counts = {}, {}, {}, {}
         for row in source:
@@ -189,6 +203,7 @@ def snapshot():
             meters = altitude.get('meters') if isinstance(altitude, dict) else None
             meters = meters if type(meters) in (int, float) and math.isfinite(meters) else None
             record = {'id': oid, 'species_id': sid, 'date': _string(row.get('observed_at'), 32),
+                      'habitat': habitats.get(row.get('micro_area_id')),
                       'altitude_m': meters,
                       'coordinates': _coordinates(row), 'uncertainty': _uncertainty(row), 'area': area, 'microarea': micro,
                       'abundance': _string(row.get('flush_abundance'), 128),
@@ -204,6 +219,7 @@ def snapshot():
             raise ObservationError('observations_changed', 409)
         _cache = {'signature': signature, 'revision': hashlib.sha256(repr(signature).encode()).hexdigest()[:24],
                   'records': records, 'points': by_species, 'counts': counts, 'names': species_names, 'labels': labels,
+                  'habitats': habitats,
                   'abundance_favorable': abundance_favorable, 'favorable_counts': favorable_counts}
         return _cache
 

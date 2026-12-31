@@ -33,34 +33,59 @@ body.auth-open .ma-root, body.settings-open .ma-root {display: none}
   border: 1px solid #b4cdd0; background: #f6faf9;
 }
 .ma-root header, .ma-voice, .ma-row, .ma-root form {display: flex; align-items: center; gap: 6px}
-.ma-root header {padding: 9px 10px 9px 16px; background: #10373e; color: #fff; flex-wrap: wrap}
-.ma-root header strong {font-size: 16px}
+.ma-root header {flex-shrink: 0; padding: 5px 10px 5px 14px; background: #10373e; color: #fff; flex-wrap: wrap}
+.ma-root header strong {font-size: 14px}
+.ma-field header select:disabled, .ma-field [data-label="intro"] {display: none}
+.ma-field header [data-id="reset"] {margin-left: auto}
 .ma-root header small {background: #ffdf9a; color: #57380a; border-radius: 6px; padding: 3px 6px; font-size: 11px; font-weight: 750}
 .ma-root header button, .ma-root header select {border: none; background: transparent; padding: 4px; color: #fff}
 .ma-root header button:hover, .ma-root header select {background: #2a5057}
 .ma-root header select {margin-left: auto; font-size: 13px}
 .ma-root header option {color: var(--ink); background: white}
 .ma-body, .ma-root footer {display: grid; gap: 10px; padding: 14px 16px}
-.ma-body {min-height: 108px; overflow-y: auto; overscroll-behavior: contain}
-.ma-body strong {font-size: 17px}
-.ma-body p {color: #3b5860; margin-top: 4px; line-height: 1.45; font-size: 14px}
+.ma-body {min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start; font-size: 13px}
+.ma-body strong {font-size: 15px}
+.ma-reply [data-id="summary"] + [data-id="analysis"] {margin-top: 10px}
+.ma-body p {color: #3b5860; margin: 4px 0 0; line-height: 1.45; font-size: 13px}
 .ma-root small, .ma-position {font-size: 12px; color: #476169}
 .ma-root .ma-question {display: block; justify-self: end; border: none; max-width: 92%; background: #dcf2ef; font-weight: 500; text-align: left; overflow-wrap: anywhere}
 .ma-row {flex-wrap: wrap}
+.ma-root [data-id="destinations"] {display:grid; gap:6px}
+.ma-root [data-id="destinations"]:empty {display:none}
+.ma-root [data-id="destinations"] button {min-height:44px;text-align:left;justify-content:start;overflow-wrap:anywhere}
+.ma-destination {padding:8px 18px 4px 4px;color:#18364a;font:14px/1.45 system-ui;overflow-wrap:anywhere}
+.ma-destination a {display:inline-flex;align-items:center;min-height:44px;color:#006d68;font-weight:650}
 .ma-row:empty, .ma-root [data-id="notice"]:empty {display: none}
 .ma-root [data-id="sample"], .ma-root [data-id="cards"] button {color: var(--teal); border-color: #8bcac1; flex: 1}
 .ma-root [data-id="navigation"] button, .ma-voice button {color: var(--teal); background: transparent; padding: 4px 2px; border: none; min-height: 32px}
 .ma-root [data-id="back"] {margin-left: auto}
-.ma-root footer {background: white; border-top: 1px solid #d6e4e6; gap: 6px; padding-block: 10px; flex-shrink: 0}
-.ma-root form {min-width: 0; display: grid; grid-template-columns: 42px minmax(0,1fr) 42px}
-.ma-root form button {height: 42px; padding: 5px}
-.ma-root input[type="text"] {width: 100%; padding: 9px; font-size: 16px; border: 1px solid #b1c7cc; border-radius: 10px; color: var(--ink); background: #fff}
+.ma-root footer {background: white; border-top: 1px solid #d6e4e6; gap: 6px; padding-block: 10px; flex-shrink: 0; font-size: 13px}
+.ma-meta {display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap}
+.ma-root .ma-meta small {font-size: 11px}
+.ma-root form {min-width: 0; display: grid; grid-template-columns: 44px minmax(0,1fr) 44px}
+.ma-root form button {height: 44px; padding: 5px}
+.ma-root textarea {
+  grid-column: 1/-1; grid-row: 1; box-sizing: border-box; display: block;
+  width: 100%; min-width: 0; min-height: 4.2em; max-height: 10em;
+  padding: 9px 10px; border: 1px solid #9db8be; border-radius: 10px;
+  font: 400 14px/1.4 system-ui, sans-serif; color: var(--ink); background: white;
+  resize: none; overflow-y: auto; overflow-wrap: anywhere; white-space: pre-wrap;
+  -webkit-user-select: text; user-select: text;
+}
+/* Keep a 16px input on iOS to avoid focus zoom, rendered at 14px. */
+@supports (-webkit-touch-callout: none) {
+  .ma-root textarea {
+    font-size: 16px; width: calc(100% * 8 / 7); max-width: none;
+    transform-origin: top left; transform: scale(.875);
+    margin-bottom: calc(var(--editor-height, 4.2em) * -.125);
+  }
+}
 .ma-root [data-id="notice"] {color: #6a410a; font-weight: 600}
 .ma-root [data-id="mic"] {background: #daf5ef; color: #06594f}
 .ma-root [data-id="mic"][aria-pressed="true"] {background: #a42b42; color: white}
 .ma-root .ma-primary, .ma-root [data-id="cards"] [aria-pressed="true"] {background: var(--teal); color: #fff}
-.ma-voice {justify-content: space-between}
-.ma-voice label {display:flex; align-items:center; font-size: 13px; gap: 4px; cursor:pointer}
+.ma-voice {justify-content: space-evenly; font-size: 12px}
+.ma-voice label {display:flex; align-items:center; min-height: 40px; gap: 4px; cursor:pointer}
 .ma-voice input {accent-color: var(--teal); width: 18px; height: 18px}
 .ma-marker {
   display: grid; place-items: center; width: 34px; height: 34px; border: 2px solid white;
@@ -78,13 +103,19 @@ body.auth-open .ma-root, body.settings-open .ma-root {display: none}
     inset: auto 6px max(6px, var(--ma-inset), env(safe-area-inset-bottom)) 6px;
     width:auto; max-height:min(65%, calc(100% - 10px - var(--ma-inset)));
   }
-  .ma-body {padding: 10px 12px; gap: 7px}
-  .ma-root header {padding: 5px 8px 5px 12px; gap: 3px}
-  .ma-root header button {min-width: 32px}
-  .ma-root footer {padding: 9px 12px}
+  .ma-body {padding: 8px 10px; gap: 6px}
+  .ma-root header {padding: 3px 6px 3px 10px; gap: 3px}
+  .ma-root header small {font-size: 10px}
+  .ma-field .ma-welcome .ma-reply, .ma-field [data-id="sample"] {display: none}
+  .ma-root footer {padding: 8px 10px}
+  .ma-root:has(textarea:focus) .ma-meta {display: none}
   .ma-root [data-id="origins"] button {font-size:13px; padding:6px}
   .ma-root [data-id="cards"] button {padding:6px 4px}
   .ma-root:has([data-id="input"]:focus) #assistant-panel {max-height: calc(100% - 8px - var(--ma-inset))}
+}
+@media (max-width: 365px) {
+  .ma-voice button {font-size: 0; gap: 0}
+  .ma-root header button {min-width: 32px}
 }
 @media (max-height:500px) {
   #assistant-panel {inset: 5px 50px auto auto; width: min(368px,calc(100% - 58px)); max-height: calc(100% - 10px - var(--ma-inset))}

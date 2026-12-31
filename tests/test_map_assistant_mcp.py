@@ -42,6 +42,10 @@ class ReadTests(unittest.TestCase):
         row = dict(observation_id="oid", species_id="sp", observer={"name": "private name"},
                    location={"lat": 41, "lon": 2}, observed_at="2026-01-01")
         (root/"mushroom_observations.json").write_text(json.dumps({"observations": [row]}))
+        profile = dict(species_id="cantharellus_lutescens", scientific_name="Cantharellus lutescens",
+                       common_names=["Camagroc"], phenology=dict(main_months=[11], secondary_months=[]))
+        (root/"mushroom_profiles.json").write_text(json.dumps({"species_profiles": [profile]}))
+        (root/"mushroom_reference_catalogs.json").write_text(json.dumps({"catalogs": {}}))
         self.routes = []
 
     def dispatch(self, method, path, body="", headers=None):
@@ -158,25 +162,91 @@ class ReadTests(unittest.TestCase):
         (root/"mushroom_reference_catalogs.json").write_text(json.dumps({"catalogs": {
             "observation_flush_abundance": [{"id": "scarce", "prediction_favorable": 1}]}}))
         self.enroll()
-        origin = dict(municipio="Centro", lat=41, lon=2, referencia="IGN")
-        with patch.object(queries, "municipality", return_value=origin):
+        origin = dict(municipio="Centro", lat=41, lon=2, referencia="IGN", codigo_ign="01234567890", edicion="2026")
+        with patch.object(reads, "municipality", return_value=origin):
             payload = queries.records("camagrocs", "Centro", 10, 2025, 11, True)
-        self.assertEqual(self.routes[-3][1], api.SPECIES)
-        self.assertTrue(self.routes[-2][1].startswith(api.POINTS+"?"))
-        self.assertTrue(self.routes[-1][1].startswith(api.DETAIL+"?"))
+            raw = reads.project("records", dict(species="camagrocs", place="Centro", radius="10", detail="1"))
+            self.assertNotRegex(json.dumps(raw), "secret|private|41.0001|coordinates|observer|has_photo")
+        self.assertTrue(self.routes[-1][1].startswith(api.RECORDS+"?"))
         self.assertEqual(payload["favorables"], 1)
         self.assertEqual(payload["sin_posicion_excluidas_antes_de_filtrar"], 1)
         self.assertEqual(payload["por_mes"], {11: 1})
         self.assertEqual(payload["habitat_del_primer_registro_mostrado"]["hospedadores"], ["pinus"])
         self.assertNotRegex(json.dumps(payload), "secret|private|41.0001|coordinates|observer|has_photo")
         self.assertEqual(queries.records("camagroc", anio=2024)["registros"], 0)
+        self.assertEqual(queries.summary(anio=2025, mes=11)["total_observaciones"], 3)
+        with patch.object(reads, "municipality", return_value=origin):
+            filtered = queries.summary("Centro", 10, 2025, 11)
+            dated = queries.summary("Centro", 10, 2025, 11, fechas=True)
+            self.assertEqual(dated["fechas_recientes"], ["2025-11-10"])
+            self.assertFalse(dated["hay_mas_fechas"])
+            self.assertEqual(dated["sin_posicion_excluidas"], 1)
+            self.assertEqual(dated["total_observaciones"], 1)
+            self.assertNotIn("especies", dated)
+            last = queries.records("camagrocs", "Centro", 10, 2025, 11, True, True)
+            self.assertEqual(last["ultima_observacion"]["fecha"], "2025-11-10")
+            self.assertNotIn("fichas", last)
+            self.assertEqual(last["radio_km_linea_recta"], 10)
+        self.assertIsNone(queries.records("camagrocs", anio=2024, ultima=True)["ultima_observacion"])
+        self.assertEqual(queries.summary(anio=2024, fechas=True)["fechas_recientes"], [])
+        self.assertEqual(filtered["total_observaciones"], 1)
+        self.assertEqual(filtered["sin_posicion_excluidas"], 1)
+        self.assertEqual(filtered["especies"][0]["favorables"], 1)
+        self.assertNotRegex(json.dumps(filtered), "secret|private|41.0001|coordinates|observer|has_photo")
         self.user["can_use_observations_map"] = "false"
         self.assertFalse(queries.run(queries.records, "camagrocs")["ok"])
+        self.assertFalse(queries.run(queries.summary, "", 0, 2025)["ok"])
+        self.assertFalse(queries.run(queries.summary, "", 0, 2025, 0, True)["ok"])
+
+    def test_calendar_uses_the_editable_ha_profile_and_server_date(self):
+        self.enroll()
+        self.enterContext(patch.object(reads, "calendar", return_value=(date(2026, 12, 31), "Europe/Madrid")))
+        path = api.SESSION.parent/"mushroom_profiles.json"
+        def publish(month):
+            row = dict(species_id="boletus_edulis", scientific_name="Boletus edulis",
+                       common_names=["Cep"], phenology=dict(main_months=[month], secondary_months=[12]),
+                       private_field="secret")
+            path.write_text(json.dumps({"species_profiles": [row]}))
+        publish(1)
+        result = queries.seasons(fecha="demà")
+        self.assertEqual(result["fecha"], "2027-01-01")
+        self.assertEqual(result["principal"], [{"nombre": "Cep", "especie": "Boletus edulis"}])
+        self.assertNotIn("secret", json.dumps(result))
+        self.assertEqual(queries.seasons("ceps", fecha="hoy")["temporada"], "secundaria")
+        publish(4)
+        self.assertEqual(queries.seasons("ceps", mes=1)["temporada"], "fuera_de_temporada")
+        self.assertEqual(queries.seasons("ceps")["meses_principales"], [4])
+        self.assertFalse(queries.run(queries.seasons, "", 12, "mañana")["ok"])
+        publish(13)
+        self.assertFalse(queries.run(queries.seasons)["ok"])
+        self.devices.clear()
+        self.assertFalse(queries.run(queries.seasons, "", 1)["ok"])
+
+    def test_only_installed_profiles_catalogs_and_places(self):
+        self.enroll()
+        root = api.SESSION.parent
+        path = root/"mushroom_profiles.json"
+        doc = json.loads(path.read_bytes())
+        row = doc["species_profiles"][0]
+        row.update(common_names=["Prueba local"], ecology={"host_affinities": [{"id":"xx", "relationship":"primary"}]})
+        path.write_text(json.dumps(doc))
+        refs = root/"mushroom_reference_catalogs.json"
+        for name in ("Árbol A", "Árbol B"):
+            refs.write_text(json.dumps({"catalogs":{"host_taxa":[{"id":"xx", "scientific_name":name}]}}))
+            self.assertEqual(queries.seasons("Prueba local")["hospedadores_principales"], [name])
+        self.assertFalse(queries.run(queries.seasons, "ceps")["ok"])
+        refs.rename(root/"absent.json")
+        self.assertFalse(queries.run(queries.seasons, "Prueba local")["ok"])
+        path.rename(root/"other.json")
+        self.assertFalse(queries.run(queries.seasons)["ok"])
+        with patch.object(reads, "municipality", return_value=dict(municipio="Ager", codigo_ign="01234567890",
+                          edicion="2026", lat=41, lon=2, referencia="Centro", fuente="IGN")):
+            self.assertEqual(queries.municipality("Àger")["lat"], 41)
+            self.assertFalse(queries.run(queries.municipality, "Vic")["ok"])
 
     def test_typed_queries_use_authorized_handler_and_recheck_grants(self):
         self.enroll()
         place = dict(municipio="Centro", codigo_ign="01234567890", edicion="2026")
-        self.enterContext(patch.object(queries, "municipality", return_value=place))
         self.enterContext(patch.object(reads, "municipality", return_value=place))
         self.enterContext(patch.object(reads, "calendar", return_value=(date(2026, 12, 9), "Europe/Madrid")))
         weather = self.enterContext(patch.object(reads, "weather", return_value={
@@ -193,7 +263,8 @@ class ReadTests(unittest.TestCase):
         forecast.assert_called_once_with(date(2026, 12, 9), date(2026, 12, 10), "cantharellus_lutescens", place, 30)
         self.user.update(can_use_observations_map="false")
         self.assertFalse(queries.run(queries.forecast, "Centro", 30, "mañana")["ok"])
-        self.assertEqual(self.routes[-1], ("GET", api.STATUS))
+        self.assertTrue(self.routes[-1][1].startswith(api.FORECAST+"?"))
+        forecast.assert_called_once()
 
     def test_request_budget_unknown_parameter_and_old_version(self):
         self.enroll()

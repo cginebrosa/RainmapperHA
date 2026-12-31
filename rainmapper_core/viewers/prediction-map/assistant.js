@@ -1,6 +1,7 @@
-import {initial, interpret, alternatives, calendar, locationProposal, GPS_AGE, ring} from './assistant-demo.js';
+import {initial, interpret, alternatives, calendar, locationProposal, GPS_AGE, ring, words} from './assistant-demo.js';
 import {record, localVoice, locale} from './assistant-voice.js';
 import {label} from './assistant-labels.js';
+import {locationCommand, habitatCommand, destinations, areaCard, monthName, calendarQuestion} from './assistant-places.js';
 
 const icons = {
   title:'<path d="M5 18l-2 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4z"/><path d="M8 10v2m4-5v7m4-5v3"/>',
@@ -21,6 +22,7 @@ export function createAssistant(bridge) {
   const {map} = bridge, host = map.getContainer().parentElement;
   const root = document.createElement('div');
   root.className = 'ma-root';
+  root.classList.toggle('ma-field',!!bridge.field);
   // Static template only. All user, transcript and place data use textContent.
   root.innerHTML = `
     <button id="assistant-toggle" data-id="toggle" aria-controls="assistant-panel" aria-expanded="false">
@@ -35,10 +37,12 @@ export function createAssistant(bridge) {
       <div class="ma-body" data-id="body">
         <button data-id="last" class="ma-question" dir="auto" hidden></button>
         <div class="ma-reply" aria-live="polite" aria-atomic="true">
+          <div data-id="analysis" hidden><strong>Interpretación de Qwen</strong><p data-id="insight"></p></div>
           <strong data-id="answer"></strong><p data-id="summary"></p>
         </div>
         <button data-id="sample" data-label="sample"></button>
         <div data-id="cards" class="ma-row"></div>
+        <div data-id="destinations"></div>
         <div data-id="navigation" class="ma-row">
           <button data-id="fit" data-label="view"></button><button data-id="back" data-label="back"></button>
         </div>
@@ -51,7 +55,6 @@ export function createAssistant(bridge) {
         <small data-label="intro"></small>
       </div>
       <footer>
-        <small data-id="engine" hidden></small>
         <div data-id="notice" role="status"></div>
         <div class="ma-row" data-id="confirmation">
           <button data-id="accept" class="ma-primary" data-label="accept"></button>
@@ -59,14 +62,17 @@ export function createAssistant(bridge) {
         </div>
         <form data-id="form">
           <button type="button" data-id="mic"></button>
-          <input data-id="input" type="text" autocomplete="off" spellcheck="false" maxlength="320" required>
+          <textarea data-id="input" rows="2" enterkeyhint="send" autocomplete="off" spellcheck="false" maxlength="320" required></textarea>
+          <div class="ma-voice">
+            <button type="button" data-id="read"></button>
+            <label><input data-id="auto" type="checkbox"><span data-label="auto"></span></label>
+          </div>
           <button type="submit" class="ma-primary" data-id="send"></button>
         </form>
-        <div class="ma-voice">
-          <button data-id="read"></button>
-          <label><input data-id="auto" type="checkbox"><span data-label="auto"></span></label>
+        <div class="ma-meta">
+          <small data-id="engine" hidden></small>
+          <small data-id="voice"></small>
         </div>
-        <small data-id="voice"></small>
       </footer>
     </section>`;
   host.append(root);
@@ -77,10 +83,48 @@ export function createAssistant(bridge) {
   let markers = [], take = null, speech = null, voicePhase = '', dictated = false;
   let playbackNotice = '', waitingForVoice = null;
   let pendingTurn = null, resultNote = '', toolLabel = '';
-  let language = bridge.language(), manualLanguage = false;
-  const t = key => label(language,key);
+  let language = bridge.field ? 'es' : bridge.language(), manualLanguage = false;
+  if (bridge.field) lang.disabled = true;
+  let evidence = '', insight = '', fieldScope = null;
+  let mapped = null, closeDestination = null, recordScope = null;
+  let forecastController = null;
+  let awaitingYear = null;
+  let awaitingSpecies = null;
+  const fieldLabels = {
+    demo:'Copia del Mac',
+    write:'Escribe o dicta tu pregunta…',
+    review:'Revisa y envía.',
+    intro:'Datos de la copia local. El GPS marca tu posición. Para filtrar indica municipio y radio.',
+    sample:'Muéstrame la última observación de níscalos',
+    example:'Prueba «Muéstrame las zonas favorables del Predictor para rovellones».',
+    hint:'Pregunta por observaciones, condiciones o zonas del Predictor.',
+    forecastSpecies:'¿Qué especie quieres buscar? También puedes pedir «setas» para consultar todas.',
+    forecastArea:'¿Desde qué municipio y en qué radio de 1 a 200 km quieres buscar?',
+  };
+  const t = key => (bridge.field && fieldLabels[key]) || label(language,key);
   const eventScope = new AbortController();
   const listen = (target, type, fn) => target?.addEventListener(type, fn, {signal:eventScope.signal});
+
+  function sizeEditor() {
+    if (!input.clientWidth) return;
+    const scroll = input.scrollTop;
+    input.style.height = 'auto';
+    const border = input.offsetHeight - input.clientHeight;
+    input.style.height = (input.scrollHeight + border)+'px';
+    input.style.setProperty('--editor-height',input.offsetHeight+'px');
+    input.scrollTop = scroll;
+  }
+  function setDraft(value) {
+    input.value = value;
+    input.scrollTop = 0;
+    sizeEditor();
+  }
+  listen(input,'input',sizeEditor);
+  listen(input,'keydown',event => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    el('form').requestSubmit();
+  });
 
   function tool(name, key, glyph = key, caption = false) {
     const button = el(name);
@@ -128,7 +172,7 @@ export function createAssistant(bridge) {
     const voice = localVoice(language);
     if (!voice) return playbackError('noVoice');
     const origin = proposal || state.origin;
-    const text = [t('demo'),el('answer').textContent,el('summary').textContent,
+    const text = [t('demo'),insight,el('answer').textContent,el('summary').textContent,mapped?.analysis,
       origin?.name || (origin && t(origin.source)),proposal?.warning && t(proposal.warning),
       origin?.accuracy > 100 && t('approx'),
       ...Array.from(el('cards').children, card => card.textContent)].filter(Boolean).join('. ');
@@ -169,6 +213,18 @@ export function createAssistant(bridge) {
   }
   function cancel() {
     revision++;
+    forecastController?.abort();
+    forecastController = null;
+    closeDestination?.();
+    closeDestination = mapped = recordScope = null;
+    awaitingYear = null;
+    awaitingSpecies = null;
+    fieldScope = null;
+    if (evidence) {
+      insight = evidence = last = '';
+      render();
+    }
+    if (el('destinations').childElementCount) render();
     pendingTurn?.abort();
     pendingTurn = null;
     playbackNotice = '';
@@ -186,7 +242,15 @@ export function createAssistant(bridge) {
   function mic() {
     if (take) return take.finish();
     const pending = proposal;
+    const pendingYear = awaitingYear;
+    const pendingSpecies = awaitingSpecies;
+    const previousScope = fieldScope, previousRecords = recordScope, previousMap = mapped;
     cancel();
+    awaitingYear = pendingYear;
+    awaitingSpecies = pendingSpecies;
+    recordScope = previousRecords;
+    mapped = previousMap;
+    fieldScope = previousScope;
     proposal = pending;
     watchOrigin();
     render();
@@ -204,7 +268,7 @@ export function createAssistant(bridge) {
         if (own !== revision) return;
         take = null;
         voicePhase = '';
-        input.value = text;
+        setDraft(text);
         dictated = true;
         status('review');
       },
@@ -373,6 +437,8 @@ export function createAssistant(bridge) {
 
   function render() {
     clearMap();
+    panel.classList.toggle('ma-welcome',!proposal && !state.searching && !mapped &&
+      !evidence && !awaitingSpecies && !awaitingYear && !resultNote);
     el('last').hidden = !last;
     el('last').textContent = last;
     const origin = proposal || state.origin;
@@ -385,12 +451,73 @@ export function createAssistant(bridge) {
       state.searching ? t('prompt') : t('welcome');
     el('summary').textContent = state.searching ? filters + (origin ? '' : '. '+t('promptHelp')) : t('hint');
     el('sample').hidden = state.searching || !!proposal;
+    if (mapped?.kind === 'forecast') el('summary').after(el('analysis'));
+    else el('answer').before(el('analysis'));
+    el('analysis').hidden = !(mapped?.analysis || insight);
+    el('insight').textContent = mapped?.analysis || insight;
+    if (evidence) {
+      el('answer').textContent = 'Rainmapper · Copia local del Mac';
+      el('summary').textContent = evidence;
+      el('sample').hidden = true;
+    }
     el('position').hidden = !origin;
     el('remove').hidden = !state.origin || !!proposal;
     el('navigation').hidden = !zones.length && !previous;
     el('fit').hidden = !zones.length;
     el('back').hidden = !previous;
     el('cards').replaceChildren();
+    const list = el('destinations');
+    list.replaceChildren();
+    if (awaitingSpecies) {
+      const {names,scientific} = awaitingSpecies.suggestion;
+      el('answer').textContent = '¿Te referías a '+names[0]+'?';
+      el('summary').textContent = [...names.slice(1),scientific].join(' · ');
+      el('sample').hidden = true;
+      const confirm = awaitingSpecies.command.kind === 'forecast' ? 'Sí, consultar el Predictor' : 'Sí, mostrar observaciones';
+      for (const [yes,label] of [[true,confirm],[false,'No, corregir el nombre']]) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.textContent = label;
+        card.onclick = () => confirmSpecies(yes);
+        list.append(card);
+      }
+    } else if (awaitingYear) {
+      const {species,month,place,radius} = awaitingYear.params;
+      el('answer').textContent = '¿De qué año?';
+      el('summary').textContent = [species,monthName(month),place && (radius+' km de '+place)]
+        .filter(Boolean).join(' · ')+'. Puedes escribir o dictar el año.';
+      el('sample').hidden = true;
+      const current = calendar(bridge.timezone()).getUTCFullYear();
+      for (const year of [String(current),String(current-1),null]) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.textContent = year || 'Todos los años';
+        card.onclick = () => selectYear(year);
+        list.append(card);
+      }
+    } else if (mapped) {
+      el('answer').textContent = mapped.kind === 'records' ? 'Observaciones' :
+        mapped.kind === 'forecast' ? 'Predictor' : 'Referencias del mapa';
+      el('summary').textContent = mapped.summary;
+      el('sample').hidden = true;
+      mapped.items.forEach((item,index) => {
+        const card = document.createElement('button');
+        card.textContent = (index+1)+' · '+item.label;
+        card.onclick = () => showDestination(index);
+        list.append(card);
+        const marker = document.createElement('button');
+        marker.className = 'ma-marker ma-saved';
+        marker.title = marker.ariaLabel = card.textContent;
+        marker.textContent = String(index+1);
+        marker.onclick = e => { e.stopPropagation(); showDestination(index); };
+        markers.push(bridge.marker(marker).setLngLat(item.point).addTo(map));
+      });
+    } else if (fieldScope || recordScope) {
+      const card = document.createElement('button');
+      card.textContent = fieldScope ? 'Ver hábitats en el mapa' : 'Ver última observación en el mapa';
+      card.onclick = () => locateResults(fieldScope ? habitatCommand(fieldScope) : recordScope);
+      list.append(card);
+    }
     if (origin && (!panel.hidden || folded)) {
       const details = [originName];
       if (origin.name) details.push(t('town'));
@@ -421,14 +548,192 @@ export function createAssistant(bridge) {
     clearTimeout(expiry);
     if (previous) map.jumpTo(previous);
     previous = null;
-    input.value = last = '';
+    last = '';
+    setDraft('');
     dictated = false;
     commit(initial());
   }
+  function showDestination(index) {
+    if (pendingTurn || take) return;
+    const item = mapped?.items[index];
+    if (!item) return status('empty');
+    closeDestination?.();
+    rememberView();
+    fold(true);
+    map.jumpTo({center:item.point,zoom:Math.max(map.getZoom(),14)});
+    closeDestination = mapped.kind === 'records' ? bridge.showRecord(item,mapped.revision) :
+      bridge.areaPopup(item.point,areaCard(item,mapped.kind));
+  }
+  function selectYear(year) {
+    if (!awaitingYear || pendingTurn || take) return;
+    setDraft(last);
+    const params = {...awaitingYear.params};
+    if (year) params.year = year;
+    return locateResults({...awaitingYear,params});
+  }
+  function showRecords(command,automatic) {
+    if (!command.params.month || command.params.year) return locateResults(command);
+    cancel();
+    state = initial();
+    last = input.value.trim();
+    setDraft('');
+    input.blur();
+    dictated = false;
+    awaitingYear = command;
+    render();
+    el('body').scrollTop = 0;
+    if (automatic) speak();
+  }
+  function confirmSpecies(yes) {
+    if (!awaitingSpecies || pendingTurn || take) return;
+    const {command,suggestion} = awaitingSpecies;
+    setDraft(last);
+    if (!yes) {
+      cancel();
+      input.focus();
+      const start = last.toLowerCase().indexOf(command.params.species.toLowerCase());
+      if (start >= 0) input.setSelectionRange(start,start+command.params.species.length);
+      return;
+    }
+    const params = {...command.params,species:suggestion.scientific};
+    return locateResults({...command,params},false);
+  }
+  async function locateResults(command,allowSuggestion = true) {
+    if (pendingTurn || take || !command) return;
+    const scope = fieldScope;
+    cancel();
+    state = initial();
+    last = input.value.trim();
+    const own = revision, controller = new AbortController();
+    pendingTurn = controller;
+    render();
+    status('mapLoading');
+    let timeout = setTimeout(()=>controller.abort(),15000);
+    try {
+      let data;
+      try {
+        data = await bridge.destinations(command.kind,command.params,controller.signal);
+      } catch (error) {
+        // A failed place lookup is not proof the user was asking for a place.
+        // Retry only an explicit catalogue miss, never access or network errors.
+        if (error.message === 'unknownPlace' && command.kind === 'site' && bridge.field && bridge.qwen &&
+            own === revision && !controller.signal.aborted) {
+          clearTimeout(timeout);
+          pendingTurn = null;
+          return interpretQuestion(last,calendarQuestion(last,calendar(bridge.timezone())),true);
+        }
+        if (error.message !== 'unknownSpecies' || !bridge.field || !allowSuggestion ||
+            !['records','forecast'].includes(command.kind) || own !== revision || controller.signal.aborted) throw error;
+        clearTimeout(timeout);
+        timeout = setTimeout(()=>controller.abort(),28000);
+        status('thinking');
+        const suggestion = await bridge.qwen.suggestSpecies(command.params.species,controller.signal);
+        if (own !== revision || controller.signal.aborted) return;
+        if (!suggestion) throw error;
+        awaitingSpecies = {command,suggestion};
+        const automatic = dictated && el('auto').checked;
+        input.blur();
+        setDraft('');
+        dictated = false;
+        pendingTurn = null;
+        status();
+        render();
+        el('body').scrollTop = 0;
+        if (automatic) speak();
+        return;
+      }
+      if (own !== revision || controller.signal.aborted) return;
+      const result = destinations(command,data);
+      mapped = result;
+      const automatic = dictated && el('auto').checked;
+      if (command.kind === 'forecast' && data.analysis instanceof Promise) {
+        forecastController = controller;
+        const expiry = setTimeout(()=>controller.abort(),30000);
+        data.analysis.then(note => {
+          clearTimeout(expiry);
+          if (forecastController === controller) forecastController = null;
+          if (own !== revision || mapped !== result) return;
+          if (note && !controller.signal.aborted) {
+            result.analysis = note;
+            // Append prose without rebuilding the active map, cards or first reading.
+            el('insight').textContent = note;
+            el('analysis').hidden = false;
+          }
+          if (automatic && !folded && !speech) speak();
+        });
+      }
+      if (command.kind === 'conditions') fieldScope = scope;
+      if (command.kind === 'records') recordScope = {...command,one:true};
+      input.blur();
+      setDraft('');
+      dictated = false;
+      pendingTurn = null;
+      status();
+      render();
+      el('body').scrollTop = 0;
+      if (!result.items.length) {
+        if (automatic && !forecastController) speak();
+        return;
+      }
+      if (result.items.length === 1) return showDestination(0);
+      rememberView();
+      const xs = result.items.map(item=>item.point[0]), ys = result.items.map(item=>item.point[1]);
+      map.fitBounds([Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],
+        {padding:padding(),maxZoom:14,duration:0});
+      render();
+    } catch (error) {
+      if (own === revision) {
+        cancel();
+        render();
+        status(['mapAccess','unknownSpecies','whichFilters'].includes(error.message) ? error.message : 'mapMissing');
+      }
+    } finally {
+      clearTimeout(timeout);
+      if (pendingTurn === controller) {pendingTurn = null; status('mapMissing');}
+    }
+  }
   async function submit(e) {
     e.preventDefault();
-    const text = input.value.trim();
-    if (!text || take || pendingTurn) return;
+    const draft = input.value.trim().replace(/[\r\n]+/g,' ');
+    if (!draft || take || pendingTurn) return;
+    const entered = bridge.field ? calendarQuestion(draft,calendar(bridge.timezone())) : draft;
+    if (awaitingSpecies) {
+      const answer = words(entered);
+      if (['si','confirmo','yes'].includes(answer)) return confirmSpecies(true);
+      if (answer === 'no') return confirmSpecies(false);
+    }
+    if (awaitingYear) {
+      const answer = words(entered);
+      if (['todos','todos los anos','tots','tots els anys','all','all years'].includes(answer)) return selectYear(null);
+      if (/^\d+$/.test(answer)) {
+        if (answer.length === 4 && Number(answer) >= 1900 && Number(answer) <= 2100) return selectYear(answer);
+        return status('whichFilters');
+      }
+    }
+    const fieldReady = language === 'es' && !state.searching && (bridge.field || !state.origin) && !proposal;
+    if (fieldReady) {
+      const phrase = words(entered);
+      if (mapped) {
+        const ordinal = phrase.match(/^(?:(?:muestrame|ensename|senala|llevame a|ruta a) )?(?:la )?(primera|segunda|tercera|cuarta|quinta)$/);
+        if (ordinal) {
+          setDraft('');
+          return showDestination(['primera','segunda','tercera','cuarta','quinta'].indexOf(ordinal[1]));
+        }
+      }
+      if (/^(?:muestrame|ensename|senalame|ver) (?:las zonas|las alternativas|en el mapa|los habitats)(?: en el mapa)?$/.test(phrase) && fieldScope)
+        return locateResults(habitatCommand(fieldScope));
+      const command = locationCommand(entered);
+      if (command?.repeatLast) return recordScope ? locateResults(recordScope) : status('whichSpecies');
+      // Keep instant navigation and single-record shortcuts. Let the model
+      // interpret free-form observation searches in the private viewer.
+      if (command && !(bridge.field && command.kind === 'records' && !command.one)) return locateResults(command);
+    }
+    return interpretQuestion(draft,entered,fieldReady);
+  }
+  async function interpretQuestion(draft,entered,fieldReady) {
+    const text = bridge.qwen && fieldReady
+      ? bridge.qwen.fieldQuestion(entered, fieldScope) : entered;
+    if (!text) return status('unclear');
     const automatic = dictated && el('auto').checked;
     let turn;
     if (bridge.qwen) {
@@ -443,11 +748,16 @@ export function createAssistant(bridge) {
       status('thinking');
       const timeout = setTimeout(() => controller.abort(),32000);
       try {
-        const data = bridge.qwen.context(text,language,state,proposal,selected);
-        const reply = await bridge.qwen.ask(data,controller.signal);
+        const data = bridge.qwen.context(text,language,bridge.field ? initial() : state,proposal,selected);
+        const reply = await bridge.qwen.ask(data,controller.signal, partial => {
+          if (revision !== own || data.phase !== 'start' || controller.signal.aborted) return;
+          evidence = partial;
+          render();
+          el('body').scrollTop = 0;
+        });
         if (revision !== own) return;
         turn = reply.error ? {error:reply.error} :
-          bridge.qwen.resolve(reply.plan,text,state,calendar(bridge.timezone()));
+          bridge.qwen.resolve(reply.plan,text,state,calendar(bridge.timezone()),bridge.field);
         if (proposal && ['first','second','compare','fit'].includes(turn.action)) turn = {error:'empty'};
       } catch {
         if (revision !== own) return;
@@ -457,24 +767,26 @@ export function createAssistant(bridge) {
         if (pendingTurn === controller) pendingTurn = null;
       }
       if (turn.error) {
+        if (evidence) cancel();
         status(turn.error);
-        input.select();
         return;
       }
       resultNote = '';
+      if (turn.mapCommand) return turn.mapCommand.kind === 'records'
+        ? showRecords(turn.mapCommand,automatic) : locateResults(turn.mapCommand);
     } else turn = interpret(text,state,calendar(bridge.timezone()));
     if (turn.action === 'accept' && proposal) {
       if (proposal.source === 'fixed') return status(proposal.warning);
-      input.value = '';
+      setDraft('');
       dictated = false;
       accept();
       return;
     }
     cancel();
     render();
-    if (turn.error) { input.select(); return status(turn.error); }
+    if (turn.error) return status(turn.error);
     input.blur();
-    input.value = '';
+    setDraft('');
     dictated = false;
     if (turn.action) {
       const zoom = delta => {
@@ -492,7 +804,17 @@ export function createAssistant(bridge) {
       if (automatic && ['compare','explain'].includes(turn.action)) speak();
       return;
     }
-    last = text;
+    last = draft;
+    if (turn.evidence) {
+      evidence = turn.evidence;
+      fieldScope = turn.scope || null;
+      recordScope = turn.recordScope || null;
+      insight = turn.analysis || '';
+      render();
+      el('body').scrollTop = 0;
+      if (automatic) speak();
+      return;
+    }
     if (turn.propose) propose(turn.propose);
     else {
       const next = turn.next;
@@ -509,25 +831,30 @@ export function createAssistant(bridge) {
   }
   function fold(keepMarkers = false) {
     if (panel.hidden && !folded) return;
-    cancel();
-    folded = keepMarkers && !!state.origin;
+    if (keepMarkers && mapped && !pendingTurn && !take) stopSpeech();
+    else cancel();
+    folded = keepMarkers && (!!state.origin || !!mapped);
     panel.hidden = true;
     toggle.hidden = false;
     toggle.setAttribute('aria-expanded','false');
     render();
   }
   function open() {
+    closeDestination?.();
+    closeDestination = null;
     bridge.beforeOpen();
+    bridge.qwen?.warmup();
     window.speechSynthesis?.getVoices?.();
     folded = false;
     panel.hidden = false;
+    sizeEditor();
     toggle.hidden = true;
     toggle.setAttribute('aria-expanded','true');
     render();
     el('fold').focus({preventScroll:true});
   }
   function refreshLanguage() {
-    const next = manualLanguage ? lang.value : bridge.language();
+    const next = bridge.field ? 'es' : manualLanguage ? lang.value : bridge.language();
     if (language === next && root.lang === next) return;
     if (language !== next) { cancel(); language = next; }
     root.lang = lang.value = language;
@@ -543,8 +870,8 @@ export function createAssistant(bridge) {
 
   toggle.onclick = open;
   el('form').onsubmit = submit;
-  el('sample').onclick = () => { input.value = t('sample'); dictated = false; el('form').requestSubmit(); };
-  el('last').onclick = () => { input.value = last; dictated = false; input.focus(); };
+  el('sample').onclick = () => { setDraft(t('sample')); dictated = false; el('form').requestSubmit(); };
+  el('last').onclick = () => { setDraft(last); dictated = false; input.focus(); };
   el('close').onclick = () => { fold(); reset(); toggle.focus({preventScroll:true}); };
   el('fold').onclick = () => { fold(true); toggle.focus({preventScroll:true}); };
   el('reset').onclick = reset;
@@ -582,6 +909,7 @@ export function createAssistant(bridge) {
     root.style.setProperty('--ma-inset', inset+'px');
   }
   listen(window.visualViewport,'resize',viewport);
+  listen(window,'resize',sizeEditor);
   listen(window.visualViewport,'scroll',viewport);
   viewport();
   map.on('click',picked);

@@ -15,6 +15,21 @@ TURN = dict(lang="es", phase="results", species="ceps", day="2026-12-29",
 
 
 class Tools(unittest.TestCase):
+    @patch.object(local, "check_slot")
+    @patch.object(local, "request")
+    def test_warmup_never_dispatches_a_turn(self, request, check_slot):
+        request.side_effect = [{"data":[{"id":local.MODEL}]}, [], {"model":local.MODEL}]
+        with patch.object(local, "validate") as validate:
+            self.assertIsNone(local.warmup())
+            validate.assert_not_called()
+        check_slot.assert_called_once()
+        payload = request.call_args.args[2]
+        self.assertEqual(payload["max_tokens"], 1)
+        self.assertTrue(payload["cache_prompt"])
+        self.assertEqual(payload["messages"][0], local.prepare(TURN)[0])
+        self.assertEqual(payload["tools"], local.TOOLS)
+        self.assertNotIn(TURN["text"], str(payload))
+
     def test_explicit_context(self):
         for changes in (dict(point=[1, 42]), dict(lang="de"), dict(day="GPS"), dict(radius=True),
                         dict(phase="unknown"), dict(zones=[12]), dict(selected=3),

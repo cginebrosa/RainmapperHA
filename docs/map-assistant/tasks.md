@@ -61,21 +61,81 @@ lecturas autorizadas con datos vigentes y contrastar con el Predictor.
   Incluir el permiso individual en altas, edición, persistencia, inicio de sesión,
   capacidades y panel. Proteger cada futuro turno de voz y texto en el servidor,
   antes y después de consultar al Mac. No heredar su sesión personal.
+- [ ] **T05a · Permisos del usuario del mapa** · Antes de habilitar el asistente
+  en HA real, revisar el modelo de permisos con Carlos. En cada turno de voz
+  o texto, Rainmapper debe identificar al usuario por la sesión del visor y
+  autorizar cada lectura y acción en el servidor. La cuenta del MCP de
+  escritorio queda fuera de este flujo. Ni el Mac ni Qwen pueden ampliar
+  permisos o elegir la identidad. No enviarles las credenciales del visor.
+  - Separar el acceso al asistente de los permisos de observaciones, áreas,
+    histórico y Predictor. Aplicarlos también a repreguntas, alternativas,
+    fichas, fotos y destinos para rutas. Revisar qué permisos exige cada cruce.
+  - Probar dos usuarios con permisos distintos en paralelo, cambio de usuario,
+    caducidad y revocación durante una respuesta. Revalidar antes de entregar
+    resultados, descartar los pendientes y retirar del visor datos y marcas
+    al perder acceso. Comprobar que contexto, caché y «la última» no cruzan
+    sesiones. Una denegación debe distinguirse de una búsqueda sin resultados.
+  - Validar en HA local incluso con el MCP de escritorio conectado con más
+    permisos. Repetir con ese MCP desconectado. El resultado debe ser idéntico.
 - [ ] **T06 · Intenciones y estado** · R02, R06. Tras T01, verificar esquema
   cerrado con el servidor instalado y validar respuestas inválidas, correcciones,
   horquillas temporales, reinicio, negaciones y respuesta de una palabra.
-  Integrar T05 para las pruebas completas. Repetir los 100 turnos y las seis
-  aclaraciones. Etiquetar aparte los casos ambiguos sin cambiar la nota histórica.
-  Se ha probado una llamada de herramienta por turno. Queda corregir la
-  confusión entre salida y destino y medir los argumentos por separado.
+  Integrar T05 para las pruebas completas. Se repitieron los 100 turnos y las
+  seis aclaraciones, con [resultados por filtro y ambigüedad aparte](evidence.md#interpretación-de-búsquedas-y-aclaraciones--30122026).
+  Queda conservar la pregunta pendiente en el visor, distinguir salida y destino
+  en frases completas y aclarar los municipios aislados sin contexto. Verificar
+  los casos 020 y 069 y medir el estado acumulado tras las correcciones.
+  La [prueba con nombres nuevos](mcp-dialogues.md#preguntas-nuevas-y-consumo-en-el-mac--30122026)
+  acertó las llamadas en 11/12 turnos. El [ensayo de planes y fichas](mcp-reliability.md)
+  resolvió también `llanegues` y completó 104/104 turnos simulados tras las
+  revisiones. Se conserva una ranura. Queda validar el respaldo de cada cifra,
+  los cambios de especie y el aislamiento entre sesiones reales. Probar
+  la actualización del catálogo desde el adaptador sin reiniciar Qwen.
+  [Lecturas directas de las siete herramientas](api-local.md) verificadas
+  por HTTP local y stdio sin Qwen. Imagen local reconstruida y comprobada
+  con el registro instalado y el reloj del sistema.
+  Los [casos iniciales de Llama Chat](qwen-chat-real.md) se repitieron por
+  [API con el MCP local](qwen-api-local.md). Resolver las distancias inventadas,
+  los cambios de nombre o fecha y las respuestas sin lecturas suficientes.
+  Evaluar con preguntas nuevas y verificar de nuevo desde el chat antes de aceptar.
+- [ ] **T06a · Primera consulta desde el móvil** · R02, R08. Implementar el
+  [precalentamiento del intérprete](design.md#primera-consulta-desde-el-móvil)
+  en el Mac. La vista previa ya prepara el prefijo y permite medir por separado
+  la lectura y la interpretación de Qwen en [Chrome local](lecciones-aprendidas.md#datos-e-interpretación-en-el-visor).
+  Queda repetir A13 con T05 en Android y iPhone.
+  Comparar mediana y p95 del primer turno y de los siguientes con órdenes
+  equivalentes. Medir por separado la apertura del panel, el procesamiento de
+  entrada, los tokens reutilizados, la generación y el tiempo desde el envío
+  hasta la acción visible. Registrar presión de memoria y fallos.
+  Seguir el [plan de reducción de contexto en Cherry y el mapa](benchmark-qwen.md#plan-para-reducir-la-entrada-en-cherry-y-el-mapa).
+  Separar el coste de la primera entrada del de los reintentos de herramientas.
+- [ ] **T06b · Probar Local Models de Cherry tras la optimización** · Petición
+  del 31/12/2026. Hacer una prueba real de carga bajo demanda en Cherry con
+  el mismo GGUF ISTA en dos partes. Comparar con el servidor independiente
+  optimizado de T06a. Averiguar qué motor inicia, qué parámetros permite y
+  si el mapa puede aprovechar la instancia sin depender de que el chat esté
+  abierto. Medir arranque, memoria, caché y calidad con los mismos casos.
+  [Protocolo y decisión pendiente](lecciones-aprendidas.md#próxima-comparación-con-local-models-de-cherry).
+  No cambiar de motor ni iniciar la prueba durante la optimización actual.
 - [ ] **T07 · Catálogos y geografía** · R03, R06, R08. Tras T03 y T06, resolver
   nombres, plurales y localizaciones autorizadas. Separar municipio, punto,
-  centro y destino. Verificar Manresa, Bellver, Vic, Berguedà, Ripollès y un
+  centro y destino. Cubrir el [plural «trompetas negras»](qwen-api-local.md)
+  con el catálogo de la instalación y verificar que se mantienen las
+  aclaraciones cuando un nombre es ambiguo.
+  El [ensayo de singular](qwen-api-local.md#comparación-de-plurales--31122026)
+  obtuvo 2/7 fichas frente a 3/7 con las instrucciones habituales. Evaluar
+  la selección entre nombres del catálogo sin inventar equivalencias.
+  Verificar Manresa, Bellver, Vic, Berguedà, Ripollès y un
   lugar sin coincidencia. Comprobar que un fallo no activa Photon en segundo plano.
 - [ ] **T08 · Acciones sobre el mapa** · R01, R02, R05. Tras T02 y T06, asociar
   «la segunda», «acerca», «vuelve», «léelo» y «para» a acciones limitadas.
   Verificar que una petición antigua o un ordinal sin referente no actúan sobre
   resultados nuevos. Probar pérdida de red durante grabación y durante respuesta.
+  [Destinos del mapa](prototype.md#destinos-del-mapa) probados con fichas
+  sintéticas en Chrome y datos locales en la API por separado. Tras T05a,
+  repetir el recorrido completo en un teléfono con una observación, un área
+  favorable y una alternativa de hábitat. Comprobar que la ruta de Google Maps
+  apunta al destino elegido y que una zona se identifica como aproximada.
 
 **Demostración del hito.** Un mismo plan validado al hablar y al escribir,
 con nombres resueltos, pregunta de aclaración cuando corresponda y ningún
@@ -90,8 +150,19 @@ de formato, sin mezclar interpretación con acierto científico.
   cero, abstención, empate, datos caducados y falta de cobertura. Comparar
   con el resultado del Predictor para la misma entrada y revisión.
   La [prueba de imagen](../../assistant/evaluation/map_ha_local.py) cubre el
-  lector del chat y una reproducción histórica. Quedan la autenticación del
-  visor, la comparación de las tarjetas y la prueba con publicación vigente.
+  lector del chat con una publicación vigente al 30/12/2026 y paridad
+  con el Predictor. Quedan la autenticación del visor y la comparación de las tarjetas.
+- [ ] **T09a · Investigación de campo** · Tras T09, llevar al visor las
+  [consultas de observaciones, hábitat y estaciones](investigacion.md).
+  En el [ensayo local con Qwen](lecciones-aprendidas.md#investigar-con-qwen)
+  se comprobaron dos repreguntas de condiciones y la propuesta de campo.
+  Quedan el uso interactivo autenticado, las preguntas abiertas sobre series
+  históricas y comprobar la calidad con otras zonas y especies.
+  Validar cambios de año, cobertura parcial, coincidencias ambiguas y ausencia
+  de modelo. Antes de afirmar un dato, exigir la lectura autorizada del turno
+  y contrastar la tarjeta con su resultado. Conservar la distinción entre
+  observación y visita durante las repreguntas. Medir primer turno y siguientes
+  con el prefijo estable del mapa y el dispositivo real.
 - [ ] **T10 · Respuesta, voz y marcas** · R02, R05, R07. Tras T08 y T09, mostrar
   fecha, distancia, alcance, confianza y dictamen. Cada marca debe identificar
   exactamente la tarjeta seleccionada. Comparar la explicación oral y la
@@ -126,6 +197,7 @@ para permisos y errores. Marcar cada combinación como probada, fallida o pendie
 | A10 | Domingo sin cobertura, Mac apagado, poca red o cancelación | Mensajes distintos. Sin predicción inventada ni trabajos automáticos. |
 | A11 | Permisos revocados, cambio de usuario y texto que intenta ejecutar órdenes | No se filtran nombres, recuentos, coordenadas ni respuestas de otra sesión. Sin escrituras. |
 | A12 | Cambio de capas, medición, zoom, rotación y teclado | Sin doble manejo de gestos, pérdida de filtros ni paneles inaccesibles. |
+| A13 | Enviar una orden al abrir, tras reiniciar el servicio y tras usar Cherry. Repetir con la ranura ocupada. | Con el Mac disponible, la primera orden tarda como las siguientes, sin saludo previo ni bloqueo al abrir. Si está ocupado, se informa sin interrumpir la consulta en curso. |
 
 **Detalle de A11.** Probar altas y cuentas antiguas de todos los roles. Probar
 asistente sin permisos de datos, permisos de datos sin asistente y cada combinación

@@ -305,6 +305,31 @@
     mapAssistant = createAssistant({
       map, language: bridge.language, timezone: bridge.calendarTimezone,
       localVoice: config.assistantLocalVoice === true,
+      field: config.assistantField === true,
+      async destinations(kind, params, signal) {
+        if (session !== next || !observations || authState.canUseObservationsMap !== true)
+          throw Error('mapAccess');
+        const explain = kind === 'forecast' && config.assistantField === true && qwen?.forecastStream;
+        const response = await authFetch(`${config.apiBase}/read/map-${kind}?${new URLSearchParams(params)}`,
+          {cache:'no-store',signal,redirect:'error',headers:explain ? {'X-Assistant-Explain':'1'} : {}});
+        if (session === next && response.status === 400 && ['records','forecast','site'].includes(kind)) {
+          const reason = (await response.json()).error;
+          if (kind === 'site' && reason === 'unknown_place') throw Error('unknownPlace');
+          if (reason === 'unknown_species') throw Error('unknownSpecies');
+          if (reason === 'invalid_parameters') throw Error('whichFilters');
+        }
+        if (session !== next || !response.ok)
+          throw Error([401,403].includes(response.status) ? 'mapAccess' : 'mapMissing');
+        if (explain && response.headers.get('Content-Type') === 'application/x-ndjson')
+          return qwen.forecastStream(response);
+        return response.json();
+      },
+      showRecord: (item, revision) => observations?.showRecord(item, revision),
+      areaPopup(point, body) {
+        const popup = new maplibregl.Popup({maxWidth:'290px',offset:22,focusAfterOpen:false})
+          .setLngLat(point).setDOMContent(body).addTo(map);
+        return () => popup.remove();
+      },
       qwen,
       marker: element => new maplibregl.Marker({element}),
       measuring: () => mapMeasurement?.enabled,

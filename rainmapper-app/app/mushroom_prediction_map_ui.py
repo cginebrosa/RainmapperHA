@@ -334,7 +334,8 @@ def serve_viewer(handler, requested_path: str, *, assets: Path, config_js: str, 
         handler.send_bytes(200, source.encode("utf-8"), "application/javascript",
                            {"Cache-Control": "no-store, max-age=0"})
         return
-    assistant_assets = {"assistant.js", "assistant.css", "assistant-demo.js", "assistant-voice.js", "assistant-labels.js"}
+    assistant_assets = {"assistant.js", "assistant.css", "assistant-demo.js", "assistant-voice.js", "assistant-labels.js",
+                        "assistant-places.js"}
     if relative in assistant_assets and not assistant_demo_enabled():
         handler.send_bytes(404, b"Not found", "text/plain; charset=utf-8")
         return

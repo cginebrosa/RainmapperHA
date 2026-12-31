@@ -4,10 +4,160 @@ import assert from 'node:assert/strict';
 import {initial, interpret, alternatives, calendar, locationProposal, GPS_AGE, ring}
   from '../rainmapper_core/viewers/prediction-map/assistant-demo.js';
 import {deviceRecognizer, localVoice, record} from '../rainmapper_core/viewers/prediction-map/assistant-voice.js';
-import {context,resolve} from '../rainmapper_core/viewers/prediction-map/assistant-qwen.js';
+import {context,resolve,fieldQuestion,ask as askQwen,forecastStream} from '../rainmapper_core/viewers/prediction-map/assistant-qwen.js';
+import {locationCommand, destinations, calendarQuestion} from '../rainmapper_core/viewers/prediction-map/assistant-places.js';
+
+test('Map commands keep the date, radius and species and reject invalid pins', () => {
+  assert.deepEqual(locationCommand('Muéstrame en el mapa Alinyà'),{kind:'site',params:{place:'alinya'}});
+  for (const phrase of ['Muéstrame Sant Iscle de Vallalta', 'Muéstrame el municipio de Sant Iscle de Vallalta.'])
+    assert.deepEqual(locationCommand(phrase),{kind:'site',params:{place:'sant iscle de vallalta'}});
+  assert.match(destinations({kind:'site'},{consulta:'site',puntos:[
+    {area:'Sant Iscle de Vallalta',tipo:'municipio',point:[2,41]}]}).summary,/Municipio.*IGN/);
+  assert.deepEqual(locationCommand('Muéstrame la última de níscalos en 2026'),
+    {kind:'records',params:{species:'niscalos',year:'2026'},one:true});
+  assert.deepEqual(locationCommand('¿Dónde marca posibilidades el Predictor para rovellones a 30 km de Berga mañana?'),
+    {kind:'forecast',params:{species:'rovellones',place:'berga',radius:'30',date:'tomorrow'}});
+  assert.equal(locationCommand('Muéstrame la segunda'),null);
+  assert.equal(locationCommand('¿Otra hipótesis?'),null);
+  const project = point => destinations({kind:'site'},{consulta:'site',puntos:[{area:'A',point}]});
+  for (const point of [null,[1,92],[Infinity,42],['2',41]]) assert.throws(()=>project(point));
+  assert.deepEqual(project([2,41]).items[0].point,[2,41]);
+});
+
+test('Qwen separates the species and period before a map read', () => {
+  const turn = (input,args) => resolve({tool:'mostrar_registros',args},input,initial(),today);
+  const filters = {especie:'rovellons',mes:'noviembre'};
+  const expected = {kind:'records',params:{species:'rovellons',month:'11'},one:false};
+  for (const text of ['Muéstrame Observaciones de Rovellons del mes de noviembre.',
+                      'Muéstrame observaciones de rovellons durante el mes de noviembre',
+                      'Mostra’m les observacions de rovellons del novembre',
+                      'Show me observations of rovellons in November']) {
+    assert.equal(locationCommand(text),null);
+    assert.deepEqual(turn(text,filters).mapCommand,expected);
+    for (const bad of [{especie:'rovellons'},{...filters,mes:'marzo'},{...filters,anio:2025},
+                       {...filters,especie:'ceps'},{...filters,lat:42}])
+      assert.equal(turn(text,bad).error,'whichFilters');
+  }
+  const dated = 'Noviembre de 2026, quiero ver los rovellons a 30 km de Berga';
+  const scoped = turn(dated,{...filters,anio:2026,municipio:'Berga',radio_km:30}).mapCommand;
+  assert.deepEqual(scoped.params,{species:'rovellons',month:'11',year:'2026',place:'Berga',radius:30});
+  assert.equal(turn(dated,filters).error,'whichFilters');
+  assert.equal(turn('rovellons en octubre y noviembre',filters).error,'whichFilters');
+  const data = {consulta:'records',especie:'Lactarius deliciosus',registros:0,puntos:[]};
+  assert.match(destinations(expected,data).summary,/noviembre · todos los años/);
+  assert.match(destinations(scoped,data).summary,/noviembre · 2026/);
+});
 
 const today = calendar('Europe/Madrid', new Date('2026-12-27T23:15:00Z'));
+test('Calendar grounds relative years before routing or validating Qwen filters', () => {
+  const date = calendar('Europe/Madrid',new Date('2026-12-31T23:05:00Z'));
+  for (const phrase of ['Muéstrame Rovellón este año.', 'Muéstrame Rovellón Este Año.',
+                        'Mostra Rovellón enguany.', 'Show Rovellón this year.']) {
+    const text=calendarQuestion(phrase,date);
+    assert.match(text,/Rovellón 2027\./);
+    assert.equal(locationCommand(text),null);
+    const plan = anio=>resolve({tool:'mostrar_registros',args:{especie:'Rovellón',anio}},text,initial(),date,true);
+    assert.equal(plan(2027).mapCommand.params.year,'2027');
+    assert.equal(plan(2025).error,'whichFilters');
+  }
+  assert.equal(calendarQuestion('Este año y este año',today),'2026 y 2026');
+  assert.equal(calendarQuestion('Oeste año. Este año pasado en 2025',today),'Oeste año. 2026 pasado en 2025');
+  assert.equal(locationCommand('Muéstrame rovellons en noviembre'),null);
+});
+test('Private search consults the Predictor for a catalog species across New Year', () => {
+  const date = new Date('2026-12-31T00:00:00Z');
+  const field = (args,input) => resolve({tool:'buscar',args},input,initial(),date,true);
+  const question = '¿Dónde puedo ir a buscar niscalos mañana?';
+  const args = {especie:'niscalos',dia:'mañana'};
+  const command = field(args,question).mapCommand;
+  assert.deepEqual(command,{kind:'forecast',params:{species:'niscalos',date:'2027-01-01'}});
+  const off = destinations(command,{consulta:'forecast',fecha:'2027-01-01',estado:'fuera_temporada',puntos:[]});
+  assert.match(off.summary,/niscalos.*2027-01-01.*fuera de temporada/);
+  assert.deepEqual(off.items,[]);
+  const abstain = destinations(command,{consulta:'forecast',fecha:'2027-01-01',estado:'abstencion',puntos:[]});
+  assert.match(abstain.summary,/se abstiene/);
+  assert.deepEqual(abstain.items,[]);
+  assert.equal(field({especie:'niscalos'},question).error,'whichDay');
+  assert.equal(field({dia:'mañana'},question).error,'forecastSpecies');
+  const all = {dia:'mañana',todas:true};
+  const general = '¿Qué especies tienen predicción favorable para mañana?';
+  assert.deepEqual(field(all,general).mapCommand,{kind:'forecast',params:{date:'2027-01-01'}});
+  assert.equal(field({...args,todas:true},question).error,'forecastSpecies');
+  assert.ok(field({...all,todas:'true'},general).error);
+  assert.equal(field({...args,radio:'30 km'},question+' a 30 km').error,'forecastArea');
+  assert.equal(field(args,question+' a 30 km de Berga').error,'forecastArea');
+  assert.deepEqual(field({...args,radio:'30 km',salida:'Berga'},question+' a 30 km de Berga').mapCommand.params,
+    {...command.params,radius:30,place:'Berga'});
+});
 const ask = (text, state=initial()) => interpret(text,state,today);
+test('A field follow-up carries only validated filters into a new question', () => {
+  const input = '¿Dónde hay condiciones para camagrocs en 30 km de Berga sin Predictor?';
+  const query = {especie:'camagrocs',municipio:'Berga',radio_km:30};
+  const receive = consulta => resolve({tool:'lectura',args:{texto:'Lectura',consulta}},input,initial(),today);
+  const {scope} = receive(query);
+  assert.deepEqual(scope,query);
+  const week = '¿Qué condiciones hay para camagrocs a 30 km de Berga en los últimos 7 días sin Predictor?';
+  assert.equal(fieldQuestion('¿Y en los últimos 7 días?',scope),week);
+  assert.equal(fieldQuestion('¿Otra hipótesis?',{...scope,dias:7}),week+' ¿Otra hipótesis?');
+  assert.equal(fieldQuestion('¿Otra hipótesis?',null),null);
+  assert.equal(fieldQuestion('¿Y las heladas?',{...scope,dias:7}),week.replace('condiciones','condiciones de heladas'));
+  assert.equal(fieldQuestion('¿Y a 20 km?',{...scope,dias:7}),week.replace('30 km','20 km'));
+  assert.equal(fieldQuestion('¿Y la lluvia?',{}),'¿Qué condiciones de lluvia hay para las setas de temporada sin Predictor?');
+  assert.equal(fieldQuestion('¿Y en los últimos 7 días?',null),null);
+  assert.equal(fieldQuestion('¿Y a 20 km?',{}),null);
+  assert.equal(fieldQuestion('¿Y a 300 km?',scope),null);
+  assert.equal(fieldQuestion('¿Y las heladas en Vic?',scope),'¿Y las heladas en Vic?');
+  for (const bad of [{...query,dias:55},{...query,municipio:'Vic'},{...query,datos:'private'},
+    {especie:'ceps'}, {municipio:'Berga'}, {radio_km:1}, {radio_km:false,municipio:'Berga'}])
+    assert.equal(receive(bad).error,'unclear');
+});
+test('Show the reading before prose and reject inconsistent streamed results', async t => {
+  const evidence = 'Última observación', events = [];
+  const plan = texto => ({plan:{tool:'lectura',args:{texto,analisis:'Interpretación'}}});
+  let final;
+  t.mock.method(globalThis, 'fetch', async () => new Response(new ReadableStream({
+    start(controller) {
+      const bytes = new TextEncoder().encode(JSON.stringify({evidence})+'\n'+JSON.stringify(final)+'\n');
+      controller.enqueue(bytes.slice(0,14));
+      controller.enqueue(bytes.slice(14));
+      controller.close();
+    }
+  }),{headers:{'Content-Type':'application/x-ndjson'}}));
+  const send = () => askQwen({}, undefined, text => events.push(text));
+  final = plan(evidence);
+  assert.deepEqual(await send(),final);
+  assert.deepEqual(events,[evidence]);
+  final = plan('Otro resultado');
+  assert.equal((await send()).error,'unclear');
+  final = {error:'offline'};
+  assert.deepEqual(await send(),final);
+});
+test('Authenticated forecast is usable before optional prose, including truncated and coalesced streams', async () => {
+  const first = JSON.stringify({result:{consulta:'forecast',puntos:[]}})+'\n';
+  const last = JSON.stringify({analysis:'Mañana',puntos:[1]});
+  const bytes = new TextEncoder();
+  let sender;
+  const pending = forecastStream(new Response(new ReadableStream({start(s){sender=s;}})));
+  sender.enqueue(bytes.encode(first.slice(0,7)));
+  sender.enqueue(bytes.encode(first.slice(7)));
+  const data = await pending;
+  assert.deepEqual(data.puntos,[]);
+  sender.enqueue(bytes.encode(last));
+  sender.close();
+  assert.equal(await data.analysis,'Mañana');
+  for (const [tail,expected] of [[last,'Mañana'],['{',''],['{"error":"offline"}','']]) {
+    const row = await forecastStream(new Response(first+tail));
+    assert.equal(await row.analysis,expected);
+    assert.deepEqual(row.puntos,[]);
+  }
+});
+test('Read-only answer is bounded and separate from simulated map actions', () => {
+  const read = (args, state=initial()) => resolve({tool:'lectura',args},'Berga a 30 km',state,today);
+  assert.deepEqual(read({texto:'Resultado'}),{evidence:'Resultado'});
+  for (const args of [{texto:1},{texto:' '},{texto:'x'.repeat(1101)},{texto:'x',action:'reset'}])
+    assert.equal(read(args).error,'unclear');
+  assert.equal(read({texto:'x'},{...initial(),searching:true}).error,'unclear');
+});
 test('Tool context never carries a device point or location metadata', () => {
   const state = {...initial(), searching:true, origin:{source:'gps', point:[1.12345,42.34567], time:1234, accuracy:34}};
   const data = context('La más cercana','es',state,null,0);

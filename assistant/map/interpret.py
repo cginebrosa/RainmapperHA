@@ -185,8 +185,8 @@ def check_slot(client):
         raise OSError("llama.cpp slot unavailable")
 
 
-def interpret(data):
-    messages = prepare(data)
+def generate(messages, tools, *, warm=False, timings=None, explain=False, schema=None):
+    """Same model, template and tool order for the public prefix and real turns."""
     client = http.client.HTTPConnection("127.0.0.1", 9931, timeout=25)
     try:
         models = request(client, "/v1/models")["data"]
@@ -194,28 +194,68 @@ def interpret(data):
             raise OSError("expected unmodified local Qwen")
         check_slot(client)
         model = models[0]["id"]
-        result = request(client, "/v1/chat/completions", {
-            "model": model, "messages": messages, "max_tokens": 128, "temperature": 0,
+        body = {
+            "model": model, "messages": messages, "max_tokens": 1 if warm else 128,
+            "temperature": 0.4 if explain else 0,
             "stream": False, "chat_template_kwargs": {"enable_thinking": False},
-            "tools": TOOLS, "tool_choice": "required", "parallel_tool_calls": False})
+            "cache_prompt": True, "tools": tools, "tool_choice": "auto" if explain else "required",
+            "parallel_tool_calls": False}
+        if schema is not None:
+            if not explain or warm:
+                raise ValueError("structured output is for post-read interpretation only")
+            # Keep the tool definitions in the prefix but disallow another dispatch.
+            body["tool_choice"] = "none"
+            body["response_format"] = {"type": "json_schema", "json_schema": {
+                "name": "investigacion", "strict": True, "schema": schema}}
+        result = request(client, "/v1/chat/completions", body)
+        if result["model"] != model or result.get("truncated"):
+            raise ValueError("unexpected response")
+        if timings is not None:
+            for key in ("cache_n", "prompt_n", "prompt_ms", "predicted_n", "predicted_ms"):
+                timings[key] = result["timings"][key]
+        if warm:
+            return None
         choice, = result["choices"]
         message = choice["message"]
-        if (result["model"] != model or result.get("truncated") or choice["finish_reason"] != "tool_calls" or
+        if explain:
+            if (choice["finish_reason"] != "stop" or message.get("tool_calls") or
+                    message.get("reasoning_content") or message.get("reasoning") or
+                    not isinstance(message.get("content"), str)):
+                raise ValueError("unfinished explanation")
+            return message["content"].strip()
+        if (choice["finish_reason"] != "tool_calls" or
                 message.get("reasoning_content") or message.get("reasoning") or message.get("content")):
             raise ValueError("incomplete turn")
         call, = message["tool_calls"]
-        return validate(call, data["text"])
+        return call
     finally:
         client.close()
 
 
-if __name__ == "__main__":
+def warmup(tools=TOOLS, *, timings=None, prompt=PROMPT):
+    # No user input, conversation, GPS, credentials or tools executed.
+    synthetic = dict(lang="es", phase="start", species=None, day=None, radius=30,
+                     zones=[], selected=0, text="Preparar")
+    messages = prepare(synthetic)
+    messages[0]["content"] = prompt
+    generate(messages, tools, warm=True, timings=timings)
+
+
+def interpret(data, *, timings=None):
+    return validate(generate(prepare(data), TOOLS, timings=timings), data["text"])
+
+
+def main(handler=interpret, tools=TOOLS, prompt=PROMPT):
     try:
-        line = sys.stdin.buffer.read(2049)
-        if len(line) > 2048:
-            raise ValueError("input too large")
-        data = json.loads(line, object_pairs_hook=unique)
-        reply = {"plan": interpret(data)}
+        if sys.argv[1:] == ["--warmup"]:
+            warmup(tools, prompt=prompt)
+            reply = {"ready": True}
+        else:
+            line = sys.stdin.buffer.read(2049)
+            if len(line) > 2048:
+                raise ValueError("input too large")
+            data = json.loads(line, object_pairs_hook=unique)
+            reply = {"plan": handler(data)}
     except ModelBusy:
         reply = {"error": "busy"}
     except (OSError, http.client.HTTPException):
@@ -223,3 +263,7 @@ if __name__ == "__main__":
     except (ValueError, KeyError, TypeError, RecursionError):
         reply = {"error": "invalid"}
     print(json.dumps(reply))
+
+
+if __name__ == "__main__":
+    main()

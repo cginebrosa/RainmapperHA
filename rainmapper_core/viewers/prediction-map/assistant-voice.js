@@ -80,7 +80,8 @@ export function record({lang, mac, progress, done, failed}) {
       const body = await pcm16(new Blob(chunks, {type:recorder.mimeType}));
       chunks = [];
       if (signal.aborted) return;
-      const response = await fetch('/assistant-preview/transcribe', {
+      const request = globalThis.RAINMAPPER_CONFIG?.predictionMap?.assistantField === true ? authFetch : fetch;
+      const response = await request('/assistant-preview/transcribe', {
         method:'POST', cache:'no-store', credentials:'omit', redirect:'error', signal,
         headers:{'Content-Type':'application/octet-stream','X-Assistant-Language':lang}, body,
       });
@@ -94,7 +95,9 @@ export function record({lang, mac, progress, done, failed}) {
     if (!window.isSecureContext) return fail('secure');
     if (mac) {
       // Only the explicit, same-origin Mac preview can enable this path.
-      if (location.hostname !== '127.0.0.1' || !window.MediaRecorder ||
+      const securePreview = location.protocol === 'https:' &&
+        globalThis.RAINMAPPER_CONFIG?.predictionMap?.assistantField === true;
+      if ((!securePreview && location.hostname !== '127.0.0.1') || !window.MediaRecorder ||
           !navigator.mediaDevices?.getUserMedia || !window.OfflineAudioContext) return fail('noMic');
       stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1}, video:false});
       if (signal.aborted) return release();

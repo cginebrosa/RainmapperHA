@@ -471,8 +471,9 @@ compara ambas fases con los runs anteriores y define las comprobaciones pendient
 
 ### API de solo lectura en imagen HA local
 
-Ejecutar sobre la copia local de diciembre con sus artefactos de noviembre.
-La prueba usa una etiqueta de desarrollo, sin publicar ni modificar el worker.
+El [ensayo del 30/12/2026](api-local.md) usa el calendario del servidor y el
+registro instalado. La reproducción de noviembre documentada a continuación
+corresponde a una versión anterior de la prueba.
 
 ```bash
 docker build -f rainmapper-app/Dockerfile -t rainmapperha:map-read-check .
@@ -539,12 +540,115 @@ el permiso exclusivo de asistente deja al worker del mapa en reposo.
   a la revisión local 1008, del 29/12 al 04/01. Coincidieron los seis archivos
   verificados. Pasaron los controles de acceso, revocación, caducidad fuera de
   cobertura y comparación con el Predictor del 30/12 sin iniciar el gestor
-  de consultas. La prueba original sigue destinada al histórico de noviembre.
+  de consultas. Esa versión de la prueba se destinaba al histórico de noviembre.
 
 Estas pruebas preceden al cambio de Docker Desktop del Mac de 11.008 a
 5.120 MiB. Tras reiniciar, HA local respondió con HTTP 200 y el worker
 1.1.10 volvió a estar disponible con las mismas dos URL. Queda validar
 el consumo en los trabajos habituales con el nuevo límite.
+
+## Interpretación de búsquedas y aclaraciones · 30/12/2026
+
+**Qwen propone búsquedas útiles, pero todavía puede cambiar el sentido del
+lugar sin avisar.** En el caso 020, «Com està la previsió de rovellons a Vic
+dissabte?», trató Vic como salida. Al reproducir el plan con el
+[visor de prueba](../../rainmapper_core/viewers/prediction-map/assistant-qwen.js),
+aparecieron dos alternativas ficticias con un radio de 30 km. El caso 069,
+una pregunta sobre dónde comprar rovellons, también generó dos alternativas.
+
+### Resultados del Mac
+
+Se repitieron los [100 turnos](../../assistant/evaluation/qwen4_cases.py)
+y las [seis aclaraciones](../../assistant/evaluation/qwen4_short.py) con
+el [intérprete de la rama](../../assistant/map/interpret.py) en `9ed48a59`.
+Qwen4 35B-A3B GSQ-RCO Q3_K, 65.536 tokens, sin adaptadores, temperatura 0.
+Solo texto sintético. No se consultaron HA, el GPS ni el Predictor.
+
+| Comprobación | Resultado |
+|---|---:|
+| Herramienta esperada antes de validar | 90/100 |
+| Plan aceptado por el intérprete, aunque la acción fuese incorrecta | 89/100 |
+| Acción esperada después de validar | 76/100 |
+| Acción por idioma tras validar | ES 47/59 · CA 24/33 · mixto 5/8 |
+| Acción en continuaciones | 14/18 |
+| Primera búsqueda con acción y todos los filtros correctos | 45/66 |
+| Búsqueda completa por idioma | ES 28/39 · CA 14/23 · mixto 3/4 |
+
+El validador rechazó seis planes con textos que no coincidían literalmente,
+tres radios y dos peticiones con varias especies. Convirtió tres acciones en
+aclaraciones por negación. Entre los rechazos había casos recuperables como
+«finde» convertido en «fin de semana», el apóstrofo de «Seu d’Urgell» y
+«800 m». Este último también queda por debajo del mínimo de 1 km del visor.
+
+| Filtro solicitado en una primera búsqueda | Aciertos |
+|---|---:|
+| Salida o centro | 26/35 |
+| Destinos | 11/20 |
+| Especies | 34/41 |
+| Día | 44/51 |
+| Radio | 10/13 |
+
+El [evaluador](../../assistant/evaluation/map_turns.py) ahora imprime
+`first_searches`. Para repetirlo, ejecutar
+`.venv/bin/python -B -m assistant.evaluation.map_turns` con Qwen activo.
+La [comparación](../../assistant/evaluation/map_fields.py) normaliza nombres,
+fechas y genéricos. Un filtro añadido también invalida el turno completo.
+Cada denominador incluye los rechazos. Ocho búsquedas requieren listas de
+zonas o especies que la herramienta actual solo recibe como un texto por campo.
+Se mantuvieron en la nota. Las 18 continuaciones se puntúan solo por acción
+porque devuelven cambios y sus etiquetas describen el estado acumulado.
+
+En una reproducción local de las 45 búsquedas bien interpretadas con
+`resolve`, estado inicial y fecha 30/12/2026, siete generaron zonas ficticias,
+cinco pidieron origen y tres requerían ubicación. Las otras 30 se detuvieron
+por destino (10), especie (9), municipio (7) o fecha (4). El visor aún no
+genera la fase `area` y rechaza `destino`. La prueba separa las limitaciones
+del prototipo de los errores de interpretación. No mide la calidad de las predicciones.
+
+### Respuestas breves y ambigüedad
+
+En las seis aclaraciones originales se repitió el resultado del 28/12,
+tres salidas correctas y ningún destino correcto. Se añadieron tres pares
+con Berga, Girona y Sant Cugat del Vallès. Se comparó la misma entrada con
+y sin una instrucción adicional en memoria. Para un municipio aislado,
+«¿Desde dónde sales?» exige solo `salida`, «¿En qué zona buscas?» solo
+`destino` y un turno nuevo exige aclarar la ambigüedad.
+
+| Contexto sintético | Original | Con instrucción |
+|---|---:|---:|
+| Se pregunta por la salida | 6/6 | 6/6 |
+| Se pregunta por el destino | 0/6 | 6/6 |
+| «Manresa» sin pregunta previa, fuera de la nota | Supuso salida | Turno incompleto |
+
+La instrucción solo se probó en esos 13 casos y no se incorporó al mapa.
+Conviene que Rainmapper guarde qué preguntó, resuelva el municipio contra
+el catálogo y pida aclaración cuando falte el contexto. Después hay que
+repetir las frases completas, incluida la de Vic, y comprobar qué ve el usuario.
+
+### Tiempos y reanudación
+
+Se conservaron los primeros 53 resultados y se retomó desde el 54 tras
+reiniciar VS Code. El servidor local volvió a arrancar con el lanzador Python
+en modo texto. El primer turno independiente «Acerca el mapa» tardó 16,14 s
+con cero tokens en caché, de los que 14,73 s correspondieron a procesar la
+entrada. Es una sola observación. En las 106 llamadas completas la mediana
+fue 4,05 s, el percentil 95 fue 6,27 s y el máximo 8,52 s. Se usaron los
+tiempos individuales de las llamadas al intérprete, excluyendo el intento
+interrumpido, la pausa, la comprobación previa de disponibilidad y las
+reproducciones locales. El 28/12 la mediana fue 3,79 s. Las condiciones
+de caché y carga no se controlaron para aislar el efecto del límite de Docker.
+
+Evidencia local fuera de Git en `local/evidence/qwen-map-20261230-mw6kce46/`.
+`calls.jsonl` contiene las llamadas, `metrics.json` las métricas corregidas
+por la pausa, `audit.json` la reproducción y `roles.jsonl` la comparación.
+
+## Elección de herramientas y copia de especies · 30/12/2026
+
+En las [pruebas locales de conversación](mcp-dialogues.md) se compararon
+cuatro catálogos con los mismos once turnos y respuestas simuladas.
+El original acertó las llamadas en 11/11. El ensayo con la pista final
+intercambiada acertó ambas elecciones. Se conserva el [texto de cada
+herramienta junto a su variante larga](mcp-tools.md).
 
 ## Reutilización y compatibilidad por comprobar
 

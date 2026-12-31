@@ -24,7 +24,7 @@ export function createObservationsMode(bridge) {
   // Controls and observation icons consume their own gestures, never prediction clicks.
   for(const type of ['click','dblclick','pointerdown','mousedown','touchstart','wheel']) panel.addEventListener(type,e=>e.stopPropagation());
   let enabled=false, destroyed=false, serial=0, controller=null, popup=null, points=[], species=[], revision='', expanded=null, page=0;
-  let detailController=null, currentDetail=null;
+  let detailController=null, currentDetail=null, assistantDetail=false;
   let abundanceFlags=null, outcome='all', loadingPoints=false;
   const date=value=>/^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0,10).split('-').reverse().join('/') : value;
   const mushroom='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13C3 1 21 1 21 13Z" fill="#e85d41"/><path d="M9 13h6l2 8H7Z" fill="#fff2d1"/><path d="M3 13C3 1 21 1 21 13ZM9 13l-2 8h10l-2-8" fill="none" stroke="#533321" stroke-width="1.5"/><circle cx="8" cy="9" r="1.5" fill="white"/><circle cx="15" cy="7" r="1.5" fill="white"/></svg>';
@@ -175,8 +175,8 @@ export function createObservationsMode(bridge) {
       <circle cx="32" cy="32" r="26" fill="none" stroke="#8293a7" stroke-opacity=".3"/></svg>`;
     badge.append(caption);return badge;
   }
-  async function detail(row) {
-    closeDetail();bridge.closePopups();const own=++serial;
+  async function detail(row, snapshot=revision, assistant=false) {
+    closeDetail();bridge.closePopups();
     detailController=new AbortController();const body=document.createElement('section');body.className='om-detail';body.textContent=text('obs_loading');
     const point=map.project([row[1],row[2]]),mapHeight=map.getContainer().clientHeight;
     const availableHeight=Math.max(120,Math.min(460,Math.max(point.y,mapHeight-point.y)-50));
@@ -184,12 +184,16 @@ export function createObservationsMode(bridge) {
     body.style.setProperty('--om-photo-height',`${Math.max(80,availableHeight-90)}px`);
     popup=new maplibregl.Popup({maxWidth:'330px',offset:18,closeOnClick:false,focusAfterOpen:false,className:'om-popup'}).setLngLat([row[1],row[2]]).setDOMContent(body).addTo(map);
     currentDetail=row; // Also allow toggling closed while the request is pending.
+    assistantDetail=assistant;
     const current=popup;current.on('close',()=>{if(popup===current){detailController?.abort();popup=null;currentDetail=null;}});
     const photoUrls=[];
     current.on('close',()=>{for(const url of photoUrls)URL.revokeObjectURL(url);});
     try {
-      const data=await get('detail',{id:row[0],revision,lang:bridge.language()},detailController.signal);
-      if(!enabled||own!==serial||popup!==current)return;
+      const data=await get('detail',{id:row[0],revision:snapshot,lang:bridge.language()},detailController.signal);
+      if(destroyed||(!enabled&&!assistant)||popup!==current)return;
+      if(assistant && (data.revision!==snapshot || data.observation.id!==row[0] ||
+          data.observation.coordinates?.[0]!==row[1] || data.observation.coordinates?.[1]!==row[2]))
+        throw Error('observations_changed');
       body.replaceChildren();
       const title=document.createElement('h3');title.textContent=data.observation.species;body.append(title);
       const fields=document.createElement('dl'),moon=moonBadge(data.observation.moon);
@@ -224,7 +228,7 @@ export function createObservationsMode(bridge) {
           check.onclick=async()=>{
             check.disabled=true;
             try{
-              await bridge.checkPrediction(data.observation,()=>{if(enabled&&!destroyed)detail(row);},
+              await bridge.checkPrediction(data.observation,()=>{if(enabled&&!destroyed&&!assistant)detail(row);},
                 ()=>popup===current,closeDetail);
             }catch(error){
               if(popup===current){check.disabled=false;check.textContent=text('obs_check_error');}
@@ -236,7 +240,7 @@ export function createObservationsMode(bridge) {
       if(data.observation.has_photo){
         const signal=detailController.signal;
         const loadPhoto=async size=>{
-          const params=new URLSearchParams({id:row[0],revision,size});
+          const params=new URLSearchParams({id:row[0],revision:snapshot,size});
           const response=await bridge.fetch(`${bridge.config.apiBase}/observations/photo?${params}`,{cache:'no-store',signal});
           if(response.status===401||response.status===403){deactivate();throw Error('forbidden');}
           if(!response.ok)throw Error('photo_unavailable');
@@ -270,11 +274,16 @@ export function createObservationsMode(bridge) {
   }
   function collapse(){if(expanded){expanded=null;render();}}
   function moving(){expanded=null;clear();}
-  function refreshLanguage(){button.title=button.ariaLabel=text('obs_show');legend.textContent=text('obs_outcome');for(const row of filterInputs)row.caption.textContent=text(`obs_outcome_${row.value}`);heading.textContent=text('obs_species');select.ariaLabel=text('obs_species');options();if(enabled){summary();render();if(currentDetail)detail(currentDetail);}}
+  function refreshLanguage(){button.title=button.ariaLabel=text('obs_show');legend.textContent=text('obs_outcome');for(const row of filterInputs)row.caption.textContent=text(`obs_outcome_${row.value}`);heading.textContent=text('obs_species');select.ariaLabel=text('obs_species');options();if(enabled){summary();render();if(currentDetail&&!assistantDetail)detail(currentDetail);}}
   for(const row of filterInputs)row.input.addEventListener('change',()=>{if(row.input.checked)filterChanged(row.value);});
   button.onclick=()=>enabled?deactivate():activate();select.onchange=choose;
   map.on('click',collapse);map.on('movestart',moving);map.on('moveend',render);map.on('resize',render);
   const escape=e=>{if(e.key==='Escape'){closeDetail();collapse();}};document.addEventListener('keydown',escape);
   refreshLanguage();
-  return {refreshLanguage,destroy(){destroyed=true;deactivate();map.off('click',collapse);map.off('movestart',moving);map.off('moveend',render);map.off('resize',render);document.removeEventListener('keydown',escape);button.remove();panel.remove();layer.remove();}};
+  function showRecord(item, snapshot) {
+    const row=[item.id,...item.point,item.fecha];
+    detail(row,snapshot,true);
+    return ()=>{if(currentDetail===row)closeDetail();};
+  }
+  return {refreshLanguage,showRecord,destroy(){destroyed=true;deactivate();map.off('click',collapse);map.off('movestart',moving);map.off('moveend',render);map.off('resize',render);document.removeEventListener('keydown',escape);button.remove();panel.remove();layer.remove();}};
 }

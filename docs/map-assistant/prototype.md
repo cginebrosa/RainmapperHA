@@ -2,12 +2,70 @@
 
 [Inicio](README.md) · [Diseño](design.md) · [Pruebas pendientes](tasks.md)
 
-**28/12/2026 · Rama `feature/map-assistant` · Solo desarrollo local**
+**31/12/2026 · Rama `feature/map-assistant` · Solo desarrollo local**
 
 El mapa de lluvias del Mac puede usar Qwen4 para elegir herramientas y Whisper
-para transcribir. **Las dos zonas se generan a distancias ficticias.** Sirven
-para comprobar la navegación. No indican dónde hay setas. El Predictor todavía
-no participa. El [MCP de Llama Chat](mcp.md) es independiente de esta prueba.
+para transcribir. La demo de navegación conserva dos zonas ficticias para
+probar el diálogo. Los destinos autorizados se prueban por separado.
+El [MCP de Llama Chat](mcp.md) es independiente de esta prueba.
+
+## Destinos del mapa
+
+En castellano, desde el estado inicial del panel, el visor reconoce órdenes
+concretas. Tras dictar, revisa el texto y pulsa enviar.
+
+| Petición | Resultado |
+|---|---|
+| «Muéstrame Alinyà» | Punto de referencia del área guardada. Un nombre ambiguo requiere aclaración. |
+| «Muéstrame Sant Iscle de Vallalta» | Si no hay área ni microárea guardada con ese nombre, busca el municipio exacto en el IGN. El punto es el centro aproximado de su envolvente y puede quedar fuera del casco urbano. |
+| «Muéstrame la última observación de níscalos» | Ficha con la posición registrada y su incertidumbre. Puede ser una ausencia. |
+| «Muéstrame las zonas favorables del Predictor para rovellones a 30 km de Berga» | Hasta cinco resultados favorables del día. Admite «mañana». |
+| «Muéstrame la segunda» | Abre la referencia numerada de la lista actual. |
+| «Muéstrame las zonas compatibles para camagrocs» | Microáreas con hábitat compatible. No acredita fructificación. |
+
+«Muéstrame la última» recupera los filtros de registros. «Muéstrame las
+alternativas» recupera los de hábitat. «¿Otra hipótesis?» pide a Qwen una
+explicación posible y una medición para contrastarla. Esa idea por sí sola
+no genera ubicaciones.
+
+Las rutas `read/map-{site,records,forecast,conditions}` usan la sesión del visor.
+Se requiere acceso al asistente y a observaciones, además de Predictor para
+pronósticos o histórico para condiciones. En móviles, la capa de observaciones
+debe estar habilitada. El visor local de HA exige el modo de demostración.
+El ensayo de Chrome usa destinos simulados. La vista previa anónima del Mac
+no sirve datos privados. La cuenta temporal del ensayo conversacional queda
+pendiente de sustituir por autorización por sesión en T05 y T05a.
+
+El Predictor selecciona un área por identificador. Se usa su referencia
+interior o, si cae fuera o en un hueco, un punto interior comprobado. El filtro
+de radio conserva el centroide usado por el Predictor, que puede diferir del
+marcador. Una microárea tiene su propia referencia. No se asigna la predicción
+del área a una microárea concreta. El enlace a Google Maps comunica el destino
+al pulsarlo. No se ha comprobado el acceso por carretera.
+
+## Lecturas de campo en Chrome
+
+El 31/12/2026 se añadió un ensayo automatizado en castellano con
+`--assistant --qwen --field-copy`. [Comandos y resultados](lecciones-aprendidas.md#datos-e-interpretación-en-el-visor).
+Solo está habilitado en el navegador de prueba con clave efímera. Se rechaza
+en la vista previa interactiva. Usa una cuenta ficticia en la copia del Mac
+y una lectura por pregunta, sin enviar trabajos al Predictor.
+
+Al abrir el panel se solicita la preparación del prefijo de Qwen. La prueba
+espera a que termine antes de medir. En preguntas de campo se prepara el
+servidor de prueba mientras Qwen elige la herramienta. El servidor comprueba
+los permisos al leer los datos. El visor presenta primero la evidencia y luego,
+si pasa los controles, la interpretación. Reiniciar borra ambas. Los casos
+cubren una última observación, fechas sin especie y compatibilidad de hábitat
+con y sin especie. Las zonas de navegación siguen simuladas.
+
+Tras una lectura de condiciones, probar «¿Y en los últimos 7 días?» y
+«¿Y las heladas?». Se mantienen especie, municipio, radio y periodo en memoria
+del panel. También se puede acotar el radio con «¿Y a 20 km?» si hay municipio.
+Cada pregunta vuelve a pasar por Qwen y por una lectura con permisos. Reiniciar,
+cerrar el panel o cambiar de idioma borra los filtros. El alcance se limita a
+[formas concretas de repreguntar](../../rainmapper_core/viewers/prediction-map/assistant-qwen.js).
+No se envía al modelo el historial de respuestas.
 
 ## Recorrido corto
 

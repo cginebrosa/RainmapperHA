@@ -14,7 +14,8 @@ const chrome = spawn(process.env.RAINMAPPER_TEST_CHROME || "/Applications/Google
    "--remote-debugging-port=0", "--user-data-dir=" + profile, "about:blank"], {stdio:"ignore"});
 const tasks = new Map();
 let ws, serial = 0;
-const timeout = setTimeout(() => { ws?.close(); chrome.kill("SIGTERM"); }, 160000);
+const live = process.argv.includes("--live");
+const timeout = setTimeout(() => { ws?.close(); chrome.kill("SIGTERM"); }, live ? 1200000 : 160000);
 function send(method, params = {}) {
   const id = ++serial;
   return new Promise((resolve,reject) => {
@@ -70,7 +71,10 @@ try {
   await press("Escape",27);
   await pause(450);
   const visual = process.argv.includes("--vision");
-  if (!process.argv.includes("--observations") && !visual) {
+  if (live) {
+    const {runLiveChats} = await import("./map_live_chats.mjs");
+    await runLiveChats({root, page, send, ws, pause, until}, process.argv.slice(process.argv.indexOf("--live")+1));
+  } else if (!process.argv.includes("--observations") && !visual) {
     console.log("Rainmapper 7/7");
   } else {
     const slot = await fetch(root + "/slots?fail_on_no_slot=1");

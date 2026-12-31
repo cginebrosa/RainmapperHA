@@ -4,7 +4,9 @@
 import assert from "node:assert/strict";
 import { spawn, execFile, execFileSync } from "node:child_process";
 import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
 import { startPreviewReader } from "./prediction_map_preview_reader.mjs";
+import {calendar} from "../rainmapper_core/viewers/prediction-map/assistant-demo.js";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -17,6 +19,11 @@ const preview = process.argv.includes("--preview");
 const assistant = process.argv.includes("--assistant");
 const whisper = process.argv.includes("--whisper");
 const qwen = process.argv.includes("--qwen");
+const fieldCopy = process.argv.includes("--field-copy");
+if (fieldCopy && (preview || !qwen)) throw Error("--field-copy requires automated --assistant --qwen");
+const fieldKey = fieldCopy ? randomUUID() : null;
+const interpreter = fieldCopy ? "assistant.evaluation.map_field_turn" : "assistant.map.interpret";
+const interpreterPython = path.join(root, fieldCopy ? "mcp/.venv/bin/python" : ".venv/bin/python");
 if (qwen && !assistant) throw Error("--qwen requires --assistant");
 if (whisper && !assistant) throw Error("--whisper requires --assistant");
 const argument = (name) => { const i = process.argv.indexOf(name); return i < 0 ? undefined : process.argv[i + 1]; };
@@ -88,19 +95,52 @@ from rainmapper_core.mushroom_prediction_map import demo_result
 print(json.dumps(demo_result(dict(contract='prediction_map_point_v1',request_id='browser_test',point=dict(lat=42,lon=1.9),start_date='2026-09-12',horizon_days=7,history_days=30,species_ids=[]))))`], { cwd: root }));
 const base = path.join(root, "rainmapper_core/viewers/maplibre-viewer");
 const extension = path.join(root, "rainmapper_core/viewers/prediction-map");
-const assistantFiles = ["assistant.js","assistant.css","assistant-demo.js","assistant-labels.js","assistant-voice.js"];
+const assistantFiles = ["assistant.js","assistant.css","assistant-demo.js","assistant-labels.js","assistant-voice.js","assistant-places.js"];
 if (qwen) assistantFiles.push("assistant-qwen.js");
-let interpreting = false;
-function interpretTurn(body, signal) {
+let interpreting = false, warming = null, warmedAt = 0;
+function warmMap() {
+  if (!qwen || !assistantAllowed || warming || interpreting || transcribing) return;
+  if (Date.now() - warmedAt < 30000) return;
+  const start = performance.now();
+  const child = execFile(interpreterPython, ["-B", "-m", interpreter, "--warmup"],
+    {cwd:root, timeout:30000, maxBuffer:4096}, (err, output) => {
+      if (!err && output.includes('"ready": true')) {
+        warmedAt = Date.now();
+        if (!preview) console.log({preloadMs:Math.round(performance.now()-start)});
+      }
+      if (warming === child) warming = null;
+    });
+  warming = child;
+  child.stdin.end();
+}
+function stopWarmup() {
+  if (warming) warming.kill();
+}
+process.on('exit', stopWarmup);
+function interpretTurn(body, signal, progress) {
   return new Promise(resolve => {
     // One short-lived reader. Neither prompts nor output go in argv or logs.
-    const child = execFile(path.join(root, ".venv/bin/python"), ["-B", "-m", "assistant.map.interpret"],
+    const child = execFile(interpreterPython, ["-B", "-m", interpreter],
       {cwd:root, signal, timeout:30000, maxBuffer:4096}, (error, stdout) => {
         if (!error) {
-          try { return resolve(JSON.parse(stdout)); } catch {}
+          try { return resolve(JSON.parse(stdout.trim().split('\n').at(-1))); } catch {}
         }
         resolve({error:"offline"});
       });
+    if (fieldCopy) {
+      let buffer = '';
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', chunk => {
+        buffer += chunk;
+        if (buffer.includes('\n')) {
+          try {
+            const first = JSON.parse(buffer.split('\n')[0]);
+            if (typeof first.evidence === 'string' && first.evidence.length <= 1100) progress(first);
+          } catch {}
+          buffer = '';
+        }
+      });
+    }
     child.stdin.on("error", () => {});
     child.stdin.end(body);
   });
@@ -115,9 +155,9 @@ function unloadWhisper() {
   transcribe?.close();
   transcribe = null;
 }
-let predictionAllowed = true, historyAllowed = false, observationsAllowed = false;
+let predictionAllowed = true, historyAllowed = false, observationsAllowed = assistant && !preview;
 let assistantAllowed = assistant;
-let observationsMobileEnabled=false, observationCalls=0;
+let observationsMobileEnabled=assistant && !preview, observationCalls=0;
 let sitesCalls=0, sitesDelay=0, sitesFailure=false;
 const historyCalls=[];let historyFailure=false, historyWorkerError=null;
 let role = "admin", calls = 0, delay = 0, failure = false, richTerrain = true, lastExecution = null;
@@ -145,7 +185,15 @@ const server = createServer(async (req, res) => {
     const name = url.pathname.split("/").at(-1);
     const send = (data, type = "application/json", status = 200) => { res.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store" }); res.end(typeof data === "string" || Buffer.isBuffer(data) ? data : JSON.stringify(data)); };
     const queryPath = url.pathname.match(/\/queries\/(browser_async_\d+)(\/cancel)?$/);
+    if (qwen && url.pathname === '/assistant-preview/warmup') {
+      if (req.method !== 'POST' || req.headers.origin !== origin || !assistantAllowed ||
+          req.headers['content-type'] !== 'application/json' || req.headers['content-length'] !== '0')
+        return send({},'application/json',403);
+      warmMap();
+      return send({},'application/json',202);
+    }
     if (qwen && url.pathname === '/assistant-preview/interpret') {
+      if (fieldCopy && req.headers['x-field-test'] !== fieldKey) return send({},'application/json',403);
       if (req.method !== 'POST' || req.headers.origin !== origin || !assistantAllowed ||
           req.headers['content-type'] !== 'application/json') return send({},'application/json',403);
       const size = Number(req.headers['content-length']);
@@ -153,12 +201,18 @@ const server = createServer(async (req, res) => {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       if (interpreting || transcribing) return send({},'application/json',429);
+      stopWarmup();
       const controller = new AbortController();
       res.once('close', () => controller.abort());
       interpreting = true;
       try {
-        const result = await interpretTurn(Buffer.concat(chunks), controller.signal);
+        const result = await interpretTurn(Buffer.concat(chunks), controller.signal, event => {
+          if (res.destroyed || res.headersSent || !assistantAllowed) return;
+          res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store'});
+          res.write(JSON.stringify(event)+'\n');
+        });
         if (res.destroyed) return;
+        if (res.headersSent) return res.end(JSON.stringify(assistantAllowed ? result : {error:'offline'})+'\n');
         if (!assistantAllowed) return send({},'application/json',403);
         if (result.error === 'busy') return send({},'application/json',429);
         return send(result,'application/json',result.plan ? 200 : result.error === 'invalid' ? 422 : 503);
@@ -220,6 +274,48 @@ const server = createServer(async (req, res) => {
       return send({ ok: true, user: { username: preview ? "preview" : "test", role, can_use_map_assistant:assistantAllowed, can_use_heatmap: true, can_use_layer_metrics: true, can_use_estimated_field: true, can_use_prediction_map: predictionAllowed, can_use_historical_map:historyAllowed, can_use_observations_map:observationsAllowed } });
     }
     if (name === "capabilities") return send({ can_use_map_assistant:assistantAllowed, can_use_prediction_map: predictionAllowed, can_use_historical_map:historyAllowed, can_use_observations_map:observationsAllowed, admin_only: false, data_mode:preview ? "simulation" : "prediction", executors:{local:true,worker:!preview} }, "application/json", (assistantAllowed || predictionAllowed || historyAllowed || observationsAllowed) ? 200 : 403);
+    if (assistant && !preview && url.pathname.includes('/read/map-')) {
+      if (!assistantAllowed || !observationsAllowed) return send({},'application/json',403);
+      const point = [1.9,42];
+      if (name==='map-records' && url.searchParams.get('species')?.toLowerCase()==='rovellons' &&
+          url.searchParams.get('month')==='11' && url.searchParams.get('year')==='2026')
+        return send({consulta:'records',especie:'Lactarius deliciosus',revision:'observations-test',registros:0,puntos:[]});
+      if (name==='map-records' && url.searchParams.get('species')?.toLowerCase()==='rovellons' &&
+          url.searchParams.get('month')==='11' && !url.searchParams.has('year'))
+        return send({consulta:'records',especie:'Lactarius deliciosus',revision:'observations-test',registros:2,
+          puntos:[{id:'obs-1',point,area:'Test area',fecha:'2026-11-29'},
+                  {id:'obs-2',point:[1.95,42.01],area:'Test area',fecha:'2024-11-23'}]});
+      if (name==='map-records' && url.searchParams.get('species')==='niscalos')
+        return send({consulta:'records',especie:'Lactarius deliciosus',revision:'observations-test',registros:1,
+          puntos:[{id:'obs-a',point,area:'Test area',fecha:'2020-01-01'}]});
+      if (name==='map-site' && url.searchParams.get('place')==='alinya')
+        return send({consulta:'site',puntos:[{tipo:'area',area:'Alinyà',point}]});
+      if (name==='map-site' && url.searchParams.get('place')==='sant iscle de vallalta')
+        return send({consulta:'site',puntos:[{tipo:'municipio',area:'Sant Iscle de Vallalta',point:[2,41]}]});
+      if (name==='map-forecast' && !url.searchParams.has('species') && req.headers['x-assistant-explain']==='1') {
+        const tomorrow = calendar('Europe/Madrid');
+        tomorrow.setUTCDate(tomorrow.getUTCDate()+1);
+        const fecha = tomorrow.toISOString().slice(0,10);
+        if (url.searchParams.get('date') !== fecha) return send({},'application/json',400);
+        const result = {consulta:'forecast',fecha,estado:'abstencion',favorables:0,puntos:[]};
+        return send(JSON.stringify({result})+'\n'+JSON.stringify({analysis:'Interpretación de prueba.'}),
+          'application/x-ndjson');
+      }
+      if (name==='map-forecast' && ['niscalos','níscalos'].includes(url.searchParams.get('species'))) {
+        const day = url.searchParams.get('date');
+        const now = calendar('Europe/Madrid');
+        const today = now.toISOString().slice(0,10);
+        now.setUTCDate(now.getUTCDate()+1);
+        if (day === now.toISOString().slice(0,10))
+          return send({consulta:'forecast',fecha:day,estado:'fuera_temporada',favorables:0,puntos:[]});
+        if (day !== today) return send({},'application/json',400);
+      }
+      if (name==='map-forecast') return send({consulta:'forecast',fecha:'2026-12-31',estado:'completo',
+        favorables:2,puntos:[{area:'Zona A',point},{area:'Zona B',point:[1.95,42.01]}]});
+      if (name==='map-conditions') return send({consulta:'conditions',con_coincidencias:1,
+        ejemplos:[{area:'Zona C',point}]});
+      return send({},'application/json',400);
+    }
     if(name==='known-sites') {
       sitesCalls++;
       const features=[{type:'Feature',id:'area:a',properties:{kind:'area',name:'Test area',label_point:[1.9,42.02]},
@@ -362,7 +458,7 @@ const server = createServer(async (req, res) => {
       }
       return setTimeout(() => send(response, "application/json", failure ? 503 : 200), delay);
     }
-    if (name === "config.js") return send(`window.RAINMAPPER_CONFIG=${JSON.stringify({ authRequired: true, authBase: "/auth", dataBase: "data/", predictionMap: { apiBase: "/api/mushrooms/prediction-map", contract: "prediction_map_point_v1", historyContract:"prediction_map_weather_history_v1", observationsMobileEnabled, labels, assistantDemo:assistant, assistantLocalVoice:whisper, assistantLocalQwen:qwen } })}`, "application/javascript");
+    if (name === "config.js") return send(`window.RAINMAPPER_CONFIG=${JSON.stringify({ authRequired: true, authBase: "/auth", dataBase: "data/", predictionMap: { apiBase: "/api/mushrooms/prediction-map", contract: "prediction_map_point_v1", historyContract:"prediction_map_weather_history_v1", observationsMobileEnabled, labels, assistantDemo:assistant, assistantLocalVoice:whisper, assistantLocalQwen:qwen, assistantField:fieldCopy && process.argv.includes("--month-check") } })}`, "application/javascript");
     if (name === "index.html") {
       const page = (await fs.readFile(path.join(base, name), "utf8"))
         .replace("https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css", "/maplibre.css")
@@ -393,6 +489,7 @@ await new Promise(resolve => server.listen(preview ? Number(argument("--port") |
 const origin = `http://127.0.0.1:${server.address().port}`;
 const assistantURL = origin + '/protected/maplibre/index.html?assistant=demo';
 if (preview) {
+  warmMap();
   if (assistant) console.log(JSON.stringify({assistantURL,simulation:true,whisper,qwen}));
   console.log(JSON.stringify({ preview: origin + "/protected/prediction-map/index.html", weather: "docker-data/PublicData (read-only)", observed_weather: weatherData || "not_connected", prediction: modelLookup ? "existing_python_predictor" : "simulated", municipalities: municipalDataset || "not_connected", terrain: terrainIndex || "not_connected", demo_delay_ms: delay }));
   const stop = () => { server.closeAllConnections(); server.close(() => process.exit(0)); };
@@ -452,9 +549,14 @@ try {
   await send("Network.setBlockedURLs", { urls: ["https://*"] });
   if (assistant) {
     const {checkAssistant} = await import('./map_assistant_browser.mjs');
-    await checkAssistant({send, evaluate, until, clickAt, pause, profile, assistantURL, origin, whisper, qwen, testWav:argument("--test-wav"),
+    await checkAssistant({send, evaluate, until, clickAt, pause, profile, assistantURL, origin, whisper, qwen, fieldKey,
+      waitWarm:async () => {
+        for (let i=0; i<330 && !warmedAt; i++) await pause(100);
+        assert.ok(warmedAt, 'Initial Qwen preload failed');
+      }, testWav:argument("--test-wav"), locationWav:argument("--test-location-wav"),
       revoke: () => { assistantAllowed = false; }});
-    assert.equal(calls + historyCalls.length + sitesCalls + observationCalls, 0);
+    assert.equal(calls + historyCalls.length + sitesCalls, 0);
+    assert.equal(observationCalls, whisper && argument("--test-location-wav") ? 2 : 1);
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ok:true, assistant:true, whisper, qwen, profile, jobs:calls}));
   } else {

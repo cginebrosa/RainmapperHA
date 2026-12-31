@@ -1,15 +1,28 @@
 # Asistente del mapa de Rainmapper
 
-**29/12/2026 · [Llama Chat en el Mac](mcp.md) · [Prototipo local en el mapa](prototype.md)**
+**31/12/2026 · [Llama Chat en el Mac](mcp.md) · [Prototipo local en el mapa](prototype.md)**
 
-Para consultar los registros reales abre [Llama Chat](http://127.0.0.1:9931/)
-con el MCP de Rainmapper. Prueba «¿En qué meses se han registrado camagrocs?».
-Las herramientas de meteorología y recomendaciones dependen de dos rutas
-probadas en HA local, pendientes de publicación. Ver [pruebas](evidence.md).
+Para ensayar en Safari con la copia del Mac, usar el [visor privado con
+inicio de sesión](lecciones-aprendidas.md#visor-privado-del-mac). Mantiene
+separadas las credenciales de prueba y las de la instalación original.
+
+El MCP del Mac consulta los datos de la instalación de Rainmapper mediante
+su API. En desarrollo se usa un servidor local aislado. En producción se
+consultará HA directamente, sin sincronizar el Mac. Ver [pruebas locales y
+fuentes de datos](api-local.md). Las nuevas rutas pasaron la prueba HTTP
+en la imagen de HA reconstruida. Las [conversaciones con Qwen y el MCP
+local](qwen-api-local.md) muestran errores al completar filtros y al explicar
+los resultados. La integración conversacional sigue en evaluación.
 
 En el Mac, Qwen4 ya elige una herramienta por turno y Whisper admite dictado.
-Las dos zonas del mapa son ficticias. Siguen pendientes los teléfonos físicos,
-el canal autenticado entre HA y el Mac y las recomendaciones del Predictor.
+El [ensayo automatizado de campo](lecciones-aprendidas.md#datos-e-interpretación-en-el-visor)
+mide la aparición de datos de la copia local y después la interpretación de Qwen.
+La demo de navegación mantiene dos zonas ficticias. Por separado se han probado
+las [referencias de áreas y observaciones](prototype.md#destinos-del-mapa)
+del Predictor local y los enlaces del visor. Faltan el canal autenticado entre
+HA y el Mac, los [permisos por usuario de extremo a extremo](tasks.md)
+y completar las pruebas en teléfonos físicos. El usuario ya confirmó el
+[dictado de Alinyà en el iPhone](lecciones-aprendidas.md#dictado-de-topónimos-en-el-iphone).
 
 Desde el mapa de lluvias, una persona puede preguntar por voz o por escrito dónde
 buscar setas, corregir la consulta y explorar las zonas propuestas sin salir del
@@ -23,12 +36,17 @@ siguen bajo control de Rainmapper.
 
 | Documento | Para qué sirve |
 |---|---|
+| [Lecciones aprendidas y receta para cambiar de modelo](lecciones-aprendidas.md) | Resultados, parámetros, prompts exactos, proxies y próxima comparación con Local Models de Cherry |
 | [Requisitos](requirements.md) | Recorridos, comandos de voz y criterios de aceptación |
 | [Diseño](design.md) | Visor, sesión, conexión al Mac, permisos, voz, GPS y predicciones |
 | [Tareas](tasks.md) | Orden de implementación, dependencias y pruebas de aceptación |
+| [Investigar con Rainmapper](investigacion.md) | Preguntas de campo, hábitat, estaciones, Predictor y datos que faltan |
 | [Evidencia](evidence.md) | Qué se ha comprobado en el Mac, fuentes y límites de las pruebas |
+| [Espera del primer token](benchmark-qwen.md) | Coste de la entrada, reutilización del prefijo y prueba con Docker abierto y cerrado |
 | [Prototipo local](prototype.md) | Arranque, uso, límites, privacidad y validación del visor |
 | [MCP de Llama Chat](mcp.md) | Sesión del Mac, herramientas de lectura y diferencia con el mapa |
+| [Conversaciones con Qwen](mcp-dialogues.md) | Diseño del panel, acceso por API, pruebas de varias herramientas y límites |
+| [Descripciones MCP](mcp-tools.md) | Texto del servidor, variante larga e instrucciones generales |
 
 ## Primera experiencia que queremos probar
 

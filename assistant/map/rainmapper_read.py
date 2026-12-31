@@ -13,18 +13,25 @@ from contextlib import contextmanager
 from urllib.parse import urlencode
 
 SESSION = Path.home() / "Library/Application Support/Rainmapper/map-assistant/session.json"
+SOURCE = "Rainmapper HA"
 BASE = "/api/mushrooms/prediction-map"
 # The map's /capabilities rejects authenticated users without any overlay.
 STATUS = "/auth/session"
 SPECIES = BASE + "/observations/species"
-POINTS = BASE + "/observations/points"
-DETAIL = BASE + "/observations/detail"
+RECORDS = BASE + "/read/records"
+MUNICIPALITY = BASE + "/read/municipality"
 WEATHER = BASE + "/read/weather"
 FORECAST = BASE + "/read/forecast"
-LIMITS = {STATUS: 4096, SPECIES: 16384, POINTS: 65536, DETAIL: 8192, WEATHER: 8192, FORECAST: 8192}
-FIELDS = {STATUS: set(), SPECIES: set(), POINTS: {"species_id", "revision"},
-          DETAIL: {"id", "revision"}, WEATHER: {"place", "days", "end"},
-          FORECAST: {"place", "species", "date", "radius"}}
+SEASONS = BASE + "/read/seasons"
+OBSERVATIONS = BASE + "/read/observations"
+CONDITIONS = BASE + "/read/conditions"
+LIMITS = {STATUS: 4096, SPECIES: 16384, RECORDS: 8192, MUNICIPALITY: 8192, WEATHER: 8192, FORECAST: 8192,
+          SEASONS: 8192, OBSERVATIONS: 8192, CONDITIONS: 8192}
+FIELDS = {STATUS: set(), SPECIES: set(), RECORDS: {"species", "year", "month", "place", "radius", "detail"},
+          MUNICIPALITY: {"place"}, WEATHER: {"place", "days", "end"},
+          CONDITIONS: {"place", "radius", "days", "end", "species", "page"},
+          FORECAST: {"place", "species", "date", "radius"}, SEASONS: {"species"},
+          OBSERVATIONS: {"place", "radius", "year", "month", "dates"}}
 LOGIN_HELP = ("En Terminal del Mac, desde la carpeta RainmapperHA, ejecuta "
               ".venv/bin/python -B -m assistant.map.connect. No compartas credenciales en el chat.")
 OBSERVATION_HELP = ("Para leer recuentos, revisa «Observation map access» en Rainmapper → Users "
@@ -126,14 +133,26 @@ def client():
             try:
                 connection.request("GET", path + ("?" + query if query else ""), headers=headers)
                 response = connection.getresponse()
+                if response.status == 400 and path.startswith(BASE + "/read/"):
+                    raw = response.read(513)
+                    if len(raw) > 512:
+                        raise ValueError
+                    reason = json.loads(raw)["error"]
+                    raise Unavailable({
+                        "unknown_species": "Especie desconocida o ambigua. Contrasta el catálogo con especies() y pide confirmación si hay dudas.",
+                        "no_records": "La especie no figura entre las observaciones disponibles.",
+                        "unknown_place": "Municipio desconocido o ambiguo. Pide el nombre oficial o código IGN.",
+                    }.get(reason, "Rainmapper no ha aceptado los filtros. Revisa los datos de la consulta."))
                 if response.status == 403:
-                    if path in (SPECIES, POINTS, DETAIL):
+                    if path in (SPECIES, RECORDS, OBSERVATIONS):
                         raise Unavailable("Rainmapper ha denegado la lectura de observaciones. " + OBSERVATION_HELP)
                     if path == FORECAST:
                         raise Unavailable("Se necesitan Prediction access y Observation map access.")
+                    if path == CONDITIONS:
+                        raise Unavailable("Se necesitan Historical map access y Observation map access.")
                     if path == WEATHER and "end" in params:
                         raise Unavailable("Se necesita Historical map access para elegir fecha.")
-                if response.status == 404 and path in (WEATHER, FORECAST):
+                if response.status == 404 and path in (WEATHER, FORECAST, SEASONS, OBSERVATIONS, RECORDS, MUNICIPALITY, CONDITIONS):
                     raise Unavailable("Esta API de Rainmapper aún no ofrece la lectura solicitada.")
                 if response.status == 409:
                     raise Unavailable("Las observaciones han cambiado. Repite la consulta.")

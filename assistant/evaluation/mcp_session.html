@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rainmapper · Sesión de Qwen</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--green:#006554;--ink:#152f33;--muted:#4b6568;--line:#cfdedb}
+body{margin:0;background:#f1f5f3;color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{background:#123a38;color:white;padding:18px 5%;display:flex;justify-content:space-between;align-items:center}
+header b{font-size:20px;letter-spacing:-.6px}header span{font-size:14px;color:#bce6d5}
+main{width:min(1140px,93%);margin:28px auto;display:grid;grid-template-columns: minmax(0,1.35fr) minmax(0,1fr);gap:22px}
+aside,section{min-width:0}h1{font-size:29px;letter-spacing:-1px;margin:0}p{margin:6px 0 15px;color:var(--muted)}
+button,select,textarea{font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px 13px;background:white;color:var(--ink)}
+button,select,summary{cursor:pointer}button:disabled,select:disabled{opacity:.55;cursor:wait}
+button:hover,select:hover{border-color:var(--green)}button.primary{background:var(--green);color:white;font-weight:600}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+select{flex:1;min-width:0}#turns{display:grid;gap:14px;margin:18px 0}
+article,aside,form{background:white;border:1px solid var(--line);border-radius:16px;padding:20px}
+aside{align-self:start;position:sticky;top:15px;max-height:calc(100vh - 30px);overflow:auto}
+summary{font-weight:600;color:var(--green)}details{border-top:1px solid var(--line);padding:14px 0}
+small,label{display:block;color:var(--green);font-size:13px;font-weight:650;letter-spacing:.3px}
+textarea{width:100%;margin:8px 0;resize:vertical;min-height:96px}#hint{width:100%;text-align:left;background:#e5f4ed;color:#12534a;margin:9px 0;font-size:15px}
+[hidden]{display:none!important}pre{white-space:pre-wrap;overflow-wrap:anywhere;border-radius:10px;background:#eef4f2;padding:12px;font:14px/1.55 ui-monospace,monospace}
+h2{font-size:19px;margin:0 0 12px}h3{margin:14px 0 6px;font-size:15px}
+.note{background:#fff2d6;color:#714f0b;border-radius:9px;padding:12px;margin:12px 0}
+.user{font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 15px}
+.answer{border-left:3px solid #22987f;padding-left:13px;margin:8px 0}article button{font-size:14px;padding:5px 10px}
+#status{font-size:14px;max-width:70%;color:var(--muted)}article.active{border-color:#308877}
+@media(max-width:780px){main{grid-template-columns:100%}aside{position:static;max-height:none}header span{max-width:50%;text-align:right}}
+</style>
+<header><b>Rainmapper</b><span>Qwen local · Datos simulados</span></header>
+<main>
+<section>
+<h1>Una sesión con Qwen</h1>
+<p>Haz una pregunta o sigue el ejemplo. Cada escenario tiene datos de prueba limitados. Cambiar de escenario inicia otra conversación.</p>
+<div class="bar"><select id="example" aria-label="Escenario"></select><button id="reset">Nueva sesión</button></div>
+<div id="turns"></div>
+<form id="chat">
+<label for="question">Tu mensaje</label>
+<button type="button" id="hint" hidden></button>
+<textarea id="question" maxlength="500" required placeholder="Escribe tu propia pregunta o pulsa la sugerencia para editarla."></textarea>
+<div class="bar"><span id="status" role="status">Preparando sesión…</span><button class="primary" id="send" disabled>Enviar a Qwen</button></div>
+</form>
+</section>
+<aside id="panel">
+<h2 id="heading">Qué hace Qwen</h2>
+<div id="trace"><p>Al enviar verás el plan de herramientas, los filtros, el tiempo de cada llamada y cualquier corrección antes de mostrar la ficha.</p></div>
+<details><summary>Instrucciones y herramientas</summary><pre id="prompt"></pre></details>
+<details><summary>Instrucción de revisión</summary><pre id="review"></pre></details>
+<details><summary>Qué se está probando</summary>
+<p>Qwen propone un plan en JSON. Si solo pide el radio o la intención, puede revisarlo una vez. El programa comprueba los argumentos y construye la ficha con las respuestas simuladas del escenario.</p>
+<p>El modelo recibe tus mensajes y los planes aceptados del diálogo. Las fichas y los resultados esperados quedan fuera del prompt. No se consulta Home Assistant.</p>
+</details>
+</aside>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+let examples=[],session=null,index=0,busy=true;
+const intro=el('trace').firstElementChild.cloneNode(true);
+function node(parent,tag,text,cls=''){
+ const e=document.createElement(tag);e.className=cls;e.textContent=text;parent.append(e);return e;
+}
+async function api(url,data){
+ const response=await fetch(url,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{});
+ const result=await response.json();if(!response.ok)throw Error(result.problem||'Error de conexión local.');return result;
+}
+function lock(flag){
+ busy=flag;for(const id of ['example','reset','question','send','hint'])el(id).disabled=flag;
+}
+function suggest(){
+ const q=examples[el('example').selectedIndex]?.questions[index];
+ el('hint').hidden=!q;el('hint').textContent=q||'';
+}
+async function reset(){
+ lock(true);
+ try{
+  const result=await api('/new',{session,example:el('example').selectedIndex});
+  session=result.session;index=0;el('turns').replaceChildren();el('trace').replaceChildren(intro);
+  el('heading').textContent='Qué hace Qwen';el('question').value='';suggest();
+  el('status').textContent='Pulsa el ejemplo para editarlo o escribe tu pregunta.';
+ }catch(e){session=null;el('status').textContent=e.message}finally{lock(false)}
+}
+function inspect(row,n,article){
+ document.querySelectorAll('article').forEach(a=>a.classList.toggle('active',a===article));
+ el('heading').textContent='Turno '+n+' · '+row.total.toFixed(2)+' s';
+ const box=el('trace');box.replaceChildren();
+ function plan(title,data){
+  node(box,'h3',title+' · '+data.seconds.toFixed(2)+' s');
+  node(box,'pre',JSON.stringify(data.plan,null,2));
+ }
+ plan('Propuesta de Qwen',row.initial||row);
+ if(row.initial)plan('Revisión de Qwen',row);
+ if(row.clarification)node(box,'div','El validador ha descartado el plan. Falta confirmar el campo «'+row.clarification+'».','note');
+ else if(row.error)node(box,'div',row.error,'note');
+ else node(box,'p',row.plan[0].tool==='preguntar'?'Qwen pide una aclaración.':row.plan[0].tool==='fuera'?'Petición fuera de alcance.':'Argumentos aceptados. La ficha usa datos simulados.');
+}
+el('hint').onclick=()=>{el('question').value=el('hint').textContent;el('question').focus()};
+el('reset').onclick=reset;el('example').onchange=reset;
+el('question').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();el('chat').requestSubmit()}};
+el('chat').onsubmit=async e=>{
+ e.preventDefault();const text=el('question').value.trim();if(busy||!text||!session)return;
+ lock(true);el('status').textContent='Consultando a Qwen en este Mac…';
+ try{
+  const row=await api('/turn',{session,text});const n=++index;
+  const article=node(el('turns'),'article','');
+  const bar=node(article,'div','','bar');node(bar,'small','Tú · Turno '+n);
+  const btn=node(bar,'button','Ver plan · '+row.total.toFixed(2)+' s');
+  btn.onclick=()=>{inspect(row,n,article);el('panel').scrollIntoView({block:'nearest'})};
+  node(article,'div',text,'user');node(article,'small','Respuesta de la demostración');
+  if(row.error)node(article,'div',row.error,'note');
+  for(const card of Object.values(row.cards||{}))node(article,'div',card,'answer');
+  inspect(row,n,article);el('question').value='';suggest();el('status').textContent='Puedes continuar o iniciar otra sesión.';
+  article.scrollIntoView({block:'nearest'});
+ }catch(e){el('status').textContent=e.message}finally{lock(false);el('question').focus({preventScroll:true})}
+};
+api('/examples').then(data=>{
+ examples=data.examples;for(const item of examples)node(el('example'),'option',item.name);
+ el('prompt').textContent=data.prompt;el('review').textContent=data.review;return reset();
+}).catch(e=>{el('status').textContent=e.message});
+</script>
+</html>

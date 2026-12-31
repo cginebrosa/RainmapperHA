@@ -58,6 +58,40 @@ def _inside(p, ring):
     return inside
 
 
+def map_reference(feature):
+    """Prefer the saved label when inside. Otherwise use a verified interior scanline midpoint."""
+    shape = feature["geometry"]
+    if shape["type"] == "Point":
+        return shape["coordinates"]
+    if not centroid(shape)[0]:
+        return None
+    coords = shape["coordinates"]
+    polygons = coords if shape["type"] == "MultiPolygon" else [coords]
+    saved = feature["properties"]["label_point"]
+    best, width = None, 0
+    for polygon in polygons:
+        def contains(p):
+            return _inside(p, polygon[0]) and not any(
+                _inside(p, hole) or any(_on_segment(p, a, b) for a, b in zip(hole, hole[1:]))
+                for hole in polygon[1:])
+
+        if contains(saved):
+            return saved
+        # A horizontal slice between vertex latitudes avoids touching a vertex.
+        ys = sorted({p[1] for ring in polygon for p in ring})
+        lo, hi = max(zip(ys, ys[1:]), key=lambda pair: pair[1]-pair[0])
+        y = (lo + hi) / 2
+        xs = sorted(a[0]+(y-a[1])*(b[0]-a[0])/(b[1]-a[1])
+                    for ring in polygon for a, b in zip(ring, ring[1:]) if (a[1] > y) != (b[1] > y))
+        if len(xs) % 2:
+            return None
+        left, right = max(zip(xs[::2], xs[1::2]), key=lambda pair: pair[1]-pair[0], default=(0, 0))
+        candidate = [(left+right)/2, y]
+        if right-left > width and contains(candidate):
+            best, width = candidate, right-left
+    return best
+
+
 def _ring_centroid(ring):
     # Translate before the shoelace sum to preserve precision for small rings.
     ox, oy = ring[0][:2]

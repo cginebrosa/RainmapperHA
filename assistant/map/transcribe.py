@@ -1,4 +1,4 @@
-"""Private, sequential whisper.cpp reader for the loopback map preview only."""
+"""Private whisper.cpp reader for the Mac map preview."""
 import base64
 import json
 from pathlib import Path
@@ -22,9 +22,14 @@ def transcribe(model, data):
     samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768
     if np.max(np.abs(samples)) < .01:
         return ""
-    # Short, fixed vocabulary for the map demo. Never carry over user speech.
+    # Short examples help Whisper separate the imperative from the place name.
+    # Keep the prompt independent of previous turns, GPS and saved observations.
     vocabulary = "Manresa, Vic, Berga, Girona, Barcelona. Camagrocs, rovellons, ceps."
-    if data["lang"] == "ca":
+    if data["lang"] == "es":
+        vocabulary = ("Muéstrame Alinyà. Muéstrame Berga. Muéstrame Manresa. "
+                      "Muéstrame Vic. Muéstrame Tremp. Muéstrame Sant Iscle de Vallalta. "
+                      "Girona, Barcelona. Camagrocs, rovellons, ceps.")
+    elif data["lang"] == "ca":
         vocabulary += " Avui, demà, demà passat. Buscar camagrocs al bosc."
     segments = model.transcribe(samples, language=data["lang"], initial_prompt=vocabulary)
     text = " ".join(segment.text.strip() for segment in segments).strip()

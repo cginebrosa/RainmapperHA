@@ -244,7 +244,7 @@ class PredictionMapRouteTests(unittest.TestCase):
                     self.assertNotIn(b'assistantLocalVoice', data)
                     self.assertNotIn(b'assistantLocalQwen', data)
                     for asset in ("assistant.js", "assistant.css", "assistant-demo.js",
-                                  "assistant-labels.js", "assistant-voice.js", "assistant-private.js"):
+                                  "assistant-labels.js", "assistant-voice.js", "assistant-places.js", "assistant-private.js"):
                         handler = self.handler(prefix + asset)
                         handler.do_GET()
                         self.assertEqual(handler.send_bytes.call_args.args[0],

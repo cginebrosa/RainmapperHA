@@ -1,5 +1,10 @@
 // Columns follow the language selector in the assistant panel (ES, CA, EN).
 const labels = {
+  mapAccess: ["Comprueba tus permisos y si el mapa de observaciones está disponible en este dispositivo.","Comprova els permisos del mapa.","Check map permissions on this device."],
+  mapMissing: ["No he podido situarlo. Comprueba el nombre y los filtros.","No ho he pogut situar.","I couldn't locate that result."],
+  whichFilters: ["¿Qué especie y qué periodo quieres ver? Si buscas cerca de un lugar, indica también el radio.","Quina espècie i quin període vols veure? Si cerques a prop d’un lloc, indica també el radi.","Which species and period do you want to see? For a nearby search, include a radius."],
+  unknownSpecies: ["No reconozco la especie. ¿Puedes darme otro nombre común o el científico?","No reconec l’espècie. Em pots donar un altre nom comú o el científic?","I don’t recognize the species. Can you give another common name or its scientific name?"],
+  mapLoading: ["Buscando en el mapa…","Cercant al mapa…","Searching the map…"],
   title: ["Asistente","Assistent","Assistant"],
   demo: ["Simulación","Simulació","Simulation"],
   thinking: ["Qwen está interpretando tu petición…","Qwen està interpretant la petició…","Qwen is interpreting your request…"],

@@ -1,0 +1,69 @@
+{
+  "intermediate": {
+    "rainmapper_permisos": "Permisos efectivos de la sesión. Consulta solo si preguntan por accesos. Un permiso no garantiza cobertura.",
+    "rainmapper_observaciones": "Recuentos por especie con filtros opcionales de año, mes, municipio y radio.\n    Sin filtros da el total global. Para fechas de una especie usa registros.",
+    "rainmapper_especies": "Temporadas de Rainmapper por mes o fecha sin pedir municipio. Con especie da meses, árboles y bosques.\n    Sin filtros solo lista nombres. Para comparar con observaciones consulta también registros.",
+    "rainmapper_municipio": "Código IGN y centro aproximado de la envolvente municipal. Registros, meteorologia y recomendaciones ya localizan el municipio.",
+    "rainmapper_registros": "Últimas observaciones y área de una especie.\n    Incluye fichas con altitud, hábitat y coincidencias en fecha y microárea. Filtra por año, mes o municipio y radio juntos si lo piden.",
+    "rainmapper_meteorologia": "Lluvia, temperatura y humedad por estación próxima al municipio. Indica el periodo y la cobertura de cada estación. No sumes estaciones.",
+    "rainmapper_recomendaciones": "Dónde buscar según el Predictor.\n    Municipio y radio juntos u omite ambos para búsqueda global. Revisa el resumen por especie y los límites de cobertura.",
+    "rainmapper_condiciones": "Explora las áreas con hábitat compatible y tiempo observado, sin Predictor.\n    Cruza hospedadores, bosques, altitud y estaciones. Evita inferir presencia o éxito."
+  },
+  "detailed": {
+    "rainmapper_permisos": "Consulta los accesos de la sesión a predicción, histórico y observaciones.\n    Úsala si preguntan por permisos, evita ejecutarla antes de cada lectura.\n    Un permiso concedido no garantiza cobertura.",
+    "rainmapper_observaciones": "Recuentos por especie con filtros opcionales de año, mes, municipio y radio.\n    Sin filtros da el total global. Para fechas de una especie usa registros.",
+    "rainmapper_especies": "Temporadas de Rainmapper por mes o fecha sin pedir municipio. Con especie da meses, árboles y bosques.\n    Sin filtros solo lista nombres. Para comparar con observaciones consulta también registros.",
+    "rainmapper_municipio": "Localiza un municipio español en el IGN y devuelve código y referencia aproximada.\n    La referencia es el centro de la envolvente municipal. No equivale al GPS.\n    Registros, meteorologia y recomendaciones ya localizan el municipio internamente.",
+    "rainmapper_registros": "Últimas observaciones y área de una especie.\n    Incluye fichas con altitud, hábitat y coincidencias en fecha y microárea. Filtra por año, mes o municipio y radio juntos si lo piden.",
+    "rainmapper_meteorologia": "Lluvia acumulada, temperatura y humedad observadas en estaciones próximas al municipio.\n    Indica periodo y días con dato por estación. No sumes estaciones ni atribuyas sus mediciones a un setal.\n    Si también piden dónde buscar setas, consulta recomendaciones con los filtros de la salida.",
+    "rainmapper_recomendaciones": "Dónde buscar según el Predictor.\n    Municipio y radio juntos u omite ambos para búsqueda global. Revisa el resumen por especie y los límites de cobertura.",
+    "rainmapper_condiciones": "Explora las áreas con hábitat compatible y tiempo observado, sin Predictor.\n    Cruza hospedadores, bosques, altitud y estaciones. Evita inferir presencia o éxito."
+  },
+  "parameters": {
+    "rainmapper_permisos": {},
+    "rainmapper_observaciones": {
+      "municipio": "Municipio de referencia por nombre oficial o código IGN de 11 dígitos.",
+      "radio_km": "Radio en línea recta de 1 a 200 km enteros, nunca minutos de coche.",
+      "anio": "Año de observación de 1900 a 2100. Omite para todos.",
+      "mes": "Mes del 1 al 12. Omite para todos.",
+      "fechas": "Diez días recientes con observaciones en lugar del desglose por especie."
+    },
+    "rainmapper_especies": {
+      "especie": "Nombre literal del usuario, sin traducir ni cambiar el plural.",
+      "mes": "Mes del 1 al 12, alternativo a fecha.",
+      "fecha": "Hoy, mañana, avui, demà o AAAA-MM-DD. Omite si hay mes."
+    },
+    "rainmapper_municipio": {
+      "nombre": "Municipio de referencia por nombre oficial o código IGN de 11 dígitos."
+    },
+    "rainmapper_registros": {
+      "especie": "Nombre literal del usuario, sin traducir ni cambiar el plural.",
+      "municipio": "Municipio de referencia por nombre oficial o código IGN de 11 dígitos.",
+      "radio_km": "Radio en línea recta de 1 a 200 km enteros, nunca minutos de coche.",
+      "anio": "Año de observación de 1900 a 2100. Omite para todos.",
+      "mes": "Mes del 1 al 12. Omite para todos.",
+      "ficha": "Incluye hasta cinco fichas. Desactiva para obtener solo el resumen y las fechas.",
+      "ultima": "Solo la observación más reciente de la especie, con área y cota si ficha está activa."
+    },
+    "rainmapper_meteorologia": {
+      "municipio": "Municipio de referencia por nombre oficial o código IGN de 11 dígitos.",
+      "dias": "Duración de 1 a 60 días completos.",
+      "hasta": "Último día incluido en AAAA-MM-DD. Omite para terminar ayer."
+    },
+    "rainmapper_recomendaciones": {
+      "municipio": "Centro municipal del radio. Si hay salida y destino distintos, aclara el centro.",
+      "radio_km": "Radio en línea recta de 1 a 200 km enteros, nunca minutos de coche.",
+      "fecha": "Día de la salida. Hoy, mañana, avui, demà o AAAA-MM-DD.",
+      "especie": "Nombre literal del usuario, sin traducir ni cambiar el plural."
+    },
+    "rainmapper_condiciones": {
+      "municipio": "Centro IGN del radio. Omite ambos filtros para todas las áreas.",
+      "radio_km": "Radio en línea recta de 1 a 200 km.",
+      "especie": "Opcional, omite para todas las de temporada.",
+      "dias": "De 1 a 30 días de observaciones meteorológicas.",
+      "hasta": "Último día meteorológico incluido en AAAA-MM-DD. Por defecto ayer.",
+      "pagina": "Página de cinco ejemplos, desde 1.",
+      "detalle": "Para recorrer todos los ejemplos activa el detalle desde la primera página."
+    }
+  }
+}

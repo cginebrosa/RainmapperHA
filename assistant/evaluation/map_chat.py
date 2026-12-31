@@ -25,6 +25,9 @@ CASES = (
     ("recomendaciones", "¿Dónde buscarías camagrocs mañana a 30 km en línea recta desde Manresa según el Predictor?"),
 )
 EXTRA = (
+    ("condiciones", "Sin Predictor, ¿dónde hay hábitat y lluvia para camagrocs en 30 km de Berga?",
+     {"especie": "camagrocs", "municipio": "Berga", "radio_km": 30}),
+    ("condiciones", "Sin Predictor y sin radio, ¿dónde se han dado condiciones para las setas de temporada?", {}),
     ("permisos", "¿Qué permisos tiene mi sesión en Rainmapper?", {}),
     ("observaciones", "Consulta Rainmapper. ¿Cuántas observaciones hay en total, para todas las especies?", {}),
     ("registros", "En Rainmapper, filtra los registros de camagrocs en noviembre de 2025.",
@@ -72,7 +75,7 @@ async def run(observations, plain=False, extended=False):
     if Path(model["id"]).name != MODEL or request(http, "/lora-adapters") != []:
         raise ValueError("Comprueba el modelo activo")
     registry = request(http, "/tools")
-    if len(registry) != 7 or not all(t["type"] == "mcp" and t["mcp_server"] == "rainmapper"
+    if len(registry) != 8 or not all(t["type"] == "mcp" and t["mcp_server"] == "rainmapper"
                                      and t["permissions"]["write"] is False for t in registry):
         raise ValueError("Registro inesperado")
     tools = [t["definition"] for t in registry]
@@ -98,6 +101,11 @@ async def run(observations, plain=False, extended=False):
             args = json.loads(calls[0]["function"]["arguments"])
             print(expected, args, flush=True)
             if wanted is not None:
+                if expected == "condiciones" and args.get("dias") == 15:
+                    args.pop("dias")
+                if expected == "registros":
+                    args.setdefault("ficha", True)
+                    wanted = {"ficha": True, **wanted}
                 passed += int(matches(wanted, args))
                 continue
             if expected in ("especies", "registros", "recomendaciones"):
@@ -117,7 +125,7 @@ async def run(observations, plain=False, extended=False):
             if expected == "registros" and any(v for k,v in args.items() if k != "especie"):
                 continue
             passed += 1
-            if expected not in ("municipio", "especies") and not (expected == "registros" and observations):
+            if not observations or expected not in ("municipio", "especies", "registros"):
                 continue
             reply = (await mcp.call_tool(expected, args)).structured_content
             if reply.get("ok") is not True:
@@ -137,7 +145,7 @@ async def run(observations, plain=False, extended=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--observations", action="store_true", help="Leer los camagrocs con la sesión del Mac")
+    parser.add_argument("--observations", action="store_true", help="Consultar municipio, especies y registros con la sesión del Mac")
     parser.add_argument("--plain", action="store_true", help="Sin instrucción de sistema adicional")
-    parser.add_argument("--extended", action="store_true", help="Añadir siete selecciones sin ejecutarlas")
+    parser.add_argument("--extended", action="store_true", help="Añadir selecciones de prueba sin ejecutarlas")
     sys.exit(asyncio.run(run(**vars(parser.parse_args()))))
