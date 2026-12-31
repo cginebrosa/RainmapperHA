@@ -14041,6 +14041,27 @@ class AuthDeviceLimitTests(unittest.TestCase):
         self.assertTrue(response["can_use_layer_metrics"])
         self.assertTrue(response["can_use_estimated_field"])
 
+    def test_session_refresh_keeps_valid_device_file_and_respects_revocation(self):
+        web = self.web_server
+        web.create_user("test-refresh", "Test", "", "secret", "basic", "true", "2")
+        status, login = self.login("test-refresh", "secret", "device-test")
+        self.assertEqual(status, 200)
+        token, device = login["session_token"], login["device_id"]
+        original = web.DEVICES_PATH.read_bytes()
+        with mock.patch.object(web, "utc_now", return_value="2030-01-01T00:00:00Z"):
+            with mock.patch.object(web.os, "replace", side_effect=OSError("test")):
+                with self.assertRaises(OSError):
+                    web.authenticate_session(token, device)
+            self.assertEqual(web.DEVICES_PATH.read_bytes(), original)
+            with mock.patch.object(web, "write_devices", wraps=web.write_devices) as writes:
+                self.assertTrue(web.authenticate_session(token, device, touch=False)[0])
+                writes.assert_not_called()
+                self.assertTrue(web.authenticate_session(token, device)[0])
+                self.assertTrue(web.authenticate_session(token, device)[0])
+                writes.assert_called_once()
+        web.delete_device(device)
+        self.assertFalse(web.authenticate_session(token, device, touch=False)[0])
+
     def test_map_assistant_permission_is_independent_and_revocable(self):
         web = self.web_server
         key = "can_use_map_assistant"

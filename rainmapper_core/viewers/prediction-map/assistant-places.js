@@ -118,6 +118,7 @@ export function destinations(command, data) {
     if (!Array.isArray(row.point) || row.point.length !== 2 ||
         !row.point.every((v,i)=>Number.isFinite(v) && Math.abs(v) <= (i ? 85 : 180))) throw Error('mapMissing');
     const parts = [row.area, row.especie?.replaceAll('_',' ')];
+    if (kind === 'findings') parts.push(Number.isFinite(row.distancia_km) && row.distancia_km+' km',row.fecha);
     if (kind === 'records') {
       if (!data.revision || !row.id || !row.fecha) throw Error('mapMissing');
       parts.unshift(row.fecha);
@@ -129,16 +130,28 @@ export function destinations(command, data) {
   const count = items.length;
   if (!count && rows.length) throw Error('mapMissing');
   const {month,year} = command.params || {};
+  const page = command.params?.page || 1;
+  const offset = (page-1)*5;
+  if (kind === 'records' && ((data.pagina ?? 1) !== page ||
+      (command.revision && command.revision !== data.revision))) throw Error('recordsChanged');
+  const range = offset ? (offset+1)+'–'+(offset+count) : count;
   const period = month ? monthName(month)+' · '+(year || 'todos los años')+' · ' :
     year ? year+' · ' : '';
-  const summary = kind === 'records' ?
-    data.especie+' · '+period+count+' de '+data.registros+' registros con posición. Pueden incluir ausencias.' :
+  const summary = kind === 'findings' ?
+    [data.especie,period.replace(/ · $/,''),command.params.radius && command.params.radius+' km en línea recta desde '+(command.params.place || 'el punto elegido'),
+     data.zonas ? count+' de '+data.zonas+' zonas con presencia' : 'Sin zonas con presencia registrada',
+     data.sin_zona && data.sin_zona+' registros sin zona asignada'].filter(Boolean).join(' · ') :
+    kind === 'records' ?
+    data.especie+' · '+period+range+' de '+data.registros+' registros con posición. Pueden incluir ausencias.' :
     kind === 'forecast' ? forecastScope+' · '+count+' de '+data.favorables+' resultados favorables.'+
       (data.estado === 'parcial' ? ' Cobertura parcial.' : '') :
     kind === 'conditions' ? count+' de '+data.con_coincidencias+' microáreas compatibles. Sin predicción de presencia.' :
     items[0]?.tipo === 'municipio' ? 'Municipio · referencia aproximada del IGN' :
     items[0]?.tipo === 'micro_area' ? 'Microárea guardada' : 'Área guardada';
-  return {items,summary,revision:data.revision,kind};
+  const result = {items,summary,revision:data.revision,kind};
+  if (kind === 'records' && !one && count && (offset || data.registros > 5))
+    result.pages = {page,more:offset+count < data.registros};
+  return result;
 }
 
 export function areaCard(item, kind) {
@@ -146,7 +159,8 @@ export function areaCard(item, kind) {
   body.className = 'ma-destination';
   const title = document.createElement('strong'), note = document.createElement('p'), route = document.createElement('a');
   title.textContent = item.label;
-  note.textContent = item.tipo === 'municipio' ?
+  note.textContent = kind === 'findings' ? 'Punto de observación histórica. Comprueba el acceso por carretera.' :
+    item.tipo === 'municipio' ?
     'Municipio · IGN. Punto aproximado calculado con los límites municipales. Puede quedar fuera del casco urbano.' :
     (kind === 'forecast' ? 'Zona favorable del Predictor. ' :
     kind === 'conditions' ? 'Hábitat compatible. ' : item.tipo === 'micro_area' ? 'Microárea. ' : 'Área. ')+

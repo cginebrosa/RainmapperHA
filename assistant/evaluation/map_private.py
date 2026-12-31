@@ -1,6 +1,6 @@
 """Temporary authenticated field preview. Run on the Mac, never in the HA image."""
 import argparse
-import base64
+from assistant.map.bridge import transcribe
 from collections import deque
 from contextlib import ExitStack, contextmanager
 from http.server import ThreadingHTTPServer
@@ -24,21 +24,10 @@ from .map_read_local import ROOT, local_copy
 VIEW = "/protected/maplibre/"
 BASE = queries.api.BASE
 LIB = ROOT / "local/evidence/2026-09-27-observation-checks/observation-popup-layout"
-VOICE = ROOT / "local/runtime/map-assistant"
-READS = {"registros": (queries.records, {"ficha": True}),
+READS = {"registros": (queries.records, {}),
          "observaciones": (queries.summary, {}),
          "condiciones": (queries.conditions, {"detalle": False})}
-ACTIONS = {"lectura", "mostrar_registros", "buscar", "zoom", "volver", "voz", "reiniciar", "aclarar"}
-
-
-def transcribe(raw, lang):
-    if lang != "es" or len(raw) < 16000 or len(raw) % 2:
-        raise ValueError
-    data = {"id": 1, "lang": lang, "pcm": base64.b64encode(raw).decode()}
-    result = subprocess.run([VOICE/"venv/bin/python", "-B", ROOT/"assistant/map/transcribe.py",
-                             VOICE/"ggml-small.bin"], input=(json.dumps(data)+"\n").encode(),
-                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=14)
-    return {"text": json.loads(result.stdout)["text"]}
+ACTIONS = {"lectura", "mostrar_registros", "zonas_hallazgos", "paginar", "buscar", "zoom", "volver", "voz", "reiniciar", "aclarar"}
 
 
 @contextmanager
@@ -122,6 +111,8 @@ def viewer(store=STORE):
                         raise ValueError
                     return payload
                 function, defaults = READS[name]
+                if name == "registros" and args.get("ultima"):
+                    defaults = {"ficha": True}
                 return queries.run(lambda: function(**args, **defaults, reader=get))
 
             def stream_first(self, data):
@@ -241,6 +232,10 @@ def viewer(store=STORE):
                 if post and path == "/auth/logout":
                     with login_lock:
                         return self.logout_current_device()
+                if post and path == BASE+"/assistant/findings":
+                    status, payload = reads.findings(body, user)
+                    self.species_access()
+                    return self.send_json(status, payload)
                 if post and path in {"/assistant-preview/"+a for a in ("warmup","interpret","transcribe","suggest-species")}:
                     return self.assistant(path, body)
                 if not post and path == BASE+"/capabilities":

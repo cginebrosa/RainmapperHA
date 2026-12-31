@@ -4,7 +4,7 @@
 
 **Diseño objetivo.** El [prototipo local](prototype.md) cubre parte del visor,
 la selección de salida, el dictado, la lectura y la interpretación local con
-Qwen. El canal autenticado desde HA al Mac sigue en diseño. La comparación
+Qwen. El [canal implementado](conexion-ha.md) se inicia en el Mac. La comparación
 del Predictor se ha probado por separado en la imagen HA local.
 Los puntos de reutilización se identifican al final con su fuente.
 

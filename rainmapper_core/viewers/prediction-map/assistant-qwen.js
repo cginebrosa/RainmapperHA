@@ -1,4 +1,4 @@
-// Mac preview only. Qwen chooses the tool. Coordinates, calendar arithmetic,
+// Qwen chooses the tool. Coordinates, calendar arithmetic,
 // catalog resolution and execution stay in Rainmapper.
 import {alternatives, places, weekdays, words} from './assistant-demo.js';
 import {recordPeriod} from './assistant-places.js';
@@ -56,7 +56,7 @@ function resolveDay(value, today) {
 }
 
 const ambiguous = {error:'unclear'};
-const nearby = /\b(cerca de mi|aqui|prop meu|meva ubicacio|near me|mi ubicacion|gps|my location)\b/;
+const nearby = /\b(cerca de mi|cercanas? a mi|a mi alrededor|aqui|prop meu|meva ubicacio|near me|mi ubicacion|mi posicion|este punto|punto marcado|gps|my location)\b/;
 const kmUnit = /\b(?:kilometros?|quilometres?|kilomet(?:er|re)s?)\b|km\b/;
 const named = (value, names) => names.find(name => words(name) === words(value));
 function search(args, state, today, text) {
@@ -125,6 +125,26 @@ export function resolve(plan, input, state, today, field = false) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) return ambiguous;
   const text = words(input);
   const keys = Object.keys(args);
+  if (tool === 'paginar' && field && keys.length === 1 && ['anterior','siguiente'].includes(args.direccion))
+    return {pageStep:args.direccion === 'siguiente' ? 1 : -1};
+  if (tool === 'zonas_hallazgos' && field) {
+    const {mes,anio,desde_punto=false,...scope} = args;
+    const period = recordPeriod(input,mes,anio);
+    if (!period || !scope.especie || typeof desde_punto !== 'boolean' || 'dias' in scope ||
+        (desde_punto && scope.municipio) || desde_punto !== nearby.test(text) ||
+        !validScope(desde_punto ? {especie:scope.especie} : scope,input) ||
+        (desde_punto && Object.keys(scope).some(k=>!['especie','radio_km'].includes(k))) ||
+        (scope.radio_km !== undefined && (!Number.isInteger(scope.radio_km) || scope.radio_km < 1 || scope.radio_km > 200)))
+      return {error:'whichFilters'};
+    if (desde_punto && !state.origin) return {error:'needPoint'};
+    const params = {species:scope.especie};
+    if (period.year) params.year = Number(period.year);
+    if (period.month) params.month = Number(period.month);
+    if (scope.municipio) params.place = scope.municipio;
+    if (scope.radio_km) params.radius = scope.radio_km;
+    if (desde_punto) params.point = state.origin.point;
+    return {mapCommand:{kind:'findings',params}};
+  }
   if (tool === 'mostrar_registros') {
     const {mes,anio,...scope} = args;
     const period = recordPeriod(input,mes,anio);
@@ -136,21 +156,23 @@ export function resolve(plan, input, state, today, field = false) {
   }
   if (tool === 'lectura') {
     let recordScope;
-    if ('registro' in args) {
-      if (!args.registro || typeof args.registro !== 'object' || 'consulta' in args) return ambiguous;
-      const {anio,...scope} = args.registro;
+    if ('registro' in args || 'historial' in args) {
+      const one = 'registro' in args;
+      const filters = one ? args.registro : args.historial;
+      if (!filters || typeof filters !== 'object' || 'consulta' in args || (one && 'historial' in args)) return ambiguous;
+      const {anio,...scope} = filters;
       if (!scope.especie || 'dias' in scope || !validScope(scope,input) ||
           (anio !== undefined && (!Number.isInteger(anio) || anio < 1900 || anio > 2100))) return ambiguous;
       const params = {species:scope.especie};
       if (anio) params.year = anio;
       if (scope.municipio) Object.assign(params,{place:scope.municipio,radius:scope.radio_km});
-      recordScope = {kind:'records',params,one:true};
+      recordScope = {kind:'records',params,one};
     }
-    if (keys.some(key => !['texto','analisis','consulta','registro'].includes(key)) ||
+    if (keys.some(key => !['texto','analisis','consulta','registro','historial'].includes(key)) ||
         ('consulta' in args && !validScope(args.consulta,input)) ||
         ('analisis' in args && (typeof args.analisis !== 'string' || args.analisis.length > 620)) ||
         typeof args.texto !== 'string' || !args.texto.trim() ||
-        args.texto.length > 1100 || state.origin || state.searching) return ambiguous;
+        args.texto.length > 1100 || (!field && state.origin) || state.searching) return ambiguous;
     return {evidence:args.texto,...(args.analisis ? {analysis:args.analisis} : {}),
       ...(args.consulta ? {scope:args.consulta} : {}),...(recordScope ? {recordScope} : {})};
   }
@@ -187,7 +209,9 @@ export function resolve(plan, input, state, today, field = false) {
 }
 
 function request(path, options) {
-  return globalThis.RAINMAPPER_CONFIG?.predictionMap?.assistantField === true
+  const config = globalThis.RAINMAPPER_CONFIG?.predictionMap;
+  if (config?.assistantLive) path = config.apiBase+'/assistant/'+path.split('/').pop();
+  return config?.assistantField === true
     ? authFetch(path, options) : fetch(path, options);
 }
 
@@ -205,10 +229,12 @@ export async function suggestSpecies(species, signal) {
   return suggestion;
 }
 
-export function warmup() {
+export function warmup(signal) {
   // Best effort only. Opening the panel never sends a turn or waits for Qwen.
-  request('/assistant-preview/warmup', {method:'POST', cache:'no-store', credentials:'omit',
-    redirect:'error', headers:{'Content-Type':'application/json'}}).catch(() => {});
+  return request('/assistant-preview/warmup', {method:'POST', cache:'no-store', credentials:'omit', signal,
+    redirect:'error', headers:{'Content-Type':'application/json'}})
+    .then(r=>r.ok ? r.json() : {error:[401,403].includes(r.status) ? 'mapAccess' : 'offline'})
+    .catch(()=>({error:'offline'}));
 }
 
 // The first line is the authorized map read. An optional second line is text only.
@@ -230,9 +256,10 @@ export async function forecastStream(response) {
   try {
     const [{result},tail] = await line(12288,true);
     if (result?.consulta !== 'forecast') throw Error('mapMissing');
-    const analysis = line(4096,false,tail).then(({analysis}) =>
-      typeof analysis === 'string' && analysis.length <= 620 ? analysis : ''
-    ).catch(()=>'').finally(()=>reader.cancel().catch(()=>{}));
+    const analysis = line(4096,false,tail).then(({analysis,error}) => {
+      if (error === 'mapAccess') return null;
+      return typeof analysis === 'string' && analysis.length <= 620 ? analysis : '';
+    }).catch(()=>'').finally(()=>reader.cancel().catch(()=>{}));
     return {...result,analysis};
   } catch (error) {
     reader.cancel().catch(()=>{});
@@ -245,6 +272,7 @@ export async function ask(data, signal, progress) {
     method:'POST', cache:'no-store', credentials:'omit', redirect:'error', signal,
     headers:{'Content-Type':'application/json'}, body:JSON.stringify(data),
   });
+  if ([401,403].includes(response.status)) return {error:'mapAccess'};
   if (response.status === 429) return {error:'busy'};
   if (response.status === 422) return ambiguous;
   if (!response.ok) return {error:'offline'};

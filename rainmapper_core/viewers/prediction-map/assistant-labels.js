@@ -1,5 +1,9 @@
 // Columns follow the language selector in the assistant panel (ES, CA, EN).
 const labels = {
+  recordsChanged: ["Han cambiado las observaciones. Repite la búsqueda.","Han canviat les observacions. Repeteix la cerca.","Observations changed. Repeat your search."],
+  pageEnd: ["No hay más registros en esa dirección.","No hi ha més registres en aquesta direcció.","No more records in that direction."],
+  nextPage: ["Siguientes","Següents","Next"],
+  previousPage: ["Anteriores","Anteriors","Previous"],
   mapAccess: ["Comprueba tus permisos y si el mapa de observaciones está disponible en este dispositivo.","Comprova els permisos del mapa.","Check map permissions on this device."],
   mapMissing: ["No he podido situarlo. Comprueba el nombre y los filtros.","No ho he pogut situar.","I couldn't locate that result."],
   whichFilters: ["¿Qué especie y qué periodo quieres ver? Si buscas cerca de un lugar, indica también el radio.","Quina espècie i quin període vols veure? Si cerques a prop d’un lloc, indica també el radi.","Which species and period do you want to see? For a nearby search, include a radius."],
@@ -82,7 +86,8 @@ const labels = {
   secure: ["Se necesita HTTPS o acceso local en el Mac.","Cal HTTPS o accés local al Mac.","Use HTTPS or local access on the Mac."],
   read: ["Escuchar","Escolta","Listen"],
   stop: ["Detener","Atura","Stop"],
-  auto: ["Leer tras dictar","Llegeix després de dictar","Read after dictation"],
+  auto: ["Manos libres","Mans lliures","Hands-free"],
+  needPoint: ["Pulsa Mi ubicación o Marcar punto, confirma el origen y vuelve a enviar la pregunta.","Tria i confirma el punt i torna a enviar la pregunta.","Confirm your location or pick a point, then send again."],
   noVoice: ["El navegador aún no ofrece una voz local para este idioma.","El navegador encara no ofereix una veu local per a aquest idioma.","The browser has no local voice available for this language yet."],
   readError: ["No se ha podido completar la lectura. Vuelve a pulsar «Escuchar».","No s’ha pogut completar la lectura. Torna a prémer «Escolta».","Could not complete playback. Tap “Listen” to try again."],
   cancel: ["Cancelar","Cancel·la","Cancel"],

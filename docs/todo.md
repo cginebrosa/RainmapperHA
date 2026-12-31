@@ -1,9 +1,16 @@
-# TODO — revisión 30/12/2026
+# TODO — revisión 31/12/2026
 
 Arranque: [codex-start-here](codex-start-here.md) y [active-context](active-context.md).
 Las prioridades ordenan posibles próximos encargos; **no autorizan ejecutarlos**.
 Los datos y medidas antiguos son evidencia fechada, que se revalida al retomar.
 [Contexto y TODO anteriores](reports/session-context-before-close-2026-11-07.md).
+
+## Asistente del mapa
+
+- [x] Validar localmente y publicar [HA 0.2.347](reports/release-ha-0.2.347-2026-12-31.md).
+- [ ] Instalar en HA real, [vincular el Mac](map-assistant/conexion-ha.md) y comprobar
+  permisos, consultas, voz y aviso de desconexión desde el iPhone.
+- [ ] Tras validar el asistente, abordar la [captura rápida sin cobertura](map-assistant/captura-rapida.md).
 
 ## P1 · Caché de modelos de selección histórica
 

@@ -27,7 +27,7 @@ OBSERVATIONS = BASE + "/read/observations"
 CONDITIONS = BASE + "/read/conditions"
 LIMITS = {STATUS: 4096, SPECIES: 16384, RECORDS: 8192, MUNICIPALITY: 8192, WEATHER: 8192, FORECAST: 8192,
           SEASONS: 8192, OBSERVATIONS: 8192, CONDITIONS: 8192}
-FIELDS = {STATUS: set(), SPECIES: set(), RECORDS: {"species", "year", "month", "place", "radius", "detail"},
+FIELDS = {STATUS: set(), SPECIES: set(), RECORDS: {"species", "year", "month", "place", "radius", "detail", "page"},
           MUNICIPALITY: {"place"}, WEATHER: {"place", "days", "end"},
           CONDITIONS: {"place", "radius", "days", "end", "species", "page"},
           FORECAST: {"place", "species", "date", "radius"}, SEASONS: {"species"},

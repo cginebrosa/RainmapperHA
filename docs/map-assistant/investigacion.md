@@ -56,6 +56,13 @@ las mediciones y sus límites incluso si falla la interpretación.
   Excluir fechas o puntos fuera de los filtros. Si falta el vínculo con la
   microárea activa, mantener el área y las coincidencias como desconocidas.
   Los totales por mes agrupan todos los años que pasan el filtro.
+  Para comparar meses usa `registros` con `ficha=false`. El desglose mensual
+  cubre todos los registros con posición que pasan los filtros. Cada ficha
+  distingue el resultado observado de la valoración para recolectar del catálogo.
+  Una abundancia muy escasa indica presencia aunque no resulte favorable.
+  Una abundancia pendiente queda sin clasificar para presencia y ausencia.
+  Para consultar el siguiente grupo de cinco fichas, usa `siguiente_pagina`
+  como `pagina` con los mismos filtros. Los totales se repiten en cada página.
 - **Hábitat.** En una misma microárea activa deben coincidir un hospedador
   y un bosque principales de la especie. Se excluyen altitudes conocidas
   disjuntas y se distingue solape parcial o desconocido. Una afinidad sin

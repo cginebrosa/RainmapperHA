@@ -2,6 +2,9 @@
 
 **31/12/2026 · [Llama Chat en el Mac](mcp.md) · [Prototipo local en el mapa](prototype.md)**
 
+**[Rainmapper HA 0.2.347](../reports/release-ha-0.2.347-2026-12-31.md).** [Conectar el Mac y conceder permisos](conexion-ha.md).
+La [captura rápida sin cobertura](captura-rapida.md) queda para la siguiente etapa.
+
 Para ensayar en Safari con la copia del Mac, usar el [visor privado con
 inicio de sesión](lecciones-aprendidas.md#visor-privado-del-mac). Mantiene
 separadas las credenciales de prueba y las de la instalación original.
@@ -19,9 +22,9 @@ El [ensayo automatizado de campo](lecciones-aprendidas.md#datos-e-interpretació
 mide la aparición de datos de la copia local y después la interpretación de Qwen.
 La demo de navegación mantiene dos zonas ficticias. Por separado se han probado
 las [referencias de áreas y observaciones](prototype.md#destinos-del-mapa)
-del Predictor local y los enlaces del visor. Faltan el canal autenticado entre
-HA y el Mac, los [permisos por usuario de extremo a extremo](tasks.md)
-y completar las pruebas en teléfonos físicos. El usuario ya confirmó el
+del Predictor local y los enlaces del visor. El canal autenticado y los permisos
+cuentan con una [prueba en contenedor local](../../assistant/evaluation/map_bridge_check.py).
+Falta validar la conexión desde el teléfono físico a la instalación real. El usuario ya confirmó el
 [dictado de Alinyà en el iPhone](lecciones-aprendidas.md#dictado-de-topónimos-en-el-iphone).
 
 Desde el mapa de lluvias, una persona puede preguntar por voz o por escrito dónde

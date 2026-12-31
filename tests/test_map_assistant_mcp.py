@@ -78,6 +78,9 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(len(self.devices), 1)
 
     def test_one_login_then_only_two_get_routes_and_no_private_fields(self):
+        # Each request advances one second. Same-second refreshes share a write.
+        self.enterContext(patch.object(self.web, "utc_now",
+                                      side_effect=[f"2026-01-01T00:00:0{i}Z" for i in range(4)]))
         self.enroll()
         with patch("builtins.input", side_effect=AssertionError), patch("builtins.print"):
             connect.connect()

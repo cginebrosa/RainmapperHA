@@ -45,6 +45,11 @@ admite texto, documentarlo como compatibilidad parcial y mantener el hito abiert
 
 ## Hito 2 · Qwen interpreta y Rainmapper resuelve
 
+La [versión 0.2.347](../reports/release-ha-0.2.347-2026-12-31.md) incluye manos libres,
+control de sesión y un enlace independiente del worker. La validación local está
+aceptada. T05 queda abierta hasta comprobar el [enlace real](conexion-ha.md).
+Después se abordará la [captura rápida](captura-rapida.md).
+
 [Prueba de herramientas](evidence.md) y [chat personal con MCP](mcp.md).
 El chat independiente permite probar las lecturas sin activar el canal T05.
 Antes de la entrega en HA, revisar el diff, la paridad de la imagen y el

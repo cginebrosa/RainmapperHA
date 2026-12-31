@@ -8,6 +8,38 @@ from assistant.evaluation import map_field_turn as field, map_read_local as fixt
 
 
 class FieldTurn(unittest.TestCase):
+    def test_paging_needs_an_open_list_and_never_uses_model_filters(self):
+        data = dict(lang="es", phase="start", species=None, day=None, radius=30,
+                    zones=[], selected=0, text="Muéstrame las 5 siguientes")
+        raw = dict(type="function", function=dict(name="paginar", arguments='{"direccion":"siguiente"}'))
+        with patch.object(field.local,"generate",return_value=raw) as gen:
+            with self.assertRaises(ValueError):
+                field.interpret(data,reader=self.fail)
+            self.assertEqual(field.interpret(dict(data,recordPage=1),reader=self.fail),
+                             {"tool":"paginar","args":{"direccion":"siguiente"}})
+            self.assertIn("página 1", gen.call_args.args[0][-1]["content"])
+            raw["function"]["arguments"] = '{"direccion":"siguiente","especie":"ceps"}'
+            with self.assertRaises(ValueError):
+                field.interpret(dict(data,recordPage=1),reader=self.fail)
+
+    def test_history_sends_only_aggregates_and_preserves_evidence_when_offline(self):
+        data = dict(lang="es", phase="start", species=None, day=None, radius=30,
+                    zones=[], selected=0, text="¿En qué meses se suelen coger los rovellons?")
+        result = dict(ok=True, especie="Sp", registros=2, presencias=1, ausencias=1, favorables=0, desfavorables=2,
+                      abundancias={"absent":1,"very_scarce":1}, fichas=[{"area":"privada"}],
+                      desglose_mensual={"9":dict(presencias=1,ausencias=1,favorables=0,desfavorables=2)})
+        raw = dict(type="function",id="h",function=dict(name="historial",arguments='{"especie":"rovellons"}'))
+        def reader(name, args):
+            self.assertEqual((name,args),("registros",{"especie":"rovellons"}))
+            return result
+        events = []
+        with patch.object(field.local,"generate",side_effect=[raw,field.local.ModelBusy()]) as gen:
+            plan = field.interpret(data,reader=reader,progress=events.append)
+            self.assertEqual(events,[plan["args"]["texto"]])
+            self.assertIn("septiembre 1/1",events[0])
+            self.assertNotIn("privada",gen.call_args.args[0][-1]["content"])
+            self.assertNotIn("analisis",plan["args"])
+
     def test_forecast_scope_distinguishes_unrestricted_from_local_radius(self):
         data = dict(fecha="2027-01-01", estado="abstencion")
         with patch.object(field.local, "generate", return_value='{"interpretacion":"Sin recomendación."}') as model:
@@ -38,6 +70,17 @@ class FieldTurn(unittest.TestCase):
         self.assertIn("1: A, B, C\n", prompt)
         self.assertNotIn("Missing", prompt)
         self.assertEqual(suggestion["names"], ["A", "B"])
+
+    def test_spoken_spelling_only_suggests_a_unique_installed_profile(self):
+        catalog = {"one": ["Lactarius deliciosus", ["Rovelló", "Níscalo"], [], []],
+                   "two": ["Hygrophorus marzuolus", ["Marçot"], [], []]}
+        aliases = {"one":["rovellones"], "missing":["robellones"]}
+        with patch.object(field.local, "generate", side_effect=AssertionError):
+            self.assertEqual(field.suggest_species("Robellones", catalog, aliases)["scientific"],
+                             "Lactarius deliciosus")
+            self.assertEqual(field.suggest_species("marsot", catalog)["names"], ["Marçot"])
+            catalog["three"] = ["Other", ["Rovellones"], [], []]
+            self.assertIsNone(field.suggest_species("robellones", catalog, aliases))
 
     def test_suggest_only_installed_groups_and_allow_abstention(self):
         catalog = {"one": ["Scientific name", ["A", "B"], [], []],

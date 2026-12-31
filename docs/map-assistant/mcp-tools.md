@@ -64,7 +64,7 @@ Localiza un municipio español en el IGN y devuelve código y referencia aproxim
 
 ## `rainmapper_registros`
 
-Para última salida por una especie usa ultima=true. Para investigar conserva ultima=false (recuentos y hasta cinco fichas). Incluye ausencias. Año, mes y municipio con radio opcionales.
+Para última salida usa ultima=true. Para analizar usa desglose_mensual de todos los registros. Distingue presencia de valoración favorable para recolectar. Para las cinco fichas siguientes conserva los filtros y usa siguiente_pagina en pagina.
 
 **Variante larga en evaluación**
 
@@ -79,6 +79,7 @@ Para última salida por una especie usa ultima=true. Para investigar conserva ul
 | `mes` | integer | No | `0` | Mes del 1 al 12. Omite para todos. |
 | `ficha` | boolean | No | `true` | Incluye hasta cinco fichas. Desactiva para obtener solo el resumen y las fechas. |
 | `ultima` | boolean | No | `false` | Solo la observación más reciente de la especie, con área y cota si ficha está activa. |
+| `pagina` | integer | No | `1` | Página de cinco fichas, desde 1. Conserva los filtros y los totales del conjunto. |
 
 ## `rainmapper_meteorologia`
 

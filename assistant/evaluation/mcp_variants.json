@@ -43,7 +43,8 @@
       "anio": "Año de observación de 1900 a 2100. Omite para todos.",
       "mes": "Mes del 1 al 12. Omite para todos.",
       "ficha": "Incluye hasta cinco fichas. Desactiva para obtener solo el resumen y las fechas.",
-      "ultima": "Solo la observación más reciente de la especie, con área y cota si ficha está activa."
+      "ultima": "Solo la observación más reciente de la especie, con área y cota si ficha está activa.",
+      "pagina": "Página de cinco fichas, desde 1. Conserva los filtros y los totales del conjunto."
     },
     "rainmapper_meteorologia": {
       "municipio": "Municipio de referencia por nombre oficial o código IGN de 11 dígitos.",

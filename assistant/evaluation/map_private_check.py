@@ -138,6 +138,12 @@ def check(wav=None, qwen=False):
                 print("Rovelló 2026 confirmado", confirmed["registros"], len(confirmed["puntos"]), flush=True)
                 result = request("/assistant-preview/interpret", data)
                 assert result["plan"]["tool"] == "lectura" and "registro" in result["plan"]["args"]
+                for phrase in ("¿En qué meses se suelen coger los rovellons, según las observaciones que tenemos?",
+                               "en que meses se suelen coger los rovellons segun las observaciones que tenemos?"):
+                    answer = request("/assistant-preview/interpret", dict(data, text=phrase))["plan"]["args"]
+                    assert answer["historial"] == {"especie":"rovellons"}
+                    assert "septiembre 27/4" in answer["texto"] and "64" in answer["texto"]
+                    print(answer["analisis"], flush=True)
                 for phrase in ("del mes de noviembre", "durante el mes de noviembre"):
                     question = dict(data, text=f"Muéstrame Observaciones de Rovellons {phrase}.")
                     plan = request("/assistant-preview/interpret", question)["plan"]

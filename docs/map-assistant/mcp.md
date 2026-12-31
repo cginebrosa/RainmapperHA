@@ -393,7 +393,7 @@ tiene un límite de doce segundos. Las rutas relativas siguientes parten de
 | `/read/seasons` | 8 KiB | Sesión válida. Calendario de la instalación. Con `species` devuelve también hospedadores y bosques principales. |
 | `/read/municipality` | 8 KiB | Sesión válida. `place` admite el nombre oficial o código IGN de once cifras. |
 | `/read/observations` | 8 KiB | Permiso de observaciones. Recuentos por especie con `year`, `month` y el par `place` y `radius` opcionales. Con `dates=1`, total y hasta diez fechas distintas recientes en lugar del desglose por especie. |
-| `/read/records` | 8 KiB | Mismo permiso y filtros. Añade `species` obligatorio y `detail=1` para hasta cinco fichas recientes con posición. El MCP lo solicita salvo `ficha=false`. |
+| `/read/records` | 8 KiB | Mismo permiso y filtros. Añade `species` obligatorio y `detail=1` para hasta cinco fichas con posición por página (`page`, desde 1). El MCP solicita detalle salvo `ficha=false`. Los recuentos mensuales cubren el conjunto filtrado. |
 | `/read/conditions` | 8 KiB | Observaciones e histórico. De 1 a 30 días en `days`, `end` inclusivo hasta ayer, `page` desde 1, `species` y par `place` y `radius` opcionales. |
 | `/read/weather` | 8 KiB | Sesión válida. `place`, entre 1 y 60 días completos en `days`, `end` opcional e inclusivo con permiso de histórico. |
 | `/read/forecast` | 8 KiB | `place` y `radius` de 1 a 200 km juntos u omitir ambos. `date` admite today, tomorrow o fecha ISO. Por defecto hoy. `species` opcional. Doble permiso. |

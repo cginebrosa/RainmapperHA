@@ -1,6 +1,14 @@
-# Contexto activo — actualización del 30/12/2026
+# Contexto activo — actualización del 31/12/2026
 
 Leer con [codex-start-here.md](codex-start-here.md) y [todo.md](todo.md).
+
+**[HA 0.2.347](reports/release-ha-0.2.347-2026-12-31.md)** incorpora el asistente del mapa.
+Validación local aceptada e imagen verificada en GHCR. Quedan la instalación en la Pi,
+la [vinculación del Mac y los permisos](map-assistant/conexion-ha.md) y la prueba en el iPhone.
+La [captura rápida](map-assistant/captura-rapida.md) queda para la siguiente etapa.
+
+## Última instalación documentada
+
 **Rainmapper HA 0.2.346 se instaló en la Raspberry Pi 4 el 29/12.**
 El worker privado M1 Personal 1.1.10 conservó sus dos destinos y se verificó
 la autenticación con ambos. [Publicación y pruebas locales](reports/release-ha-0.2.346-2026-12-29.md).

@@ -10,18 +10,18 @@ FILES = ["web_server.py", "mushroom_prediction_map_ui.py",
             "assistant.css", "assistant-voice.js", "observations-mode.js", "prediction-bootstrap.js")],
          *["rainmapper_core/mushroom_" + module + ".py" for module in
            ("read_places", "read_geometry", "read_forecast", "read_field", "map_read", "paths", "store",
-            "map_weather", "map_known_sites", "map_observations", "prediction_map",
+            "map_weather", "map_known_sites", "map_observations", "prediction_map", "phenology", "map_assistant",
             "predictor_runtime", "predictor_precompute")]]
 
 
-def run():
+def image_args(network):
     from rainmapper_core import mushroom_predictor_runtime as runtime
 
     root = Path(__file__).resolve().parents[2]
     archive = root / "docker-media/rainmapper/cache/predictor-runtime-archives"
     if runtime._dirty_publication_path(archive / "published-runtime.json").exists():
         raise ValueError("Dirty local publication")
-    args = ["docker", "run", "--pull", "never", "--rm", "-i", "--network", "none", "--read-only",
+    args = ["docker", "run", "--pull", "never", "--rm", "-i", *network, "--read-only",
             "--tmpfs", "/tmp:rw,noexec,nosuid,size=32m"]
     for local, container, names in [
         ("docker-media/rainmapper", "/media/rainmapper", [
@@ -38,8 +38,11 @@ def run():
             args.extend(["--mount", f"type=bind,src={source},dst={container}/{name},readonly"])
     digests = [hashlib.sha256((root/("" if "/" in name else "rainmapper-app/app")/name).read_bytes()).hexdigest()
                for name in FILES]
-    test = subprocess.run(args + ["--entrypoint", "python", "rainmapperha:map-read-check", "-B", "-", *digests],
-                          input=Path(__file__).read_bytes())
+    return args + ["--entrypoint", "python", "rainmapperha:map-read-check", "-B", "-", *digests]
+
+
+def run():
+    test = subprocess.run(image_args(["--network","none"]), input=Path(__file__).read_bytes())
     if test.returncode:
         sys.exit(test.returncode)
 
@@ -134,6 +137,9 @@ def verify():
         assert town == dict(tipo="municipio", area=ign["municipio"], point=[ign["lon"], ign["lat"]])
         print("Referencia municipal IGN OK", town["area"])
         records = read(destinations[1])
+        more = read(destinations[1]+"&page=2")
+        assert len(more["puntos"]) == 5 and more["revision"] == records["revision"] and more["pagina"] == 2
+        assert len({r["id"] for r in records["puntos"] + more["puntos"]}) == 10
         latest = records["puntos"][0]
         assert latest["fecha"] == "2026-11-29" and len(records["puntos"]) <= 5
         detail = read("observations/detail?id=" + latest["id"] + "&revision=" + records["revision"])
@@ -152,7 +158,11 @@ def verify():
         read("read/observations?dates=2", 400)
         filtered = read("read/observations?dates=1&place=Berga&radius=30&year=2026")
         assert filtered["total_observaciones"] == 92 and filtered["fechas_recientes"][0] == "2026-11-29"
-        assert read("read/records?species=rovellones")["ultimas"][0]["fecha"] == "2026-11-29"
+        totals = read("read/records?species=rovellones")
+        assert totals["ultimas"][0]["fecha"] == "2026-11-29"
+        assert totals["presencias_por_mes"] == {"8":3, "9":27, "10":16, "11":20, "12":3}
+        assert totals["ausencias_por_mes"] == {"8":2, "9":4, "10":5}
+        assert totals["favorables_por_mes"] == {"8":3, "9":23, "10":15, "11":20, "12":3}
         habitat = read("read/conditions?days=15&place=Berga&radius=30&species=camagrocs&end=2026-12-30")
         assert (habitat["microareas"], habitat["con_coincidencias"], habitat["habitat_incompleto"]) == (41, 14, 10)
         assert read("read/records?species=camagrocs&detail=1")["registros"] > 0

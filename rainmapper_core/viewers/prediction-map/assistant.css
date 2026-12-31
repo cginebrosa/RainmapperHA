@@ -26,6 +26,8 @@ body.auth-open .ma-root, body.settings-open .ma-root {display: none}
   color: #fff; background: #083d43; border-color: #cef4ee; border-radius: 22px; box-shadow: var(--shadow);
 }
 #assistant-toggle svg {color: #87f2d5}
+.ma-disconnected #assistant-toggle {background: #743b0b; border-color: #ffdf9a}
+.ma-disconnected #assistant-toggle svg {color: #ffdf9a}
 #assistant-panel {
   position: absolute; top: 14px; right: 68px; width: min(390px, calc(100% - 88px));
   display: flex; flex-direction: column; max-height: calc(100% - 96px - var(--ma-inset));
@@ -43,7 +45,7 @@ body.auth-open .ma-root, body.settings-open .ma-root {display: none}
 .ma-root header select {margin-left: auto; font-size: 13px}
 .ma-root header option {color: var(--ink); background: white}
 .ma-body, .ma-root footer {display: grid; gap: 10px; padding: 14px 16px}
-.ma-body {min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start; font-size: 13px}
+.ma-body {min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start; grid-auto-rows: max-content; font-size: 13px}
 .ma-body strong {font-size: 15px}
 .ma-reply [data-id="summary"] + [data-id="analysis"] {margin-top: 10px}
 .ma-body p {color: #3b5860; margin: 4px 0 0; line-height: 1.45; font-size: 13px}

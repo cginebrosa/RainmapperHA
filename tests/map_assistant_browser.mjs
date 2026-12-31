@@ -119,6 +119,23 @@ export async function checkAssistant({send, evaluate, until, clickAt, pause, pro
   await checkRoute('.om-google-maps','42,1.9');
   await ask('Muéstrame las zonas favorables del Predictor para rovellones a 30 km de Berga');
   assert.equal(await evaluate("document.querySelectorAll('.ma-saved').length"),2);
+  // A full panel should scroll without shrinking the question into the reply.
+  const bubble = await evaluate(`(()=>{
+    const body=el('body'), question=el('last'), original=question.textContent;
+    question.textContent='¿Cuáles son las zonas donde hemos cogido robellones que están más cerca de mí? En un radio de 100 kilómetros desde mi ubicación.';
+    const range=document.createRange();
+    range.selectNodeContents(question);
+    const box=question.getBoundingClientRect();
+    const metrics={
+      lines:range.getClientRects().length,
+      overflow:range.getBoundingClientRect().bottom-box.bottom,
+      gap:body.querySelector('.ma-reply').getBoundingClientRect().top-box.bottom,
+      scroll:body.scrollHeight-body.clientHeight
+    };
+    question.textContent=original;
+    return metrics;
+  })()`);
+  assert.ok(bubble.lines>=3 && bubble.overflow<=0 && bubble.gap>0 && bubble.scroll>0,JSON.stringify(bubble));
   await ask('Muéstrame la segunda');
   assert.match(await evaluate("document.querySelector('.ma-destination').textContent"),/Zona B.*aproximado/);
   await checkRoute('.ma-destination a','42.01,1.95');
@@ -201,6 +218,12 @@ export async function checkAssistant({send, evaluate, until, clickAt, pause, pro
         await click('reset');
       }
       if (process.argv.includes('--month-check')) {
+        await ask('¿En qué meses se suelen coger los rovellons, según las observaciones que tenemos?');
+        assert.match(await content('summary'),/69 presencias y 11 ausencias.*septiembre 27\/4/);
+        assert.ok(await content('insight'));
+        assert.ok(await evaluate("el('summary').nextElementSibling === el('analysis')"));
+        assert.equal(await evaluate("document.querySelectorAll('.ma-saved').length"),0);
+        await click('reset');
         await ask('¿Qué especies tienen predicción favorable para mañana?');
         await until("el('insight').textContent === 'Interpretación de prueba.'",50);
         assert.equal(await content('answer'),'Predictor');
@@ -233,6 +256,12 @@ export async function checkAssistant({send, evaluate, until, clickAt, pause, pro
               const params = new URL(url, location.href).searchParams;
               reads.push(params.get('species'));
               readYears.push(params.get('year'));
+              if (params.get('species').toLowerCase() === 'rovellons') {
+                const page = Number(params.get('page') || 1);
+                return Response.json({consulta:'records',especie:'Rovellons',revision:'fixture',registros:12,pagina:page,
+                  puntos:Array.from({length:page===3?2:5},(_,i)=>({id:String((page-1)*5+i),
+                    fecha:'2026-09-'+(30-(page-1)*5-i),point:[1.9+i/100,42]}))});
+              }
               if (['marsot','rovellón'].includes(params.get('species').toLowerCase()))
                 return Response.json({error:'unknown_species'},{status:400});
               return Response.json({consulta:'records',especie:params.get('species'),revision:'fixture',registros:2,
@@ -241,6 +270,24 @@ export async function checkAssistant({send, evaluate, until, clickAt, pause, pro
             return previousFetch(url,opts);
           };
         `);
+        await ask('Muéstrame observaciones de rovellons de 2026');
+        assert.match(await content('summary'),/5 de 12/);
+        await ask('muestrame las 5 siguientes');
+        assert.equal(await evaluate('submitted.at(-1).recordPage'),1);
+        assert.equal(await content('notice'),'');
+        assert.match(await content('summary'),/6–10 de 12/);
+        const calls = await evaluate('submitted.length');
+        await evaluate("el('destinations').firstElementChild.lastElementChild.click()");
+        await idle();
+        assert.match(await content('summary'),/11–12 de 12/);
+        assert.equal(await evaluate("document.querySelectorAll('.ma-saved').length"),2);
+        await evaluate("el('destinations').firstElementChild.firstElementChild.click()");
+        await idle();
+        assert.match(await content('summary'),/6–10 de 12/);
+        assert.equal(await evaluate('submitted.length'),calls);
+        assert.deepEqual(await evaluate('readYears'),Array(4).fill('2026'));
+        await evaluate('reads.length=readYears.length=0');
+        await click('reset');
         const thisYear = await evaluate("new Intl.DateTimeFormat('es',{year:'numeric',timeZone:'Europe/Madrid'}).format(new Date())");
         for (const phrase of ['Muéstrame Rovellón este año.', 'Muéstrame Observaciones de Rovellón Este Año.',
                               'Observaciones de Rovello este año.']) {
@@ -534,6 +581,40 @@ export async function checkAssistant({send, evaluate, until, clickAt, pause, pro
     assert.match(await content('answer'),/sales/);
     if (qwen) assert.match(await content('engine'),/Búsqueda/);
   } else {
+    // One mic tap per question. No cloud, no manual submit and no repeated listening.
+    await evaluate(`
+      window.SpeechRecognition = window.webkitSpeechRecognition = class {
+        static async available(){return 'available'}
+        get processLocally(){return true}
+        set processLocally(v){}
+        start(){window.rec=this}
+        abort(){}
+        stop(){}
+      };
+      window.speakCount=spoken.length;
+      window.receiveVoice = () => rec.onresult({results:[[{transcript:'Muéstrame Sant Iscle de Vallalta'}]]});
+    `);
+    assert.equal(await evaluate("el('auto').checked"),false);
+    await click('mic');
+    await until("el('mic').getAttribute('aria-pressed')==='true'");
+    await evaluate("receiveVoice()");
+    await idle();
+    assert.equal(await evaluate("el('input').value.includes('Sant Iscle') && spoken.length===speakCount"),true);
+    await click('auto');
+    await click('mic');
+    await until("el('mic').getAttribute('aria-pressed')==='true'");
+    await evaluate("receiveVoice()");
+    await idle();
+    assert.equal(await evaluate("el('input').value==='' && spoken.length===speakCount+1 && spoken.at(-1).text.includes('Sant Iscle')"),true);
+    if (!qwen) {
+      await click('mic');
+      await until("el('mic').getAttribute('aria-pressed')==='true'");
+      await evaluate("rec.onresult({results:[[{transcript:'xyzxyz'}]]})");
+      await idle();
+      assert.equal(await evaluate("spoken.length===speakCount+2 && !!el('notice').textContent && spoken.at(-1).text===el('notice').textContent"),true);
+    }
+    await click('auto');
+    await click('reset');
     await evaluate("window.SpeechRecognition = window.webkitSpeechRecognition = class {start(){throw Error('cloud')}}");
     await click('mic');
     await until("el('notice').textContent.includes('dictado local')");
@@ -571,4 +652,22 @@ export async function checkAssistant({send, evaluate, until, clickAt, pause, pro
   }
   await evaluate('fix(position())');
   assert.equal(await evaluate("!!map.getSource('assistant-demo-range') || !!document.querySelector('.ma-marker')"),false);
+  // Use a simulated HA link, independent of the model and the user's network.
+  await evaluate(`(async()=>{
+    const {createAssistant}=await import('./assistant.js');
+    window.linkState={online:false};
+    window.liveAssistant=createAssistant({map,live:true,field:true,beforeOpen(){},
+      qwen:{warmup:async()=>linkState}});
+  })()`);
+  assert.match(await content('toggle'),/Sin conexión/);
+  await click('toggle');
+  assert.match(await content('notice'),/Mac.*Qwen/);
+  await evaluate("el('input').value='Mi consulta'; window.linkState={online:true}; document.dispatchEvent(new Event('visibilitychange'))");
+  assert.equal(await content('notice'),'');
+  assert.equal(await evaluate("el('input').value"),'Mi consulta');
+  await click('fold');
+  assert.equal((await content('toggle')).trim(),'Asistente');
+  await evaluate("window.linkState={error:'mapAccess'}; document.dispatchEvent(new Event('visibilitychange'))");
+  assert.match(await content('toggle'),/Sin acceso/);
+  await evaluate("liveAssistant.destroy()");
 }

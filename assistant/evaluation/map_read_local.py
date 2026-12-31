@@ -177,11 +177,21 @@ async def exercise(revoke):
     assert local["total_observaciones"] == 15
     await check("observaciones", municipio="Berga", ok=False)
     obs = await check("registros", especie="camagrocs", ficha=True)
-    assert all(set(r) == {"fecha", "abundancia", "favorable"} for r in obs["ultimas"])
+    assert all(set(r) == {"fecha", "abundancia", "resultado", "favorable"} for r in obs["ultimas"])
+    history = await check("registros", especie="rovellons", ficha=False)
+    assert [history[k] for k in ("registros", "presencias", "ausencias", "favorables", "desfavorables")] == [80,69,11,64,16]
+    assert history["desglose_mensual"]["9"] == dict(presencias=27, ausencias=4, favorables=23, desfavorables=8)
+    first = await check("registros", especie="rovellons", ficha=True)
+    second = await check("registros", especie="rovellons", ficha=True, pagina=first["siguiente_pagina"])
+    assert second["pagina"] == 2 and second["siguiente_pagina"] == 3 and "ultimas" not in second
+    assert second["desglose_mensual"] == first["desglose_mensual"]
+    keys = ("fecha","abundancia","resultado","favorable")
+    assert [{k:c[k] for k in keys} for c in second["fichas"]] == first["ultimas"][5:]
     assert len(obs["fichas"]) == min(5, obs["registros"])
     november = await check("registros", especie="rovellones", anio=2026, mes=11)
     last = await check("registros", especie="rovellones", anio=2026, mes=11, ultima=True)
-    assert last["ultima_observacion"] == {k: november["fichas"][0][k] for k in ("fecha","area","altitud_m","abundancia")}
+    assert last["ultima_observacion"] == {k: november["fichas"][0][k] for k in
+                                         ("fecha","area","altitud_m","abundancia","resultado","favorable")}
     assert "fichas" not in last and "por_anio" not in last
     assert len(november["fichas"]) == 3 and all(c["area"] for c in november["fichas"])
     assert [c["fecha"] for c in november["fichas"]] == [c["fecha"] for c in november["ultimas"]]

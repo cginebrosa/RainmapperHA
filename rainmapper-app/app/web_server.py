@@ -23,6 +23,7 @@ import time
 import unicodedata
 from datetime import UTC, date, datetime, timedelta
 from contextvars import ContextVar
+from functools import wraps
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, Iterable, Mapping
@@ -39,6 +40,7 @@ import mushroom_gis_mappings_ui
 import mushroom_known_sites_ui
 import mushroom_predictor_ui
 import mushroom_prediction_map_ui
+from rainmapper_core import mushroom_map_assistant
 import mushroom_profiles_ui
 import mushroom_workers_ui
 from rainmapper_core import mushroom_gis_lab
@@ -11282,6 +11284,18 @@ def write_users(users: dict[str, dict[str, str]]) -> None:
     USERS_JSON_PATH.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+_device_lock = threading.RLock()
+
+
+def device_transaction(function):
+    """Keep simultaneous map requests from overwriting a logout or settings change."""
+    @wraps(function)
+    def serialized(*args, **kwargs):
+        with _device_lock:
+            return function(*args, **kwargs)
+    return serialized
+
+
 def read_devices() -> dict[str, dict[str, str]]:
     if not DEVICES_PATH.exists():
         return {}
@@ -11298,7 +11312,15 @@ def read_devices() -> dict[str, dict[str, str]]:
 def write_devices(devices: dict[str, dict[str, str]]) -> None:
     DEVICES_PATH.parent.mkdir(parents=True, exist_ok=True)
     payload = {"devices": devices}
-    DEVICES_PATH.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    # Other readers must never see a truncated devices file during a session refresh.
+    tmp = tempfile.NamedTemporaryFile(dir=DEVICES_PATH.parent, delete=False)
+    try:
+        with tmp:
+            tmp.write((json.dumps(payload, indent=2, sort_keys=True) + "\n").encode())
+        os.replace(tmp.name, DEVICES_PATH)
+    except OSError:
+        Path(tmp.name).unlink(missing_ok=True)
+        raise
 
 
 def finite_number(value: object, default: float = 0.0) -> float:
@@ -11441,6 +11463,7 @@ def settings_for_device(device_id: str) -> dict[str, object]:
     return sanitize_device_settings(device.get("settings", {}))
 
 
+@device_transaction
 def update_device_settings(device_id: str, raw_settings: object) -> tuple[bool, dict[str, object]]:
     device_key = device_id.strip()
     if not device_key:
@@ -20352,6 +20375,7 @@ def devices_for_user(devices: dict[str, dict[str, str]], username: str) -> list[
     return sorted(user_devices, key=lambda item: str(item[1].get("last_seen_at", "")), reverse=True)
 
 
+@device_transaction
 def delete_devices_for_user(username: str) -> int:
     user_id = normalize_user_id(username)
     devices = read_devices()
@@ -20562,6 +20586,7 @@ def change_required_password(
     return login_user(user_id, new_password, device_id, user_agent)
 
 
+@device_transaction
 def delete_device(device_id: str) -> str:
     device_key = device_id.strip()
     devices = read_devices()
@@ -20958,7 +20983,8 @@ def new_session_token() -> str:
     return secrets.token_urlsafe(AUTH_TOKEN_BYTES)
 
 
-def authenticate_session(token: str, device_id: str) -> tuple[bool, dict[str, object] | None]:
+@device_transaction
+def authenticate_session(token: str, device_id: str, *, touch=True) -> tuple[bool, dict[str, object] | None]:
     if not token or not device_id:
         return False, None
 
@@ -20976,8 +21002,10 @@ def authenticate_session(token: str, device_id: str) -> tuple[bool, dict[str, ob
     if user.get("must_change_password", "false").lower() == "true":
         return False, None
 
-    device["last_seen_at"] = utc_now()
-    write_devices(devices)
+    now = utc_now() if touch else None
+    if now and device.get("last_seen_at") != now:
+        device["last_seen_at"] = now
+        write_devices(devices)
     return True, user_auth_payload(user)
 
 
@@ -21006,6 +21034,11 @@ def login_user(username: str, password: str, device_id: str, user_agent: str) ->
             "username": user_id,
         }
 
+    return register_map_device(user_id, user, device_id, user_agent)
+
+
+@device_transaction
+def register_map_device(user_id, user, device_id, user_agent):
     devices = read_devices()
     role = normalize_role(user.get("role", "free"))
     max_devices = user_max_devices(user)
@@ -21211,6 +21244,9 @@ class RainmapperHandler(BaseHTTPRequestHandler):
     def request_body_limit(self) -> int:
         """Return the largest accepted body for the current endpoint."""
         path = urlparse(self.path).path.rstrip("/")
+        if path.startswith(mushroom_map_assistant.PREFIX):
+            return (mushroom_map_assistant.PCM_LIMIT if path == mushroom_map_assistant.PREFIX + "transcribe"
+                    else mushroom_map_assistant.TEXT_LIMIT)
         if path == "/api/weather/coordinates/accept":
             return 2048
         if path.startswith(mushroom_prediction_map.API_PATH + "/"):
@@ -21391,6 +21427,9 @@ class RainmapperHandler(BaseHTTPRequestHandler):
         token, device_id = self.auth_credentials()
         ok, user = authenticate_session(token, device_id)
         return user if ok else None
+
+    def assistant_session(self):
+        return authenticate_session(*self.auth_credentials(), touch=False)[1]
 
     def require_authentication(self) -> dict[str, object] | None:
         user = self.authenticated_user()
@@ -23389,6 +23428,13 @@ class RainmapperHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
         if not self.allow_listener_path("POST", path):
+            return
+        if path.startswith(mushroom_map_assistant.PREFIX):
+            self.close_connection = True
+            try:
+                mushroom_map_assistant.serve(self, path.removeprefix(mushroom_map_assistant.PREFIX))
+            except RequestBodyError as exc:
+                self.send_json(exc.status, {"error": "invalid_body"})
             return
         if path == "/api/mushrooms/gbif-import":
             import mushroom_gbif_ui
@@ -26201,12 +26247,13 @@ class RainmapperHandler(BaseHTTPRequestHandler):
 
     def logout_current_device(self) -> None:
         _token, device_id = self.auth_credentials()
-        devices = read_devices()
-        device = devices.get(device_id)
-        if device:
-            device.pop("token_hash", None)
-            device["last_seen_at"] = utc_now()
-            write_devices(devices)
+        with _device_lock:
+            devices = read_devices()
+            device = devices.get(device_id)
+            if device and _token and secrets.compare_digest(str(device.get("token_hash", "")), token_hash(_token)):
+                device.pop("token_hash", None)
+                device["last_seen_at"] = utc_now()
+                write_devices(devices)
         self.send_json(200, {"ok": True})
 
     def serve_protected_maplibre(self, requested_path: str) -> None:

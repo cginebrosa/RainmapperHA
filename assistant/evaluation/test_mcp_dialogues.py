@@ -29,7 +29,7 @@ class Dialogues(unittest.TestCase):
         self.assertEqual(guide.read_text(), bench.describe(self.tools, asyncio.run(bench.definitions(detailed=True))))
         self.assertEqual(len(self.tools), 8)
         props = [p for t in asyncio.run(bench.definitions(detailed=True)) for p in t["function"]["parameters"]["properties"].values()]
-        self.assertEqual(len(props), 30)
+        self.assertEqual(len(props), 31)
         self.assertTrue(all(p["description"].strip() for p in props))
 
     def test_control_preserves_contract_and_does_not_mutate_catalog(self):

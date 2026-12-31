@@ -1,5 +1,5 @@
 name: Rainmapper
-version: "0.2.346"
+version: "0.2.347"
 slug: rainmapper
 description: Downloads weather data and generates Tomap/Plots files for Rainmapper.
 url: https://github.com/cginebrosa/RainmapperHA
@@ -60,6 +60,7 @@ options:
   meteocat_max_attempts: 3
   last_rains_history: 30
   maplibre_observations_mobile_enabled: false
+  map_assistant_token: ""
   maplibre_hover_zoom: 6.0
   maplibre_heatmap_weight_curve: soft
   maplibre_heatmap_opacity: 80
@@ -128,6 +129,7 @@ schema:
   meteocat_max_attempts: int
   last_rains_history: int
   maplibre_observations_mobile_enabled: bool
+  map_assistant_token: password
   maplibre_hover_zoom: float
   maplibre_heatmap_weight_curve: list(linear|soft|strong)
   maplibre_heatmap_opacity: int

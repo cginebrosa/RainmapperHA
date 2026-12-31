@@ -7,6 +7,20 @@ import {deviceRecognizer, localVoice, record} from '../rainmapper_core/viewers/p
 import {context,resolve,fieldQuestion,ask as askQwen,forecastStream} from '../rainmapper_core/viewers/prediction-map/assistant-qwen.js';
 import {locationCommand, destinations, calendarQuestion} from '../rainmapper_core/viewers/prediction-map/assistant-places.js';
 
+test('Historical nearby findings use the confirmed point only in the signed-in map',()=>{
+  const text='¿Cuáles son las zonas donde hemos cogido robellones que están más cerca de mí? En un radio de 50 km desde mi ubicacion';
+  const plan={tool:'zonas_hallazgos',args:{especie:'robellones',desde_punto:true,radio_km:50}};
+  const state=initial(),today=new Date();
+  assert.equal(resolve(plan,text,state,today,true).error,'needPoint');
+  state.origin={point:[1.9,42],source:'gps'};
+  assert.equal(resolve(plan,'Zonas con robellones a 50 km',state,today,true).error,'whichFilters');
+  const {mapCommand}=resolve(plan,text,state,today,true);
+  assert.deepEqual(mapCommand,{kind:'findings',params:{species:'robellones',point:[1.9,42],radius:50}});
+  const answer=destinations(mapCommand,{consulta:'findings',especie:'Lactarius',zonas:0,puntos:[]});
+  assert.match(answer.summary,/50 km.*Sin zonas con presencia/);
+  assert.equal(context(text,'es',state,null,-1).point,undefined);
+});
+
 test('Map commands keep the date, radius and species and reject invalid pins', () => {
   assert.deepEqual(locationCommand('Muéstrame en el mapa Alinyà'),{kind:'site',params:{place:'alinya'}});
   for (const phrase of ['Muéstrame Sant Iscle de Vallalta', 'Muéstrame el municipio de Sant Iscle de Vallalta.'])
@@ -49,6 +63,18 @@ test('Qwen separates the species and period before a map read', () => {
 });
 
 const today = calendar('Europe/Madrid', new Date('2026-12-27T23:15:00Z'));
+test('Paging keeps position data out of model commands and rejects a different snapshot', () => {
+  const command = {kind:'records',params:{species:'rovellons',page:2},revision:'v1'};
+  const data = {consulta:'records',especie:'Sp',pagina:2,registros:6,revision:'v1',
+    puntos:[{id:'p',fecha:'2026-09-10',point:[2,42]}]};
+  assert.deepEqual(destinations(command,data).pages,{page:2,more:false});
+  assert.throws(()=>destinations(command,{...data,revision:'v2'}),/recordsChanged/);
+  assert.throws(()=>destinations(command,{...data,pagina:1}),/recordsChanged/);
+  const turn = args => resolve({tool:'paginar',args},'las siguientes',initial(),today,true);
+  assert.deepEqual(turn({direccion:'siguiente'}),{pageStep:1});
+  assert.deepEqual(turn({direccion:'anterior'}),{pageStep:-1});
+  assert.ok(turn({direccion:'siguiente',page:3}).error);
+});
 test('Calendar grounds relative years before routing or validating Qwen filters', () => {
   const date = calendar('Europe/Madrid',new Date('2026-12-31T23:05:00Z'));
   for (const phrase of ['Muéstrame Rovellón este año.', 'Muéstrame Rovellón Este Año.',
@@ -145,7 +171,7 @@ test('Authenticated forecast is usable before optional prose, including truncate
   sender.enqueue(bytes.encode(last));
   sender.close();
   assert.equal(await data.analysis,'Mañana');
-  for (const [tail,expected] of [[last,'Mañana'],['{',''],['{"error":"offline"}','']]) {
+  for (const [tail,expected] of [[last,'Mañana'],['{',''],['{"error":"offline"}',''],['{"error":"mapAccess"}',null]]) {
     const row = await forecastStream(new Response(first+tail));
     assert.equal(await row.analysis,expected);
     assert.deepEqual(row.puntos,[]);

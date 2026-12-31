@@ -19,6 +19,7 @@ from rainmapper_core import mushroom_map_observations as observations
 from rainmapper_core import mushroom_prediction_map as contract
 from rainmapper_core.mushroom_read_places import Clarify, key, valid_lookup, municipality
 from rainmapper_core.mushroom_read_geometry import distance_m
+from rainmapper_core.mushroom_phenology import PRESENCE_ABUNDANCES
 
 PREFIX = "/read/"
 LIMIT = 8192
@@ -26,7 +27,7 @@ _lock = threading.Lock()
 FIELDS = {"weather": {"place", "days", "end"}, "forecast": {"place", "radius", "species", "date"},
           "conditions": {"place", "radius", "species", "days", "page", "end"},
           "seasons": {"species"}, "municipality": {"place"},
-          "records": {"place", "radius", "species", "year", "month", "detail"},
+          "records": {"place", "radius", "species", "year", "month", "detail", "page"},
           "observations": {"place", "radius", "year", "month", "dates"}}
 
 
@@ -44,7 +45,7 @@ def calendar():
 def parameters(action, query):
     if len(query) > 512:
         raise ValueError
-    items = parse_qsl(query, strict_parsing=True, keep_blank_values=True, max_num_fields=6)
+    items = parse_qsl(query, strict_parsing=True, keep_blank_values=True, max_num_fields=len(FIELDS[action]))
     params = dict(items)
     if len(items) != len(params) or set(params) - FIELDS[action]:
         raise ValueError
@@ -55,6 +56,10 @@ def parameters(action, query):
         return params
     if action == "records" and ("species" not in params or params.get("detail", "1") != "1"):
         raise ValueError
+    if action == "records" and "page" in params:
+        page = params["page"]
+        if not re.fullmatch(r"[1-9][0-9]{0,3}", page) or int(page) > (observations.MAX_RECORDS + 4) // 5:
+            raise ValueError
     if action in ("observations", "records"):
         if params.get("dates", "1") != "1":
             raise ValueError
@@ -174,11 +179,21 @@ def records(params, place, *, destinations=False):
         raise Clarify("no_records")
     year, month, radius = (int(params.get(k, 0)) for k in ("year", "month", "radius"))
     points = data["points"].get(sid, [])
+    page = int(params.get("page", 1))
+    offset = 5 * (page - 1)
+    # Keep the existing first-page heap. Later pages reuse a snapshot-local
+    # ordering of references, independent of filters. Never copy whole records.
+    if offset:
+        ordered = data.setdefault("assistant_order", {})
+        if sid not in ordered:
+            ordered[sid] = sorted(points, key=lambda row: (row["date"], row["id"]), reverse=True)
+        points = ordered[sid]
     years, months, abundance = Counter(), Counter(), Counter()
-    favorable = 0
+    presence, absence = Counter(), Counter()
+    favorable = Counter()
 
     def selected():
-        nonlocal favorable
+        nonlocal count
         for row in points:
             day = date.fromisoformat(row["date"])
             if (year and day.year != year) or (month and day.month != month):
@@ -187,25 +202,41 @@ def records(params, place, *, destinations=False):
                 lon, lat = row["coordinates"]
                 if distance_m(place, {"lat": lat, "lon": lon}) > radius * 1000:
                     continue
+            count += 1
+            on_page = not offset or offset < count <= offset + 5
+            if destinations:
+                if on_page:
+                    yield day.isoformat(), row["id"]
+                continue
             category = row["abundance"]
             flag = data["abundance_favorable"][category]
             years[day.year] += 1
             months[day.month] += 1
             abundance[category] += 1
+            if category in PRESENCE_ABUNDANCES:
+                presence[day.month] += 1
+            elif category == "absent":
+                absence[day.month] += 1
             if len(years) > 201 or len(abundance) > 64:
                 raise ValueError
-            favorable += flag
-            yield day.isoformat(), row["id"], category, bool(flag)
+            if flag:
+                favorable[day.month] += 1
+            if on_page:
+                yield day.isoformat(), row["id"], category, bool(flag)
 
-    latest = nlargest(10, selected())
+    count = 0
+    latest = nlargest(5 if destinations else 10, selected())
     if destinations:
-        return dict(especie=data["names"][sid], revision=data["revision"], registros=sum(months.values()),
+        return dict(especie=data["names"][sid], revision=data["revision"], registros=count, pagina=page,
                     puntos=[dict(id=oid, fecha=d, area=data["records"][oid]["area"],
                                  point=data["records"][oid]["coordinates"])
                             for d, oid, *_ in latest[:5]])
-    result = dict(especie=data["names"][sid], registros=sum(months.values()), favorables=favorable,
+    result = dict(especie=data["names"][sid], registros=count, pagina=page, favorables=sum(favorable.values()),
+                  favorables_por_mes=favorable,
                   sin_posicion_excluidas_antes_de_filtrar=data["counts"][sid]-len(points),
-                  por_mes=months, por_anio=years, abundancias=abundance, anio=year, mes=month, radio_km=radius,
+                  por_mes=months, presencias_por_mes=presence, ausencias_por_mes=absence,
+                  por_anio=years, abundancias=abundance,
+                  anio=year, mes=month, radio_km=radius,
                   ultimas=[dict(fecha=d, abundancia=c, favorable=f) for d, _, c, f in latest])
     if latest and "detail" in params:
         from rainmapper_core.mushroom_read_field import record_details
@@ -388,6 +419,75 @@ def project(action, params, *, destinations=False):
             data["especie_solicitada"] = sid
         data.update(fecha=target.isoformat(), radio_km=int(params.get("radius", 0)))
     return {**meta, **data}
+
+
+def findings(body, user):
+    """Five areas with recorded presence. Keep one reference per area, never a copy of the points."""
+    if user.get("can_use_map_assistant") is not True or user.get(observations.PERMISSION) is not True:
+        return 403, {"error":"forbidden"}
+    if not _lock.acquire(blocking=False):
+        return 429, {"error":"busy"}
+    try:
+        params = json.loads(body)
+        if (not isinstance(params, dict) or set(params) - {"species","year","month","point","place","radius"}
+                or not valid_lookup(params.get("species"))):
+            raise ValueError
+        year, month = params.get("year"), params.get("month")
+        for value, high, low in ((year,2100,1900), (month,12,1)):
+            if value is not None and (type(value) is not int or not low <= value <= high):
+                raise ValueError
+        origin = None
+        if "point" in params:
+            point = params["point"]
+            if ("place" in params or not isinstance(point, list) or len(point) != 2 or
+                    any(type(v) not in (int,float) or not abs(v) <= bound for v,bound in zip(point,(180,85)))):
+                raise ValueError
+            origin = {"lon":point[0], "lat":point[1]}
+        elif "place" in params:
+            if not valid_lookup(params["place"]) or "radius" not in params:
+                raise ValueError
+            origin = municipality(params["place"])
+        radius = params.get("radius")
+        if radius is not None and (not origin or type(radius) is not int or not 1 <= radius <= 200):
+            raise ValueError
+        sid, = seasons(params["species"])["perfiles"]
+        data = observations.snapshot()
+        groups = {}
+        unassigned = 0
+        for row in data["points"].get(sid, ()):
+            if row["abundance"] not in PRESENCE_ABUNDANCES:
+                continue
+            day = date.fromisoformat(row["date"])
+            if year and day.year != year or month and day.month != month:
+                continue
+            lon, lat = row["coordinates"]
+            distance = distance_m(origin, {"lon":lon, "lat":lat}) if origin else 0
+            if radius and distance > radius * 1000:
+                continue
+            area = (row.get("habitat") or {}).get("area_id")
+            if not area:
+                unassigned += 1
+                continue
+            rank = (distance, -day.toordinal(), row["id"])
+            if area not in groups or rank < groups[area][0]:
+                groups[area] = (rank, row)
+        from heapq import nsmallest
+        rows = [dict(id=r["id"], area=r["area"], fecha=r["date"], point=r["coordinates"],
+                     distancia_km=round(rank[0]/1000, 1) if origin else None)
+                for rank, r in nsmallest(5, groups.values(), key=lambda item:item[0])]
+        result = dict(consulta="findings", puntos=rows, revision=data["revision"], zonas=len(groups),
+                      sin_zona=unassigned, especie=data["names"].get(sid, params["species"]))
+        if len(json.dumps(result).encode()) > LIMIT:
+            raise ValueError
+        return 200, result
+    except Clarify as exc:
+        return 400, {"error":"unknown_species" if str(exc) == "unknown_species" else "unknown_place"}
+    except (ValueError, KeyError, TypeError, RecursionError, OverflowError):
+        return 400, {"error":"invalid_parameters"}
+    except (OSError, sqlite3.Error):
+        return 503, {"error":"source_unavailable"}
+    finally:
+        _lock.release()
 
 
 def dispatch(action, query, user, post):

@@ -80,11 +80,15 @@ export function record({lang, mac, progress, done, failed}) {
       const body = await pcm16(new Blob(chunks, {type:recorder.mimeType}));
       chunks = [];
       if (signal.aborted) return;
-      const request = globalThis.RAINMAPPER_CONFIG?.predictionMap?.assistantField === true ? authFetch : fetch;
-      const response = await request('/assistant-preview/transcribe', {
+      const config = globalThis.RAINMAPPER_CONFIG?.predictionMap;
+      const request = config?.assistantField === true ? authFetch : fetch;
+      const response = await request(config?.assistantLive ? config.apiBase+'/assistant/transcribe' : '/assistant-preview/transcribe', {
         method:'POST', cache:'no-store', credentials:'omit', redirect:'error', signal,
         headers:{'Content-Type':'application/octet-stream','X-Assistant-Language':lang}, body,
       });
+      if ([401,403].includes(response.status)) return fail('mapAccess');
+      if (response.status === 503) return fail('offline');
+      if (response.status === 429) return fail('busy');
       if (!response.ok) throw Error('unavailable');
       receive((await response.json()).text);
     } catch (error) {
@@ -94,7 +98,7 @@ export function record({lang, mac, progress, done, failed}) {
   async function begin() {
     if (!window.isSecureContext) return fail('secure');
     if (mac) {
-      // Only the explicit, same-origin Mac preview can enable this path.
+      // Only the configured same-origin field viewer can enable this path.
       const securePreview = location.protocol === 'https:' &&
         globalThis.RAINMAPPER_CONFIG?.predictionMap?.assistantField === true;
       if ((!securePreview && location.hostname !== '127.0.0.1') || !window.MediaRecorder ||

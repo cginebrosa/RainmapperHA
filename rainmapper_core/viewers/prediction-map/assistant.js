@@ -91,10 +91,11 @@ export function createAssistant(bridge) {
   let awaitingYear = null;
   let awaitingSpecies = null;
   const fieldLabels = {
-    demo:'Copia del Mac',
+    demo:bridge.live ? 'Home Assistant' : 'Copia del Mac',
+    offline:bridge.live ? 'Asistente sin conexión. Comprueba el enlace del Mac y que Qwen esté en marcha.' : '',
     write:'Escribe o dicta tu pregunta…',
     review:'Revisa y envía.',
-    intro:'Datos de la copia local. El GPS marca tu posición. Para filtrar indica municipio y radio.',
+    intro:'Elige un punto para buscar zonas con hallazgos cercanos.',
     sample:'Muéstrame la última observación de níscalos',
     example:'Prueba «Muéstrame las zonas favorables del Predictor para rovellones».',
     hint:'Pregunta por observaciones, condiciones o zonas del Predictor.',
@@ -103,6 +104,13 @@ export function createAssistant(bridge) {
   };
   const t = key => (bridge.field && fieldLabels[key]) || label(language,key);
   const eventScope = new AbortController();
+  const auto = el('auto');
+  try { auto.checked = localStorage.getItem('rainmapper.handsFree') === '1'; } catch {}
+  auto.onchange = () => {
+    try { localStorage.setItem('rainmapper.handsFree',auto.checked ? '1' : '0'); } catch {}
+    if (!auto.checked) stopSpeech();
+  };
+  const handsFree = () => dictated && auto.checked;
   const listen = (target, type, fn) => target?.addEventListener(type, fn, {signal:eventScope.signal});
 
   function sizeEditor() {
@@ -120,6 +128,7 @@ export function createAssistant(bridge) {
     sizeEditor();
   }
   listen(input,'input',sizeEditor);
+  listen(input,'input',()=>{dictated=false;});
   listen(input,'keydown',event => {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
     event.preventDefault();
@@ -158,21 +167,25 @@ export function createAssistant(bridge) {
     el('read').disabled = !!voicePhase;
     el('voice').textContent = t(bridge.localVoice ? 'mac' : 'device');
   }
-  function speak(waitForList = true) {
+  function speak(waitForList = true, message = '') {
     stopSpeech();
     playbackNotice = '';
     status(notice);
     if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return playbackError('readError');
     // WebKit can return an empty list while loading the system voices.
     if (waitForList && !window.speechSynthesis.getVoices().length) {
-      waitingForVoice = setTimeout(() => speak(false), 1200);
+      waitingForVoice = setTimeout(() => speak(false,message), 1200);
+      queuedMessage = message;
       updateVoice();
       return;
     }
     const voice = localVoice(language);
     if (!voice) return playbackError('noVoice');
     const origin = proposal || state.origin;
-    const text = [t('demo'),insight,el('answer').textContent,el('summary').textContent,mapped?.analysis,
+    const history = recordScope?.one === false;
+    const text = message || [!bridge.live && t('demo'),!history && insight,el('answer').textContent,el('summary').textContent,
+      history && insight,mapped?.analysis,
+      ...(mapped?.items || []).map(item=>item.label),
       origin?.name || (origin && t(origin.source)),proposal?.warning && t(proposal.warning),
       origin?.accuracy > 100 && t('approx'),
       ...Array.from(el('cards').children, card => card.textContent)].filter(Boolean).join('. ');
@@ -196,20 +209,56 @@ export function createAssistant(bridge) {
     playbackNotice = key;
     status(notice);
   }
+  let queuedMessage = '';
   listen(window.speechSynthesis,'voiceschanged',() => {
     if (!localVoice(language)) return;
-    if (waitingForVoice !== null) speak(false);
+    if (waitingForVoice !== null) speak(false,queuedMessage);
     else if (playbackNotice === 'noVoice') playbackError('');
   });
+  let linkNotice = '', linkTimer, linkCheck;
+  function showLink(key) {
+    linkNotice = key;
+    root.classList.toggle('ma-disconnected',!!key);
+    const suffix = key === 'mapAccess' ? ' · Sin acceso' : key ? ' · Sin conexión' : '';
+    toggle.querySelector('span').textContent = t('title') + suffix;
+    renderNotice();
+  }
+  function renderNotice() {
+    el('notice').textContent = [notice || linkNotice,playbackNotice].filter(Boolean).map(t).join(' ');
+  }
+  // HA reports the existing Mac connection. The preview's warmup actually runs
+  // the model, so only call that one on explicit open.
+  async function checkLink() {
+    clearTimeout(linkTimer);
+    if (document.hidden || linkCheck || eventScope.signal.aborted) return;
+    const controller = new AbortController();
+    linkCheck = controller;
+    const timeout = setTimeout(()=>controller.abort(),5000);
+    const info = await bridge.qwen.warmup(controller.signal);
+    clearTimeout(timeout);
+    linkCheck = null;
+    if (document.hidden || eventScope.signal.aborted) return;
+    if (info?.online === true) showLink('');
+    else showLink(info?.error === 'mapAccess' ? 'mapAccess' : 'offline');
+    linkTimer = setTimeout(checkLink,30000);
+  }
   function status(key = '') {
+    if (bridge.live && key === 'offline') {
+      showLink('offline');
+      key = '';
+    }
     notice = key;
     panel.classList.toggle('ma-selecting',picking);
-    el('notice').textContent = [key,playbackNotice].filter(Boolean).map(t).join(' ');
+    renderNotice();
     el('accept').hidden = !proposal;
     el('accept').textContent = t(proposal?.source === 'fixed' ? 'acceptFixed' : 'accept');
     el('accept').disabled = !!voicePhase || !!pendingTurn;
     el('confirmation').hidden = !(proposal || picking || locating || voicePhase || pendingTurn);
     updateVoice();
+  }
+  function clarify(key) {
+    status(key);
+    if (handsFree() && !folded && !panel.hidden) speak(true,t(key));
   }
   function cancel() {
     revision++;
@@ -270,7 +319,8 @@ export function createAssistant(bridge) {
         voicePhase = '';
         setDraft(text);
         dictated = true;
-        status('review');
+        status(auto.checked ? '' : 'review');
+        if (auto.checked) el('form').requestSubmit();
       },
       failed(key) {
         if (own !== revision) return;
@@ -291,7 +341,7 @@ export function createAssistant(bridge) {
     const origin = proposal || state.origin;
     if ((panel.hidden && !folded) || !origin || map.getSource(source) || !map.isStyleLoaded()) return;
     const sizes = [];
-    if (!proposal && state.searching) sizes.push([state.radius, '#036a72']);
+    if (!proposal && (state.searching || mapped?.searchRadius)) sizes.push([mapped?.searchRadius || state.radius, '#036a72']);
     if (origin.accuracy) sizes.push([origin.accuracy / 1000, '#ac5d09']);
     if (!sizes.length) return;
     const features = sizes.map(([km,color]) => ({type:'Feature', properties:{color},
@@ -451,12 +501,12 @@ export function createAssistant(bridge) {
       state.searching ? t('prompt') : t('welcome');
     el('summary').textContent = state.searching ? filters + (origin ? '' : '. '+t('promptHelp')) : t('hint');
     el('sample').hidden = state.searching || !!proposal;
-    if (mapped?.kind === 'forecast') el('summary').after(el('analysis'));
+    if (mapped?.kind === 'forecast' || recordScope?.one === false) el('summary').after(el('analysis'));
     else el('answer').before(el('analysis'));
     el('analysis').hidden = !(mapped?.analysis || insight);
     el('insight').textContent = mapped?.analysis || insight;
     if (evidence) {
-      el('answer').textContent = 'Rainmapper · Copia local del Mac';
+      el('answer').textContent = bridge.live ? 'Rainmapper · Home Assistant' : 'Rainmapper · Copia local del Mac';
       el('summary').textContent = evidence;
       el('sample').hidden = true;
     }
@@ -497,9 +547,22 @@ export function createAssistant(bridge) {
       }
     } else if (mapped) {
       el('answer').textContent = mapped.kind === 'records' ? 'Observaciones' :
-        mapped.kind === 'forecast' ? 'Predictor' : 'Referencias del mapa';
+        mapped.kind === 'forecast' ? 'Predictor' : mapped.kind === 'findings' ? 'Hallazgos por zona' : 'Referencias del mapa';
       el('summary').textContent = mapped.summary;
       el('sample').hidden = true;
+      if (mapped.pages) {
+        const nav = document.createElement('div');
+        nav.className = 'ma-row';
+        for (const [step,key] of [[-1,'previousPage'],[1,'nextPage']]) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = t(key);
+          button.disabled = step < 0 ? mapped.pages.page === 1 : !mapped.pages.more;
+          button.onclick = () => changePage(mapped,recordScope,step);
+          nav.append(button);
+        }
+        list.append(nav);
+      }
       mapped.items.forEach((item,index) => {
         const card = document.createElement('button');
         card.textContent = (index+1)+' · '+item.label;
@@ -514,7 +577,8 @@ export function createAssistant(bridge) {
       });
     } else if (fieldScope || recordScope) {
       const card = document.createElement('button');
-      card.textContent = fieldScope ? 'Ver hábitats en el mapa' : 'Ver última observación en el mapa';
+      card.textContent = fieldScope ? 'Ver hábitats en el mapa' :
+        recordScope.one ? 'Ver última observación en el mapa' : 'Ver últimas observaciones en el mapa';
       card.onclick = () => locateResults(fieldScope ? habitatCommand(fieldScope) : recordScope);
       list.append(card);
     }
@@ -598,11 +662,25 @@ export function createAssistant(bridge) {
     const params = {...command.params,species:suggestion.scientific};
     return locateResults({...command,params},false);
   }
+  function changePage(previous,scope,step) {
+    if (!previous?.pages || !scope) return status('whichFilters');
+    const page = previous.pages.page + step;
+    if (page < 1 || (step > 0 && !previous.pages.more)) {
+      mapped = previous;
+      recordScope = scope;
+      render();
+      return status('pageEnd');
+    }
+    return locateResults({kind:'records',one:false,params:{...scope.params,page},revision:previous.revision},false);
+  }
   async function locateResults(command,allowSuggestion = true) {
     if (pendingTurn || take || !command) return;
     const scope = fieldScope;
+    const origin = state.origin;
+    if (command.params.point && (!origin || origin.point !== command.params.point ||
+        (origin.time && Date.now()-origin.time >= GPS_AGE))) return status('needPoint');
     cancel();
-    state = initial();
+    state = {...initial(),origin};
     last = input.value.trim();
     const own = revision, controller = new AbortController();
     pendingTurn = controller;
@@ -623,7 +701,7 @@ export function createAssistant(bridge) {
           return interpretQuestion(last,calendarQuestion(last,calendar(bridge.timezone())),true);
         }
         if (error.message !== 'unknownSpecies' || !bridge.field || !allowSuggestion ||
-            !['records','forecast'].includes(command.kind) || own !== revision || controller.signal.aborted) throw error;
+            !['records','forecast','findings'].includes(command.kind) || own !== revision || controller.signal.aborted) throw error;
         clearTimeout(timeout);
         timeout = setTimeout(()=>controller.abort(),28000);
         status('thinking');
@@ -631,7 +709,7 @@ export function createAssistant(bridge) {
         if (own !== revision || controller.signal.aborted) return;
         if (!suggestion) throw error;
         awaitingSpecies = {command,suggestion};
-        const automatic = dictated && el('auto').checked;
+        const automatic = handsFree();
         input.blur();
         setDraft('');
         dictated = false;
@@ -644,8 +722,9 @@ export function createAssistant(bridge) {
       }
       if (own !== revision || controller.signal.aborted) return;
       const result = destinations(command,data);
+      if (command.params.point) result.searchRadius = command.params.radius;
       mapped = result;
-      const automatic = dictated && el('auto').checked;
+      const automatic = handsFree();
       if (command.kind === 'forecast' && data.analysis instanceof Promise) {
         forecastController = controller;
         const expiry = setTimeout(()=>controller.abort(),30000);
@@ -653,17 +732,24 @@ export function createAssistant(bridge) {
           clearTimeout(expiry);
           if (forecastController === controller) forecastController = null;
           if (own !== revision || mapped !== result) return;
+          if (note === null) {
+            reset();
+            return status('mapAccess');
+          }
           if (note && !controller.signal.aborted) {
             result.analysis = note;
             // Append prose without rebuilding the active map, cards or first reading.
             el('insight').textContent = note;
             el('analysis').hidden = false;
           }
-          if (automatic && !folded && !speech) speak();
+          if (automatic && auto.checked && !folded && !speech && !panel.hidden) speak();
         });
       }
       if (command.kind === 'conditions') fieldScope = scope;
-      if (command.kind === 'records') recordScope = {...command,one:true};
+      if (command.kind === 'records') {
+        const {page,...params} = command.params;
+        recordScope = {kind:'records',params,one:true};
+      }
       input.blur();
       setDraft('');
       dictated = false;
@@ -671,11 +757,13 @@ export function createAssistant(bridge) {
       status();
       render();
       el('body').scrollTop = 0;
-      if (!result.items.length) {
-        if (automatic && !forecastController) speak();
-        return;
+      if (automatic && !forecastController) speak();
+      if (!result.items.length) return;
+      if (result.items.length === 1) {
+        if (!automatic) return showDestination(0);
+        rememberView();
+        return map.jumpTo({center:result.items[0].point,zoom:Math.max(map.getZoom(),14)});
       }
-      if (result.items.length === 1) return showDestination(0);
       rememberView();
       const xs = result.items.map(item=>item.point[0]), ys = result.items.map(item=>item.point[1]);
       map.fitBounds([Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],
@@ -685,7 +773,7 @@ export function createAssistant(bridge) {
       if (own === revision) {
         cancel();
         render();
-        status(['mapAccess','unknownSpecies','whichFilters'].includes(error.message) ? error.message : 'mapMissing');
+        clarify(['mapAccess','offline','unknownSpecies','whichFilters','recordsChanged'].includes(error.message) ? error.message : 'mapMissing');
       }
     } finally {
       clearTimeout(timeout);
@@ -726,7 +814,8 @@ export function createAssistant(bridge) {
       if (command?.repeatLast) return recordScope ? locateResults(recordScope) : status('whichSpecies');
       // Keep instant navigation and single-record shortcuts. Let the model
       // interpret free-form observation searches in the private viewer.
-      if (command && !(bridge.field && command.kind === 'records' && !command.one)) return locateResults(command);
+      if (command && !(bridge.field && command.kind === 'records' && !command.one) &&
+          !(bridge.field && mapped?.pages && command.kind === 'site')) return locateResults(command);
     }
     return interpretQuestion(draft,entered,fieldReady);
   }
@@ -734,10 +823,10 @@ export function createAssistant(bridge) {
     const text = bridge.qwen && fieldReady
       ? bridge.qwen.fieldQuestion(entered, fieldScope) : entered;
     if (!text) return status('unclear');
-    const automatic = dictated && el('auto').checked;
+    const automatic = handsFree();
     let turn;
     if (bridge.qwen) {
-      const offered = proposal;
+      const offered = proposal, previous = mapped, scope = recordScope;
       cancel();
       proposal = offered;
       watchOrigin();
@@ -749,6 +838,7 @@ export function createAssistant(bridge) {
       const timeout = setTimeout(() => controller.abort(),32000);
       try {
         const data = bridge.qwen.context(text,language,bridge.field ? initial() : state,proposal,selected);
+        if (bridge.field && previous?.pages) data.recordPage = previous.pages.page;
         const reply = await bridge.qwen.ask(data,controller.signal, partial => {
           if (revision !== own || data.phase !== 'start' || controller.signal.aborted) return;
           evidence = partial;
@@ -756,6 +846,7 @@ export function createAssistant(bridge) {
           el('body').scrollTop = 0;
         });
         if (revision !== own) return;
+        if (bridge.live && reply.plan && linkNotice) showLink('');
         turn = reply.error ? {error:reply.error} :
           bridge.qwen.resolve(reply.plan,text,state,calendar(bridge.timezone()),bridge.field);
         if (proposal && ['first','second','compare','fit'].includes(turn.action)) turn = {error:'empty'};
@@ -768,10 +859,11 @@ export function createAssistant(bridge) {
       }
       if (turn.error) {
         if (evidence) cancel();
-        status(turn.error);
+        clarify(turn.error);
         return;
       }
       resultNote = '';
+      if (turn.pageStep) return changePage(previous,scope,turn.pageStep);
       if (turn.mapCommand) return turn.mapCommand.kind === 'records'
         ? showRecords(turn.mapCommand,automatic) : locateResults(turn.mapCommand);
     } else turn = interpret(text,state,calendar(bridge.timezone()));
@@ -784,7 +876,7 @@ export function createAssistant(bridge) {
     }
     cancel();
     render();
-    if (turn.error) return status(turn.error);
+    if (turn.error) return clarify(turn.error);
     input.blur();
     setDraft('');
     dictated = false;
@@ -843,7 +935,8 @@ export function createAssistant(bridge) {
     closeDestination?.();
     closeDestination = null;
     bridge.beforeOpen();
-    bridge.qwen?.warmup();
+    if (bridge.live) checkLink();
+    else bridge.qwen?.warmup();
     window.speechSynthesis?.getVoices?.();
     folded = false;
     panel.hidden = false;
@@ -898,6 +991,7 @@ export function createAssistant(bridge) {
   };
   listen(document,'visibilitychange',() => {
     if (document.hidden) { cancel(); render(); }
+    else if (bridge.live) checkLink();
   });
   listen(document,'keydown',e => {
     if (e.key === 'Escape' && picking && !panel.contains(e.target)) el('cancel').click();
@@ -916,7 +1010,10 @@ export function createAssistant(bridge) {
   map.on('style.load',drawRange);
   map.on('idle',drawRange);
   refreshLanguage();
+  if (bridge.live) checkLink();
   return {fold, refreshLanguage, get picking() {return picking;}, destroy() {
+    clearTimeout(linkTimer);
+    linkCheck?.abort();
     cancel();
     clearTimeout(expiry);
     clearMap();

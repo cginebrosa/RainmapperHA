@@ -160,6 +160,40 @@ class PersonalTools(unittest.TestCase):
 
 
 class BoundedReads(unittest.TestCase):
+    def test_record_pages_and_catalog_are_independent_of_presence(self):
+        flags = {"very_scarce":0, "absent":0, "pending":0, "normal":1}
+        rows = [dict(id=str(i), date=f"2026-09-{i//2+1:02}", abundance=k, coordinates=[2,41], area="zona")
+                for i,k in enumerate(list(flags)*3)]
+        snapshot = dict(points={"sp":rows}, records={r["id"]:r for r in rows}, names={"sp":"Sp"},
+                        counts={"sp":12}, revision="r", abundance_favorable=flags)
+        params = dict(species="Sp", year="2026", month="9")
+        with patch.object(api, "seasons", return_value={"perfiles":["sp"]}), patch.object(
+                api.observations, "snapshot", return_value=snapshot):
+            pages = [api.records(dict(params,page=str(p)),None,destinations=True) for p in (1,2,3)]
+            self.assertEqual([len(p["puntos"]) for p in pages],[5,5,2])
+            self.assertEqual([r["id"] for p in pages for r in p["puntos"]],
+                             [r["id"] for r in sorted(rows,key=lambda r:(r["date"],r["id"]),reverse=True)])
+            def read(path, **filters):
+                return dict(api.records(filters,None), contrato="map_read_v1", consulta="records")
+            def results():
+                return queries.records("Sp",anio=2026,mes=9,reader=read)
+            data = results()
+            self.assertEqual(data["desglose_mensual"][9],dict(presencias=6,ausencias=3,sin_clasificar=3,
+                                                            favorables=3,desfavorables=9))
+            flags["very_scarce"] = 1
+            self.assertEqual(results()["desglose_mensual"][9],dict(data["desglose_mensual"][9],
+                                                                    favorables=6,desfavorables=6))
+            for value in ("0", "2001", "-1", "1.5"):
+                with self.assertRaises(ValueError):
+                    api.parameters("records","species=Sp&page="+value)
+
+    def test_inconsistent_monthly_results_rejected(self):
+        totals = dict(por_mes={9:4},presencias=3,ausencias=1,favorables=2)
+        base = dict(presencias_por_mes={"9":3},ausencias_por_mes={"9":1},favorables_por_mes={"9":2})
+        for bad in ({"9":True},{"10":1},{"9":2},{"9":-1},{"09":1},{9:1,"9":1}):
+            with self.assertRaises(ValueError):
+                queries.monthly_results(totals,dict(base,ausencias_por_mes=bad))
+
     def test_map_permissions_and_ambiguous_names(self):
         grants = dict(can_use_map_assistant=True, can_use_observations_map=True,
                       can_use_prediction_map=True, can_use_historical_map=True)

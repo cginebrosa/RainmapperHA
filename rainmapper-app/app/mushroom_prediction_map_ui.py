@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 import mushroom_profiles_ui
+from rainmapper_core import mushroom_map_assistant as assistant
 from rainmapper_core import mushroom_prediction_map as contract
 from rainmapper_core import mushroom_map_history as history
 from rainmapper_core import mushroom_map_observations as observations
@@ -157,8 +158,22 @@ def serve_api(handler, path: str, *, post: bool = False) -> None:
     action = path.removeprefix(contract.API_PATH)
     if action.startswith("/read/"):
         from rainmapper_core import mushroom_map_read
-        status, result = mushroom_map_read.dispatch(
-            action.removeprefix(mushroom_map_read.PREFIX), urlsplit(handler.path).query, user, post)
+        name = action.removeprefix(mushroom_map_read.PREFIX)
+        if name.startswith("map-") and assistant.token():
+            try:
+                assistant.authorize(handler, user, name.removeprefix("map-"))
+            except assistant.Failure as exc:
+                return send_json(handler, exc.status, {"error": "forbidden"})
+            if not assistant.channel.online():
+                return send_json(handler, 503, {"error": "offline"})
+        status, result = mushroom_map_read.dispatch(name, urlsplit(handler.path).query, user, post)
+        if status == 200 and name.startswith("map-") and assistant.token():
+            try:
+                assistant.authorize(handler, user, name.removeprefix("map-"))
+                if name == "map-forecast" and handler.headers.get("X-Assistant-Explain") == "1":
+                    return assistant.run(handler, user, "forecast", b"", forecast=result)
+            except assistant.Failure as exc:
+                return send_json(handler, exc.status, {"error": "forbidden"})
         send_json(handler, status, result)
         return
     if action == '/known-sites':
@@ -328,15 +343,17 @@ def serve_viewer(handler, requested_path: str, *, assets: Path, config_js: str, 
                   "historyContract": history.CONTRACT,
                   "calendarTimezones": sorted(available_timezones()),
                   "defaultCalendarTimezone": "Europe/Madrid"}
-        if assistant_demo_enabled():
+        if assistant.token():
+            config.update(assistantLive=True, assistantLocalVoice=True, assistantLocalQwen=True, assistantField=True)
+        elif assistant_demo_enabled():
             config["assistantDemo"] = True
         source = config_js + "\nwindow.RAINMAPPER_CONFIG.predictionMap = " + json.dumps(config) + ";\n"
         handler.send_bytes(200, source.encode("utf-8"), "application/javascript",
                            {"Cache-Control": "no-store, max-age=0"})
         return
     assistant_assets = {"assistant.js", "assistant.css", "assistant-demo.js", "assistant-voice.js", "assistant-labels.js",
-                        "assistant-places.js"}
-    if relative in assistant_assets and not assistant_demo_enabled():
+                        "assistant-places.js", "assistant-qwen.js"}
+    if relative in assistant_assets and not (assistant_demo_enabled() or assistant.token()):
         handler.send_bytes(404, b"Not found", "text/plain; charset=utf-8")
         return
     if relative in assistant_assets or relative in {"prediction-bootstrap.js", "prediction-mode.js", "prediction-mode.css", "prediction-weather.js", "historical-mode.js", "historical-mode.css", "observations-mode.js", "observations-mode.css", "known-sites-mode.js", "known-sites-mode.css", "measurement-mode.js", "measurement-mode.css", "measurement-terrain.js"}:

@@ -37,9 +37,9 @@ def municipio(nombre: str) -> dict[str, object]:
 
 @server.tool(annotations=READ_ONLY, structured_output=True)
 def registros(especie: str, municipio: str = "", radio_km: int = 0, anio: int = 0,
-              mes: int = 0, ficha: bool = True, ultima: bool = False) -> dict[str, object]:
-    """Para última salida por una especie usa ultima=true. Para investigar conserva ultima=false (recuentos y hasta cinco fichas). Incluye ausencias. Año, mes y municipio con radio opcionales."""
-    return queries.run(queries.records, especie, municipio, radio_km, anio, mes, ficha, ultima)
+              mes: int = 0, ficha: bool = True, ultima: bool = False, pagina: int = 1) -> dict[str, object]:
+    """Para última salida usa ultima=true. Para analizar usa desglose_mensual de todos los registros. Distingue presencia de valoración favorable para recolectar. Para las cinco fichas siguientes conserva los filtros y usa siguiente_pagina en pagina."""
+    return queries.run(queries.records, especie, municipio, radio_km, anio, mes, ficha, ultima, pagina)
 
 
 @server.tool(annotations=READ_ONLY, structured_output=True)

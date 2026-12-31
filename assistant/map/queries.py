@@ -9,7 +9,7 @@ import subprocess
 
 from rainmapper_core.mushroom_read_geometry import point
 from rainmapper_core.mushroom_read_places import Clarify, key, valid_lookup
-from rainmapper_core.mushroom_phenology import season_phase_for_months
+from rainmapper_core.mushroom_phenology import PRESENCE_ABUNDANCES, season_phase_for_months
 from . import rainmapper_read as api
 
 MEANING = ("Favorables = registros cuya abundancia está marcada como favorable en el catálogo. "
@@ -152,7 +152,39 @@ def municipality(nombre):
     return {**coordinates, **{k: data[k] for k in ("municipio", "codigo_ign", "edicion", "fuente", "referencia")}}
 
 
-def records(especie, municipio="", radio_km=0, anio=0, mes=0, ficha=False, ultima=False, *, reader=None):
+def observation_result(category):
+    if category in PRESENCE_ABUNDANCES:
+        return "presencia"
+    return "ausencia" if category == "absent" else "sin clasificar"
+
+
+def monthly_results(result, data):
+    totals = result["por_mes"]
+    details = {m: {} for m in sorted(totals)}
+    for label in ("presencias", "ausencias", "favorables"):
+        monthly = data[label + "_por_mes"]
+        if not isinstance(monthly, dict) or len(monthly) > 12:
+            raise ValueError
+        for key, n in monthly.items():
+            if type(key) not in (str, int) or str(int(key)) != str(key):
+                raise ValueError
+            month = int(key)
+            if type(n) is not int or not 0 < n <= totals.get(month, 0) or label in details[month]:
+                raise ValueError
+            details[month][label] = n
+        if sum(row.setdefault(label, 0) for row in details.values()) != result[label]:
+            raise ValueError
+    for month, row in details.items():
+        other = totals[month] - row["presencias"] - row["ausencias"]
+        if other < 0:
+            raise ValueError
+        if other:
+            row["sin_clasificar"] = other
+        row["desfavorables"] = totals[month] - row["favorables"]
+    return details
+
+
+def records(especie, municipio="", radio_km=0, anio=0, mes=0, ficha=False, ultima=False, pagina=1, *, reader=None):
     """Use a single revision, with no transfer of private points."""
     if (type(ficha) is not bool or type(anio) is not int or (anio and not 1900 <= anio <= 2100)
             or type(mes) is not int or not 0 <= mes <= 12 or type(radio_km) is not int
@@ -160,7 +192,11 @@ def records(especie, municipio="", radio_km=0, anio=0, mes=0, ficha=False, ultim
         raise Clarify("Indica municipio y radio de 1 a 200 km juntos, año y mes válidos, u omite esos filtros.")
     if type(ultima) is not bool:
         raise ValueError
+    if type(pagina) is not int or not 1 <= pagina <= 2000 or (pagina > 1 and (ultima or not ficha)):
+        raise Clarify("Para pasar de página usa ficha=true y ultima=false.")
     params = {k: v for k, v in (("year", anio), ("month", mes), ("radius", radio_km), ("detail", int(ficha))) if v}
+    if pagina > 1:
+        params["page"] = pagina
     data = report(api.RECORDS, municipio, reader=reader, species=especie, **params)
     if (data["anio"], data["mes"], data["radio_km"]) != (anio, mes, radio_km):
         raise ValueError
@@ -171,8 +207,16 @@ def records(especie, municipio="", radio_km=0, anio=0, mes=0, ficha=False, ultim
             raise ValueError
         result[field] = data[field]
     count = result["registros"]
-    if result["favorables"] > count or len(data["ultimas"]) != min(count, 10):
+    offset = (pagina - 1) * 5
+    expected = min(10 if pagina == 1 else 5, max(0, count - offset))
+    if data.get("pagina", 1) != pagina or result["favorables"] > count or len(data["ultimas"]) != expected:
         raise ValueError
+    if ficha and not ultima:
+        result["pagina"] = pagina
+        if pagina * 5 < count:
+            result["siguiente_pagina"] = pagina + 1
+        if offset and not expected:
+            raise Clarify("No quedan más fichas con esos filtros.")
     for field, limit in (("por_mes", 12), ("por_anio", 201), ("abundancias", 64)):
         items = data[field]
         if (not isinstance(items, dict) or len(items) > limit or
@@ -184,6 +228,15 @@ def records(especie, municipio="", radio_km=0, anio=0, mes=0, ficha=False, ultim
     if (any(not 1 <= m <= 12 or mes and m != mes for m in result["por_mes"]) or
             any(not 1 <= y <= 9999 or anio and y != anio for y in result["por_anio"])):
         raise ValueError
+    result["presencias"] = sum(n for k, n in result["abundancias"].items() if k in PRESENCE_ABUNDANCES)
+    result["ausencias"] = result["abundancias"].get("absent", 0)
+    result["desfavorables"] = count - result["favorables"]
+    if any(k in data for k in ("presencias_por_mes", "ausencias_por_mes", "favorables_por_mes")):
+        result["desglose_mensual"] = monthly_results(result, data)
+    result["criterio"] = ("Resultado observado según abundancia. Muy escasa (very_scarce) es presencia, "
+                          "absent es ausencia y pending queda sin clasificar. Favorable para recolección según "
+                          "prediction_favorable del catálogo de Rainmapper. Son dos clasificaciones de los mismos "
+                          "registros, no se suman entre sí. por_mes incluye todos los registros.")
     result["ultimas"] = []
     for row in data["ultimas"]:
         day = date.fromisoformat(row["fecha"])
@@ -193,7 +246,8 @@ def records(especie, municipio="", radio_km=0, anio=0, mes=0, ficha=False, ultim
         if (day.isoformat() != row["fecha"] or
                 result["ultimas"] and row["fecha"] > result["ultimas"][-1]["fecha"]):
             raise ValueError
-        result["ultimas"].append({k: row[k] for k in ("fecha", "abundancia", "favorable")})
+        result["ultimas"].append(dict(fecha=row["fecha"], abundancia=row["abundancia"],
+                                      resultado=observation_result(row["abundancia"]), favorable=row["favorable"]))
     if municipio:
         result.update(centro=data["municipio"], radio_km_linea_recta=radio_km, referencia=data["referencia"])
     if anio:
@@ -224,9 +278,11 @@ def records(especie, municipio="", radio_km=0, anio=0, mes=0, ficha=False, ultim
         card = None
         if count:
             first = result["fichas"][0] if ficha else result["ultimas"][0]
-            card = {k: first[k] for k in ("fecha", "abundancia", "area", "altitud_m") if k in first}
+            card = {k: first[k] for k in ("fecha", "abundancia", "resultado", "favorable", "area", "altitud_m") if k in first}
         return dict(scope, ultima_observacion=card,
-                    criterio="Observación, no visita. Puede ser ausencia. Área guardada, no municipio.")
+                    criterio="Observación, no visita. Área guardada, no municipio. Favorable indica interés para recolección según catálogo.")
+    if pagina > 1:
+        result.pop("ultimas")
     return result
 
 
@@ -437,7 +493,8 @@ def record_cards(cards, latest):
         if row["fecha"] != ref["fecha"] or row["abundancia"] != ref["abundancia"]:
             raise ValueError
         area = row["area"]
-        card = dict(fecha=ref["fecha"], abundancia=ref["abundancia"], altitud_m=altitude(row["altitud_m"]),
+        card = dict(fecha=ref["fecha"], abundancia=ref["abundancia"], resultado=ref["resultado"],
+                    favorable=ref["favorable"], altitud_m=altitude(row["altitud_m"]),
                     area=public_label(area) if area is not None else None)
         for group in ("hospedadores", "bosques"):
             for source in ("campo", "gis", "zona"):
@@ -452,7 +509,8 @@ def record_cards(cards, latest):
         if others is not None:
             if not isinstance(others, list) or len(others) > 3:
                 raise ValueError
-            card["otros_registros"] = [dict(especie=public_label(name), abundancia=public_label(amount))
+            card["otros_registros"] = [dict(especie=public_label(name), abundancia=public_label(amount),
+                                            resultado=observation_result(amount))
                                         for name, amount in others]
             if row["hay_mas_otros"]:
                 card["hay_mas_otros"] = True

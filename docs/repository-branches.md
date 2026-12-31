@@ -1,5 +1,12 @@
 # Ramas y carpetas de trabajo
 
+## Integración del asistente · 31/12/2026
+
+La [publicación de HA 0.2.347](reports/release-ha-0.2.347-2026-12-31.md)
+integra el asistente en `inicial` por avance directo desde `67e1e91`.
+La validación se hizo en la carpeta habitual de `feature/map-assistant`.
+La carpeta auxiliar de la Pi se dejó en su revisión anterior, con HEAD separado.
+
 ## Estado comprobado el 30/12/2026
 
 GitHub tiene dos ramas. `inicial` es la rama predeterminada y de publicación

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.347
+
+- Add a read-only assistant to the signed-in MapLibre map. Pair the Mac with `asistente_ha.command` and `map_assistant_token`, then grant **Map assistant access** to selected users. Leave the token empty to keep the assistant off.
+- Run Qwen and Spanish dictation on the linked Mac. Read Rainmapper data in Home Assistant with the signed-in user's permissions. Show connection loss on the map independently of the worker.
+- Find nearby areas with recorded sightings, browse observations five at a time and compare monthly presence and absence counts. Show Predictor results before the optional Qwen explanation.
+- Add hands-free submission and playback after dictation. Keep long questions clear of the answer on small screens.
+
 ## 0.2.346
 
 - Report pending work in `claim_lanes` on each five-second heartbeat. Skip empty job claims with private worker 1.1.10 and keep polling older coordinators as before.

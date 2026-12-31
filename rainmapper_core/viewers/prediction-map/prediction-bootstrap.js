@@ -289,8 +289,8 @@
   }
 
   async function installAssistant(next) {
-    if (!AUTH_REQUIRED || config.assistantDemo !== true ||
-        new URLSearchParams(location.search).get("assistant") !== "demo") return;
+    if (!AUTH_REQUIRED || (config.assistantLive !== true && (config.assistantDemo !== true ||
+        new URLSearchParams(location.search).get("assistant") !== "demo"))) return;
     const {createAssistant} = await import(new URL("assistant.js", assetBase));
     const qwen = config.assistantLocalQwen === true
       ? await import(new URL("assistant-qwen.js", assetBase)) : null;
@@ -305,14 +305,18 @@
     mapAssistant = createAssistant({
       map, language: bridge.language, timezone: bridge.calendarTimezone,
       localVoice: config.assistantLocalVoice === true,
+      live: config.assistantLive === true,
       field: config.assistantField === true,
       async destinations(kind, params, signal) {
         if (session !== next || !observations || authState.canUseObservationsMap !== true)
           throw Error('mapAccess');
         const explain = kind === 'forecast' && config.assistantField === true && qwen?.forecastStream;
-        const response = await authFetch(`${config.apiBase}/read/map-${kind}?${new URLSearchParams(params)}`,
+        const response = kind === 'findings' ? await authFetch(config.apiBase+'/assistant/findings',
+          {method:'POST',body:JSON.stringify(params),headers:{'Content-Type':'application/json'},cache:'no-store',signal,redirect:'error'}) :
+          await authFetch(`${config.apiBase}/read/map-${kind}?${new URLSearchParams(params)}`,
           {cache:'no-store',signal,redirect:'error',headers:explain ? {'X-Assistant-Explain':'1'} : {}});
-        if (session === next && response.status === 400 && ['records','forecast','site'].includes(kind)) {
+        if (response.status === 503 && (await response.json()).error === 'offline') throw Error('offline');
+        if (session === next && response.status === 400 && ['records','forecast','site','findings'].includes(kind)) {
           const reason = (await response.json()).error;
           if (kind === 'site' && reason === 'unknown_place') throw Error('unknownPlace');
           if (reason === 'unknown_species') throw Error('unknownSpecies');
@@ -386,7 +390,7 @@
       const capability = await response.json();
       if (session !== next) return;
       if (authState.canUseMapAssistant === true && capability.can_use_map_assistant === true) {
-        installAssistant(next).catch(() => console.warn("Assistant demo unavailable"));
+        installAssistant(next).catch(() => console.warn("Assistant unavailable"));
       }
       if (capability.can_use_prediction_map !== true && capability.can_use_historical_map !== true && capability.can_use_observations_map !== true) return;
       const deviceResponse = await authFetch(`${AUTH_BASE}/device-settings`, { cache: "no-store" });
