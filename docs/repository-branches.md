@@ -2,6 +2,10 @@
 
 ## Integración del asistente · 31/12/2026
 
+La [publicación de HA 0.2.348](reports/release-ha-0.2.348-2026-12-31.md)
+parte de `8ae58fc`, base común de `feature/map-assistant` e `inicial`.
+Ambas ramas avanzan al mismo commit de publicación.
+
 La [publicación de HA 0.2.347](reports/release-ha-0.2.347-2026-12-31.md)
 integra el asistente en `inicial` por avance directo desde `67e1e91`.
 La validación se hizo en la carpeta habitual de `feature/map-assistant`.

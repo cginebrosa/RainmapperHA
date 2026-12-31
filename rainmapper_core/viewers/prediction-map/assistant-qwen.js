@@ -110,7 +110,7 @@ function forecastSearch(args, today, text) {
   const date = dia && resolveDay(dia,today);
   if (!date || !text.includes(words(dia))) return {error:'whichDay'};
   const params = {date};
-  if (!todas && !['setas','bolets','mushrooms'].includes(words(especie))) params.species = especie;
+  if (!todas) params.species = especie;
   if (radio) {
     const radius = Number(radio.split(' ')[0]);
     if (!/^\d+ km$/.test(radio) || radius < 1 || radius > 200 || !text.includes(words(salida)))
@@ -221,6 +221,8 @@ export async function suggestSpecies(species, signal) {
     headers:{'Content-Type':'application/json'}, body:JSON.stringify({species})
   });
   if ([401,403].includes(response.status)) throw Error('mapAccess');
+  if (response.status === 429) throw Error('busy');
+  if (response.status === 503 && (await response.json()).error === 'offline') throw Error('offline');
   if (!response.ok) return null;
   const {suggestion} = await response.json();
   const valid = value => typeof value === 'string' && value.trim() && value.length <= 100;
@@ -267,15 +269,36 @@ export async function forecastStream(response) {
   }
 }
 
-export async function ask(data, signal, progress) {
+export async function ask(data, signal, progress, point) {
+  // A confirmed origin stays with the authenticated map endpoint. HA strips it before inference.
+  if (point && nearby.test(words(data.text)) && kmUnit.test(words(data.text))) data = {...data,point};
   const response = await request('/assistant-preview/interpret', {
     method:'POST', cache:'no-store', credentials:'omit', redirect:'error', signal,
     headers:{'Content-Type':'application/json'}, body:JSON.stringify(data),
   });
   if ([401,403].includes(response.status)) return {error:'mapAccess'};
+  if (response.status === 504) return {error:'queryTimeout'};
+  if ([400,503].includes(response.status)) {
+    const {error:reason,species} = await response.json().catch(()=>null) || {};
+    if (response.status === 503) return {error:reason === 'source_unavailable' ? 'sourceUnavailable' : 'offline'};
+    if (reason === 'unknown_species') {
+      const result = {error:'unknownSpecies'};
+      if (typeof species === 'string' && species.trim() && species.length <= 64 && data.text) {
+        const start = data.text.toLowerCase().indexOf(species.toLowerCase());
+        const end = start + species.length;
+        if (start >= 0 && !/[\p{L}\p{N}_]/u.test((data.text[start-1] || '')+(data.text[end] || '')))
+          result.species = data.text.slice(start,end);
+      }
+      return result;
+    }
+    if (reason === 'need_point') return {error:'needPoint'};
+    if (reason === 'no_records') return {error:'noRecords'};
+    if (reason === 'unknown_place') return {error:'unknownPlace'};
+    return {error:'whichFilters'};
+  }
   if (response.status === 429) return {error:'busy'};
   if (response.status === 422) return ambiguous;
-  if (!response.ok) return {error:'offline'};
+  if (!response.ok) return {error:'sourceUnavailable'};
   if (response.headers.get('Content-Type') === 'application/x-ndjson') {
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = '', evidence;

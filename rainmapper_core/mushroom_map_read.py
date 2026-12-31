@@ -42,7 +42,14 @@ def calendar():
     return map_today(zone), zone
 
 
-def parameters(action, query):
+def private_origin(point):
+    if (not isinstance(point, list) or len(point) != 2 or
+            any(type(v) not in (int,float) or not abs(v) <= bound for v,bound in zip(point,(180,85)))):
+        raise ValueError
+    return {"lon":point[0], "lat":point[1]}
+
+
+def parameters(action, query, *, point=None):
     if len(query) > 512:
         raise ValueError
     items = parse_qsl(query, strict_parsing=True, keep_blank_values=True, max_num_fields=len(FIELDS[action]))
@@ -63,20 +70,22 @@ def parameters(action, query):
     if action in ("observations", "records"):
         if params.get("dates", "1") != "1":
             raise ValueError
-        if ("place" in params) != ("radius" in params):
+        if action == "observations" and "radius" in params and "place" not in params and point is not None:
+            params["_origin"] = private_origin(point)
+        elif ("place" in params) != ("radius" in params):
             raise ValueError
         if "year" in params and not re.fullmatch(r"(?:19[0-9]{2}|20[0-9]{2}|2100)", params["year"]):
             raise ValueError
         if "month" in params and not re.fullmatch(r"(?:[1-9]|1[0-2])", params["month"]):
             raise ValueError
-        if "place" not in params:
+        if "radius" not in params:
             return params
     if action == "conditions":
         if (not re.fullmatch(r"(?:[1-9]|[12][0-9]|30)", params.get("days", ""))
                 or not re.fullmatch(r"[1-9][0-9]{0,2}", params.get("page", "1"))):
             raise ValueError
     global_search = action in ("conditions", "forecast") and not params.get("place") and "radius" not in params
-    if not params.get("place") and not global_search:
+    if not params.get("place") and "_origin" not in params and not global_search:
         raise ValueError
     if action == "municipality":
         return params
@@ -114,7 +123,7 @@ def installed(name):
     return json.loads(raw)
 
 
-def seasons(species="", *, habitat=False):
+def seasons(species="", *, habitat=False, catalog_only=False):
     """Only fields from the installation. Resolve one species before reading habitat."""
     profiles = installed("mushroom_profiles.json")["species_profiles"]
     target = key(species) if species else None
@@ -141,7 +150,8 @@ def seasons(species="", *, habitat=False):
         return {"perfiles": rows}
     matches = [sid for sid, (name, common, _, _) in rows.items()
                if target in map(key, (sid, name, *common))]
-    if not matches:
+    if not matches and not catalog_only:
+        # Backwards compatibility for the separate MCP read API.
         matches = [sid for sid in rows if target in map(key, ALIASES.get(sid, ()))]
     if len(matches) != 1:
         raise Clarify("unknown_species")
@@ -171,9 +181,9 @@ def seasons(species="", *, habitat=False):
     return result
 
 
-def records(params, place, *, destinations=False):
+def records(params, place, *, destinations=False, catalog_only=False):
     """Only the separate, permission-checked viewer request may receive points."""
-    sid, = seasons(params["species"])["perfiles"]
+    sid, = seasons(params["species"], catalog_only=catalog_only)["perfiles"]
     data = observations.snapshot()
     if sid not in data["counts"]:
         raise Clarify("no_records")
@@ -346,7 +356,7 @@ def weather(place, days, end):
             "estaciones": sorted(results, key=lambda x: x["km"])}
 
 
-def project(action, params, *, destinations=False):
+def project(action, params, *, destinations=False, catalog_only=False):
     today, zone = calendar()
     meta = {"contrato": "map_read_v1", "consulta": action, "zona_horaria": zone, "hoy": today.isoformat()}
     if action == "site":
@@ -367,25 +377,25 @@ def project(action, params, *, destinations=False):
         props = feature["properties"]
         return {**meta, "puntos": [dict(area=props["name"], tipo=props["kind"], point=map_reference(feature))]}
     if action == "seasons":
-        return {**meta, **seasons(params.get("species", ""), habitat=True)}
+        return {**meta, **seasons(params.get("species", ""), habitat=True, catalog_only=catalog_only)}
     place = municipality(params["place"]) if "place" in params else None
     if place:
         meta.update(municipio=place["municipio"], codigo_ign=place["codigo_ign"], edicion=place["edicion"])
     if action == "municipality":
         return {**meta, **place}
     if action == "records":
-        data = records(params, place, destinations=destinations)
+        data = records(params, place, destinations=destinations, catalog_only=catalog_only)
         if place:
             data["referencia"] = place["referencia"]
     elif action == "observations":
-        data = observation_counts(params, place)
+        data = observation_counts(params, place or params.get("_origin"))
     elif action == "conditions":
         from rainmapper_core.mushroom_read_field import conditions
         end = date.fromisoformat(params["end"]) if "end" in params else today - timedelta(days=1)
         if end >= today or end.year < 2000:
             raise Clarify("Fecha fuera de rango")
         species = params.get("species")
-        sid = next(iter(seasons(species)["perfiles"])) if species else None
+        sid = next(iter(seasons(species, catalog_only=catalog_only)["perfiles"])) if species else None
         data = conditions(observations.snapshot(), installed("mushroom_profiles.json")["species_profiles"],
                           end, int(params["days"]), sid, place, int(params.get("radius", 0)),
                           int(params.get("page", 1)), None if destinations else weather_reader(
@@ -401,7 +411,7 @@ def project(action, params, *, destinations=False):
         value = params.get("date", "today")
         target = (today + timedelta(days=int(value == "tomorrow")) if value in ("today", "tomorrow")
                   else date.fromisoformat(value))
-        sid = next(iter(seasons(params["species"])["perfiles"])) if "species" in params else None
+        sid = next(iter(seasons(params["species"], catalog_only=catalog_only)["perfiles"])) if "species" in params else None
         args = today, target, sid, place, int(params.get("radius", 0))
         data = forecast(*args, destinations=True) if destinations else forecast(*args)
         if destinations:
@@ -438,11 +448,9 @@ def findings(body, user):
                 raise ValueError
         origin = None
         if "point" in params:
-            point = params["point"]
-            if ("place" in params or not isinstance(point, list) or len(point) != 2 or
-                    any(type(v) not in (int,float) or not abs(v) <= bound for v,bound in zip(point,(180,85)))):
+            if "place" in params:
                 raise ValueError
-            origin = {"lon":point[0], "lat":point[1]}
+            origin = private_origin(params["point"])
         elif "place" in params:
             if not valid_lookup(params["place"]) or "radius" not in params:
                 raise ValueError
@@ -450,7 +458,7 @@ def findings(body, user):
         radius = params.get("radius")
         if radius is not None and (not origin or type(radius) is not int or not 1 <= radius <= 200):
             raise ValueError
-        sid, = seasons(params["species"])["perfiles"]
+        sid, = seasons(params["species"], catalog_only=True)["perfiles"]
         data = observations.snapshot()
         groups = {}
         unassigned = 0
@@ -490,7 +498,20 @@ def findings(body, user):
         _lock.release()
 
 
-def dispatch(action, query, user, post):
+def read_error(code, payload, params):
+    """Return only public reasons and the bounded lookup needed for confirmation."""
+    if code == 503:
+        return {"error":"source_unavailable"}
+    if "radius" in params and "place" not in params and payload.get("error") == "invalid_parameters":
+        return {"error":"need_point"}
+    reason = payload.get("error")
+    species = params.get("species")
+    if reason == "unknown_species" and valid_lookup(species) and len(species) <= 64:
+        return {"error":reason, "species":species}
+    return {"error":reason if reason in ("unknown_species","no_records","unknown_place") else "invalid_parameters"}
+
+
+def dispatch(action, query, user, post, *, assistant=False, point=None):
     destinations = action in {"map-records", "map-forecast", "map-conditions", "map-site"}
     if destinations:
         if user.get("can_use_map_assistant") is not True:
@@ -501,7 +522,8 @@ def dispatch(action, query, user, post):
     if post:
         return 405, {"error": "get_only"}
     try:
-        params = parameters("municipality" if action == "site" else action, query)
+        params = parameters("municipality" if action == "site" else action, query,
+                            point=point if assistant else None)
     except (ValueError, OverflowError):
         return 400, {"error": "invalid_parameters"}
     if action == "forecast":
@@ -517,7 +539,7 @@ def dispatch(action, query, user, post):
     if not _lock.acquire(blocking=False):
         return 429, {"error": "busy"}
     try:
-        result = project(action, params, destinations=True) if destinations else project(action, params)
+        result = project(action, params, destinations=destinations, catalog_only=assistant or destinations)
         if len(json.dumps(result, allow_nan=False).encode()) > LIMIT:
             raise ValueError
         return 200, result

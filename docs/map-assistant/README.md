@@ -2,16 +2,16 @@
 
 **31/12/2026 · [Llama Chat en el Mac](mcp.md) · [Prototipo local en el mapa](prototype.md)**
 
-**[Rainmapper HA 0.2.347](../reports/release-ha-0.2.347-2026-12-31.md).** [Conectar el Mac y conceder permisos](conexion-ha.md).
+**[Rainmapper HA 0.2.348](../reports/release-ha-0.2.348-2026-12-31.md).** [Actualizar el enlace o conectar el Mac](conexion-ha.md).
 La [captura rápida sin cobertura](captura-rapida.md) queda para la siguiente etapa.
 
 Para ensayar en Safari con la copia del Mac, usar el [visor privado con
 inicio de sesión](lecciones-aprendidas.md#visor-privado-del-mac). Mantiene
 separadas las credenciales de prueba y las de la instalación original.
 
-El MCP del Mac consulta los datos de la instalación de Rainmapper mediante
-su API. En desarrollo se usa un servidor local aislado. En producción se
-consultará HA directamente, sin sincronizar el Mac. Ver [pruebas locales y
+La sesión de Cherry comprobada el 31/12 usa `assistant.evaluation.map_read_local --stdio`
+con la copia del Mac. El mapa de HA consulta los datos de su instalación y usa
+un enlace independiente con Qwen. Ver [pruebas locales y
 fuentes de datos](api-local.md). Las nuevas rutas pasaron la prueba HTTP
 en la imagen de HA reconstruida. Las [conversaciones con Qwen y el MCP
 local](qwen-api-local.md) muestran errores al completar filtros y al explicar

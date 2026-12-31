@@ -48,8 +48,7 @@ def compute(action, body, exchange):
     if action == "forecast":
         return {"analysis": field.forecast_note(data)}
     if action == "suggest-species":
-        from rainmapper_core.mushroom_map_read import ALIASES
-        return {"suggestion": field.suggest_species(data["species"], data["profiles"], ALIASES)}
+        return {"suggestion": field.suggest_species(data["species"], data["profiles"])}
     if action != "interpret":
         raise ValueError
 
@@ -113,6 +112,8 @@ class Connection:
             event = {"result": result}
             if len(protocol.encode(event)) > protocol.TEXT_LIMIT:
                 raise ValueError
+        except TimeoutError:
+            event = {"error":"timeout"}
         except field.local.ModelBusy:
             event = {"error":"busy"}
         except (ValueError, KeyError, TypeError):

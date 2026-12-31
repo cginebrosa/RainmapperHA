@@ -521,9 +521,9 @@ export function createAssistant(bridge) {
     if (awaitingSpecies) {
       const {names,scientific} = awaitingSpecies.suggestion;
       el('answer').textContent = '¿Te referías a '+names[0]+'?';
-      el('summary').textContent = [...names.slice(1),scientific].join(' · ');
+      el('summary').textContent = [...new Set([...names.slice(1),scientific])].filter(name=>name!==names[0]).join(' · ');
       el('sample').hidden = true;
-      const confirm = awaitingSpecies.command.kind === 'forecast' ? 'Sí, consultar el Predictor' : 'Sí, mostrar observaciones';
+      const confirm = awaitingSpecies.command.kind === 'forecast' ? 'Sí, consultar el Predictor' : 'Sí, consultar';
       for (const [yes,label] of [[true,confirm],[false,'No, corregir el nombre']]) {
         const card = document.createElement('button');
         card.type = 'button';
@@ -635,10 +635,10 @@ export function createAssistant(bridge) {
     if (year) params.year = year;
     return locateResults({...awaitingYear,params});
   }
-  function showRecords(command,automatic) {
-    if (!command.params.month || command.params.year) return locateResults(command);
+  function showRecords(command,automatic,allowSuggestion) {
+    if (!command.params.month || command.params.year) return locateResults(command,allowSuggestion);
     cancel();
-    state = initial();
+    state = {...initial(),origin:state.origin};
     last = input.value.trim();
     setDraft('');
     input.blur();
@@ -648,9 +648,20 @@ export function createAssistant(bridge) {
     el('body').scrollTop = 0;
     if (automatic) speak();
   }
+  function offerSpecies(command,suggestion,automatic) {
+    awaitingSpecies = {command,suggestion};
+    input.blur();
+    setDraft('');
+    dictated = false;
+    pendingTurn = null;
+    status();
+    render();
+    el('body').scrollTop = 0;
+    if (automatic) speak();
+  }
   function confirmSpecies(yes) {
     if (!awaitingSpecies || pendingTurn || take) return;
-    const {command,suggestion} = awaitingSpecies;
+    const {command,suggestion:{scientific}} = awaitingSpecies;
     setDraft(last);
     if (!yes) {
       cancel();
@@ -659,7 +670,13 @@ export function createAssistant(bridge) {
       if (start >= 0) input.setSelectionRange(start,start+command.params.species.length);
       return;
     }
-    const params = {...command.params,species:suggestion.scientific};
+    if (command.kind === 'question') {
+      const corrected = command.text.replace(command.params.species,()=>scientific);
+      if (corrected.length > 320 || corrected === command.text) return clarify('unknownSpecies');
+      setDraft(corrected);
+      return interpretQuestion(corrected,corrected,true,false);
+    }
+    const params = {...command.params,species:scientific};
     return locateResults({...command,params},false);
   }
   function changePage(previous,scope,step) {
@@ -701,24 +718,14 @@ export function createAssistant(bridge) {
           return interpretQuestion(last,calendarQuestion(last,calendar(bridge.timezone())),true);
         }
         if (error.message !== 'unknownSpecies' || !bridge.field || !allowSuggestion ||
-            !['records','forecast','findings'].includes(command.kind) || own !== revision || controller.signal.aborted) throw error;
+            !['records','forecast','findings','conditions'].includes(command.kind) || own !== revision || controller.signal.aborted) throw error;
         clearTimeout(timeout);
         timeout = setTimeout(()=>controller.abort(),28000);
         status('thinking');
         const suggestion = await bridge.qwen.suggestSpecies(command.params.species,controller.signal);
         if (own !== revision || controller.signal.aborted) return;
         if (!suggestion) throw error;
-        awaitingSpecies = {command,suggestion};
-        const automatic = handsFree();
-        input.blur();
-        setDraft('');
-        dictated = false;
-        pendingTurn = null;
-        status();
-        render();
-        el('body').scrollTop = 0;
-        if (automatic) speak();
-        return;
+        return offerSpecies(command,suggestion,handsFree());
       }
       if (own !== revision || controller.signal.aborted) return;
       const result = destinations(command,data);
@@ -773,7 +780,7 @@ export function createAssistant(bridge) {
       if (own === revision) {
         cancel();
         render();
-        clarify(['mapAccess','offline','unknownSpecies','whichFilters','recordsChanged'].includes(error.message) ? error.message : 'mapMissing');
+        clarify(['mapAccess','offline','busy','unknownSpecies','unknownPlace','noRecords','whichFilters','recordsChanged'].includes(error.message) ? error.message : 'mapMissing');
       }
     } finally {
       clearTimeout(timeout);
@@ -819,7 +826,7 @@ export function createAssistant(bridge) {
     }
     return interpretQuestion(draft,entered,fieldReady);
   }
-  async function interpretQuestion(draft,entered,fieldReady) {
+  async function interpretQuestion(draft,entered,fieldReady,allowSuggestion=true) {
     const text = bridge.qwen && fieldReady
       ? bridge.qwen.fieldQuestion(entered, fieldScope) : entered;
     if (!text) return status('unclear');
@@ -835,7 +842,7 @@ export function createAssistant(bridge) {
       pendingTurn = controller;
       const own = revision;
       status('thinking');
-      const timeout = setTimeout(() => controller.abort(),32000);
+      let timeout = setTimeout(() => controller.abort(),32000);
       try {
         const data = bridge.qwen.context(text,language,bridge.field ? initial() : state,proposal,selected);
         if (bridge.field && previous?.pages) data.recordPage = previous.pages.page;
@@ -844,15 +851,27 @@ export function createAssistant(bridge) {
           evidence = partial;
           render();
           el('body').scrollTop = 0;
-        });
+        },bridge.field && state.origin && (!state.origin.time || Date.now()-state.origin.time < GPS_AGE)
+          ? state.origin.point : undefined);
         if (revision !== own) return;
-        if (bridge.live && reply.plan && linkNotice) showLink('');
+        if (bridge.live && (reply.plan || reply.species) && linkNotice) showLink('');
+        if (bridge.field && allowSuggestion && reply.error === 'unknownSpecies' && reply.species) {
+          clearTimeout(timeout);
+          timeout = setTimeout(()=>controller.abort(),28000);
+          const suggestion = await bridge.qwen.suggestSpecies(reply.species,controller.signal);
+          if (revision !== own) return;
+          if (suggestion) {
+            last = draft;
+            return offerSpecies({kind:'question',text,params:{species:reply.species}},suggestion,automatic);
+          }
+        }
         turn = reply.error ? {error:reply.error} :
           bridge.qwen.resolve(reply.plan,text,state,calendar(bridge.timezone()),bridge.field);
         if (proposal && ['first','second','compare','fit'].includes(turn.action)) turn = {error:'empty'};
-      } catch {
+      } catch (error) {
         if (revision !== own) return;
-        turn = {error:'offline'};
+        turn = {error:controller.signal.aborted ? 'queryTimeout' :
+          ['busy','mapAccess','offline'].includes(error.message) ? error.message : 'sourceUnavailable'};
       } finally {
         clearTimeout(timeout);
         if (pendingTurn === controller) pendingTurn = null;
@@ -865,7 +884,7 @@ export function createAssistant(bridge) {
       resultNote = '';
       if (turn.pageStep) return changePage(previous,scope,turn.pageStep);
       if (turn.mapCommand) return turn.mapCommand.kind === 'records'
-        ? showRecords(turn.mapCommand,automatic) : locateResults(turn.mapCommand);
+        ? showRecords(turn.mapCommand,automatic,allowSuggestion) : locateResults(turn.mapCommand,allowSuggestion);
     } else turn = interpret(text,state,calendar(bridge.timezone()));
     if (turn.action === 'accept' && proposal) {
       if (proposal.source === 'fixed') return status(proposal.warning);

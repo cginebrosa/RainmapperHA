@@ -60,13 +60,12 @@ def check(port, key, users, wav):
             res = conn.getresponse()
             raw = res.read(16385)
             print(action.split("?")[0], who, res.status, len(raw), round(time.monotonic()-start,2), "s", flush=True)
-            assert res.status == want and len(raw) <= 16384
-            if want == 200:
-                return [json.loads(s) for s in raw.splitlines()]
+            assert res.status == want and len(raw) <= 16384, (res.status, want)
+            return [json.loads(s) for s in raw.splitlines()]
         finally:
             conn.close()
 
-    data = dict(text="¿En qué meses se suelen coger los rovellons según las observaciones que tenemos?",
+    data = dict(text="¿En qué meses se suelen coger Lactarius deliciosus según las observaciones que tenemos?",
                 lang="es", phase="start", species=None, day=None, radius=30, zones=[], selected=0)
     request("interpret",data,want=503)
     with ThreadPoolExecutor(1) as pool:
@@ -85,13 +84,30 @@ def check(port, key, users, wav):
             try:
                 j.result(timeout=12)
             except bridge.Rejected as exc:
-                assert kwargs.get("want") == 403 and exc.args[0] == 409
+                assert kwargs.get("want") in (400,403) and exc.args[0] == 409
             return result
         if wav:
             with wave.open(wav) as audio:
                 assert (audio.getnchannels(),audio.getframerate(),audio.getsampwidth()) == (1,16000,2)
                 text = turn("transcribe",audio.readframes(audio.getnframes()))[0]["text"]
                 assert "camagrocs" in text.lower(), text
+        # A public reference point, never a user's GPS fix.
+        nearby = dict(data, point=[2.17,41.39], text="Observaciones de cualquier especie del año 2026 "
+                      "en un radio de 100 kilómetros desde mi ubicación.")
+        response = turn("interpret",nearby)
+        answer = response[-1]["plan"]["args"]
+        assert response[0]["evidence"] == answer["texto"]
+        assert all(term in answer["texto"] for term in ("100 km", "2026", "100 observaciones de 7 especies"))
+        print(answer["texto"], answer.get("analisis"), flush=True)
+        assert answer.get("analisis")
+        turn("interpret",nearby,who="limited",want=403)
+        missing = dict(data, text="¿Cuál ha sido la última observación de Llanegas?")
+        problem = turn("interpret",missing,want=400)[0]
+        assert problem["error"] == "unknown_species" and problem["species"].casefold() == "llanegas"
+        suggested = turn("suggest-species",{"species":problem["species"]})[0]["suggestion"]
+        assert suggested and suggested["scientific"] == "Hygrophorus latitabundus", suggested
+        confirmed = dict(data, text=missing["text"].replace("Llanegas",suggested["scientific"]))
+        assert "2026-10-08" in turn("interpret",confirmed)[0]["evidence"]
         response = turn("interpret",data)
         assert response[0]["evidence"] == response[-1]["plan"]["args"]["texto"]
         print("Historial, explicación:", bool(response[-1]["plan"]["args"].get("analisis")))

@@ -115,7 +115,7 @@ def prepare(data):
              "\nPetición actual: " + text}]
 
 
-def validate(call, text):
+def validate(call, text, *, demo=True):
     if call["type"] != "function":
         raise ValueError("not a tool")
     name = call["function"]["name"]
@@ -134,7 +134,7 @@ def validate(call, text):
     elif name == "buscar":
         if set(args) - set(FIELDS):
             raise ValueError("unknown field")
-        species = set(re.findall(r"\b(?:camagrocs?|rovellons?|ceps?)\b", original))
+        species = set(re.findall(r"\b(?:camagrocs?|rovellons?|ceps?)\b", original)) if demo else set()
         if len(species) > 1:
             raise ValueError("multiple species")
         if species and isinstance(args.get("especie"), str) and args["especie"].strip():
@@ -185,7 +185,7 @@ def check_slot(client):
         raise OSError("llama.cpp slot unavailable")
 
 
-def generate(messages, tools, *, warm=False, timings=None, explain=False, schema=None):
+def generate(messages, tools, *, warm=False, timings=None, explain=False, schema=None, temperature=None):
     """Same model, template and tool order for the public prefix and real turns."""
     client = http.client.HTTPConnection("127.0.0.1", 9931, timeout=25)
     try:
@@ -196,7 +196,7 @@ def generate(messages, tools, *, warm=False, timings=None, explain=False, schema
         model = models[0]["id"]
         body = {
             "model": model, "messages": messages, "max_tokens": 1 if warm else 128,
-            "temperature": 0.4 if explain else 0,
+            "temperature": (0.4 if explain else 0) if temperature is None else temperature,
             "stream": False, "chat_template_kwargs": {"enable_thinking": False},
             "cache_prompt": True, "tools": tools, "tool_choice": "auto" if explain else "required",
             "parallel_tool_calls": False}

@@ -56,7 +56,7 @@ def check(wav=None, qwen=False):
                 finally:
                     connection.close()
             base = preview.BASE
-            record = base+"/read/map-records?species=niscalos"
+            record = base+"/read/map-records?species=Lactarius+deliciosus"
             request(record, want=401)
             request("/assistant-preview/interpret", {}, 401)
             suggest = "/assistant-preview/suggest-species"
@@ -81,8 +81,8 @@ def check(wav=None, qwen=False):
             detail = request(base+"/observations/detail?"+urlencode(
                 dict(id=point["id"], revision=data["revision"], lang="es")))
             assert detail["observation"]["coordinates"] == point["point"]
-            for query in ("site?place=alinya","forecast?date=today&species=rovellones",
-                          "conditions?species=camagrocs&days=15&place=berga&radius=30"):
+            for query in ("site?place=alinya","forecast?date=today&species=Lactarius+deliciosus",
+                          "conditions?species=Cantharellus+lutescens&days=15&place=berga&radius=30"):
                 data = request(base+"/read/map-"+query)
                 print("Ubicaciones", len(data.get("puntos",data.get("ejemplos",[]))))
             if wav:
@@ -94,17 +94,23 @@ def check(wav=None, qwen=False):
                     print(text)
             if qwen:
                 request("/assistant-preview/warmup", {})
-                data = dict(text="¿Cuándo fue la última salida por rovellones?",phase="start",selected=0,
+                data = dict(text="¿Cuándo fue la última salida por Lactarius deliciosus?",phase="start",selected=0,
                             lang="es",species=None,day=None,radius=30,zones=[])
-                question = dict(data, text="¿Dónde puedo ir a buscar niscalos mañana?")
+                question = dict(data, text="¿Cuál ha sido la última observación de Llanegas?")
+                request("/assistant-preview/interpret", question, 400)
+                name = request(suggest, {"species":"Llanegas"})["suggestion"]["scientific"]
+                assert name == "Hygrophorus latitabundus"
+                question["text"] = question["text"].replace("Llanegas", name)
+                assert name in request("/assistant-preview/interpret", question)["plan"]["args"]["texto"]
+                question = dict(data, text="¿Dónde puedo ir a buscar Lactarius deliciosus mañana?")
                 plan = request("/assistant-preview/interpret", question)["plan"]
                 assert plan["tool"] == "buscar"
-                assert plan["args"] == {"especie":"niscalos","dia":"mañana"}
+                assert plan["args"] == {"especie":"Lactarius deliciosus","dia":"mañana"}
                 forecast = base+"/read/map-forecast?"
                 general = dict(data, text="¿Qué especies tienen predicción favorable para mañana?")
                 result = request("/assistant-preview/interpret", general)["plan"]
                 assert result == {"tool":"buscar","args":{"dia":"mañana","todas":True}}, result
-                for params in ("date=tomorrow", "date=tomorrow&species=llanegues"):
+                for params in ("date=tomorrow", "date=tomorrow&species=Hygrophorus+latitabundus"):
                     msg = request(forecast+params, headers={**auth, "X-Assistant-Explain":"1"})
                     assert msg["analysis"]
                 for day in ("tomorrow", "today"):
@@ -138,10 +144,10 @@ def check(wav=None, qwen=False):
                 print("Rovelló 2026 confirmado", confirmed["registros"], len(confirmed["puntos"]), flush=True)
                 result = request("/assistant-preview/interpret", data)
                 assert result["plan"]["tool"] == "lectura" and "registro" in result["plan"]["args"]
-                for phrase in ("¿En qué meses se suelen coger los rovellons, según las observaciones que tenemos?",
-                               "en que meses se suelen coger los rovellons segun las observaciones que tenemos?"):
+                for phrase in ("¿En qué meses se suelen coger Lactarius deliciosus, según las observaciones que tenemos?",
+                               "en que meses se suelen coger Lactarius deliciosus segun las observaciones que tenemos?"):
                     answer = request("/assistant-preview/interpret", dict(data, text=phrase))["plan"]["args"]
-                    assert answer["historial"] == {"especie":"rovellons"}
+                    assert answer["historial"] == {"especie":"Lactarius deliciosus"}
                     assert "septiembre 27/4" in answer["texto"] and "64" in answer["texto"]
                     print(answer["analisis"], flush=True)
                 for phrase in ("del mes de noviembre", "durante el mes de noviembre"):
@@ -151,7 +157,7 @@ def check(wav=None, qwen=False):
                     args = plan["args"]
                     assert {k:v.casefold() for k,v in args.items()} == dict(especie="rovellons", mes="noviembre")
                 for year in ("", "&year=2026"):
-                    rows = request(base+"/read/map-records?species=Rovellons&month=11"+year)
+                    rows = request(base+"/read/map-records?species=Lactarius+deliciosus&month=11"+year)
                     assert rows["registros"] >= len(rows["puntos"]) > 0
                     assert all(p["fecha"][5:7] == "11" and (not year or p["fecha"][:4] == "2026")
                                for p in rows["puntos"])
@@ -159,7 +165,7 @@ def check(wav=None, qwen=False):
             user["can_use_observations_map"] = False
             save()
             request(record, want=403)
-            request(base+"/read/map-forecast?species=niscalos&date=tomorrow", want=403)
+            request(base+"/read/map-forecast?species=Lactarius+deliciosus&date=tomorrow", want=403)
             request(base+"/read/map-forecast?date=tomorrow", want=403, headers={**auth,"X-Assistant-Explain":"1"})
             request(suggest, {"species":"Marsot"}, 403)
             user["can_use_map_assistant"] = False

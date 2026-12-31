@@ -657,7 +657,14 @@ export async function checkAssistant({send, evaluate, until, clickAt, pause, pro
     const {createAssistant}=await import('./assistant.js');
     window.linkState={online:false};
     window.liveAssistant=createAssistant({map,live:true,field:true,beforeOpen(){},
-      qwen:{warmup:async()=>linkState}});
+      timezone:()=> 'Europe/Madrid',
+      qwen:{warmup:async()=>linkState,fieldQuestion:text=>text,context:text=>({text}),
+        ask:async({text})=>{
+          window.askedText=text;
+          return text.includes('Llanegas') ? {error:'unknownSpecies',species:'Llanegas'} : {plan:{}};
+        },
+        suggestSpecies:async()=>({scientific:'Hygrophorus latitabundus',names:['Llanega negra']}),
+        resolve:()=>({evidence:'Lectura verificada'})}});
   })()`);
   assert.match(await content('toggle'),/Sin conexión/);
   await click('toggle');
@@ -665,6 +672,13 @@ export async function checkAssistant({send, evaluate, until, clickAt, pause, pro
   await evaluate("el('input').value='Mi consulta'; window.linkState={online:true}; document.dispatchEvent(new Event('visibilitychange'))");
   assert.equal(await content('notice'),'');
   assert.equal(await evaluate("el('input').value"),'Mi consulta');
+  await ask('¿Última observación de Llanegas en 2026?');
+  assert.match(await content('answer'),/Llanega negra/);
+  assert.equal(await content('notice'),'');
+  await evaluate("el('destinations').firstElementChild.click()");
+  await idle();
+  assert.equal(await evaluate("window.askedText"),'¿Última observación de Hygrophorus latitabundus en 2026?');
+  assert.match(await content('summary'),/Lectura verificada/);
   await click('fold');
   assert.equal((await content('toggle')).trim(),'Asistente');
   await evaluate("window.linkState={error:'mapAccess'}; document.dispatchEvent(new Event('visibilitychange'))");

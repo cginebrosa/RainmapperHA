@@ -316,9 +316,10 @@
           await authFetch(`${config.apiBase}/read/map-${kind}?${new URLSearchParams(params)}`,
           {cache:'no-store',signal,redirect:'error',headers:explain ? {'X-Assistant-Explain':'1'} : {}});
         if (response.status === 503 && (await response.json()).error === 'offline') throw Error('offline');
-        if (session === next && response.status === 400 && ['records','forecast','site','findings'].includes(kind)) {
+        if (session === next && response.status === 400) {
           const reason = (await response.json()).error;
-          if (kind === 'site' && reason === 'unknown_place') throw Error('unknownPlace');
+          if (reason === 'no_records') throw Error('noRecords');
+          if (reason === 'unknown_place') throw Error('unknownPlace');
           if (reason === 'unknown_species') throw Error('unknownSpecies');
           if (reason === 'invalid_parameters') throw Error('whichFilters');
         }

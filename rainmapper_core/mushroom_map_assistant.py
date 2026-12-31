@@ -121,7 +121,7 @@ class Channel:
             timeout = max(0, turn.deadline - monotonic())
             if not self.cv.wait_for(lambda: turn.event is not None and turn.response is None,
                                     min(timeout, ACCEPT_SECONDS) if accepting else timeout):
-                raise Failure()
+                raise Failure(503 if accepting else 504)
             return turn.event
 
     def acknowledge(self, turn, reply):
@@ -187,6 +187,7 @@ def first(handler, data):
 def run(handler, user, action, body, *, forecast=None):
     scope = ""
     streaming = False
+    point = None
     turn = None
     try:
         if action == "forecast":
@@ -211,6 +212,11 @@ def run(handler, user, action, body, *, forecast=None):
                 raise Failure(400)
         elif action == "interpret":
             data = json.loads(body)
+            if isinstance(data, dict) and "point" in data:
+                # The origin belongs to this HA request only. Never forward it to the Mac.
+                point = data.pop("point")
+                reads.private_origin(point)
+                body = encode(data)
             if (not isinstance(data, dict) or set(data) - {"text", "lang", "phase", "species", "day",
                     "radius", "zones", "selected", "recordPage"} or data.get("lang") != "es"
                     or not isinstance(data.get("text"), str) or not 1 <= len(data["text"]) <= 320):
@@ -234,8 +240,11 @@ def run(handler, user, action, body, *, forecast=None):
                 if scope not in READS or not isinstance(event["params"], dict):
                     raise Failure(400)
                 current = authorize(handler, user, scope)
-                code, payload = reads.dispatch(scope, urlencode(event["params"]), current, False)
+                code, payload = reads.dispatch(scope, urlencode(event["params"]), current, False,
+                                               assistant=True, point=point)
                 authorize(handler, user, scope)
+                if code in (400, 503):
+                    return send(handler, code, reads.read_error(code, payload, event["params"]))
                 if code != 200:
                     raise Failure(code)
                 channel.acknowledge(turn, encode(payload))
@@ -244,12 +253,13 @@ def run(handler, user, action, body, *, forecast=None):
             if set(event) == {"evidence"} and action == "interpret" and scope and not streaming:
                 if not isinstance(event["evidence"], str) or len(event["evidence"]) > 1100:
                     raise Failure(400)
+                evidence = event["evidence"]
                 first(handler, event)
                 streaming = True
                 channel.acknowledge(turn, b"{}")
                 continue
             if set(event) == {"error"}:
-                raise Failure({"busy": 429, "unclear": 422}.get(event["error"], 503))
+                raise Failure({"busy": 429, "unclear": 422, "timeout": 504}.get(event["error"], 503))
             result = event.get("result")
             field = {"forecast":"analysis", "interpret":"plan", "transcribe":"text",
                      "suggest-species":"suggestion"}[action]
@@ -267,6 +277,17 @@ def run(handler, user, action, body, *, forecast=None):
     except Failure as exc:
         if not streaming:
             raise
+        if exc.status == 504:
+            try:
+                authorize(handler, user, scope)
+            except Failure:
+                handler.wfile.write(encode({"error":"mapAccess"}))
+                return
+            if action == "interpret":
+                handler.wfile.write(encode({"plan":{"tool":"lectura","args":{"texto":evidence}}}))
+            else:
+                handler.wfile.write(encode({"error":"timeout"}))
+            return
         handler.wfile.write(encode({"error": "mapAccess" if exc.status in (401,403) else "offline"}))
     finally:
         if turn:
@@ -306,7 +327,7 @@ def serve(handler, action):
             raise Failure(404)
         run(handler, user, action, handler.read_request_body())
     except Failure as exc:
-        error = {401:"mapAccess", 403:"mapAccess", 422:"unclear", 429:"busy"}.get(exc.status, "offline")
+        error = {400:"invalid_parameters", 401:"mapAccess", 403:"mapAccess", 422:"unclear", 429:"busy", 504:"timeout"}.get(exc.status, "offline")
         send(handler, exc.status, {"error": error})
     except (ValueError, KeyError, TypeError, RecursionError, OverflowError) as exc:
         send(handler, getattr(exc, "status", 400), {"error": "invalid_parameters"})

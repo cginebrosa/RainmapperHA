@@ -2,14 +2,21 @@
 
 Leer con [codex-start-here.md](codex-start-here.md) y [todo.md](todo.md).
 
-**[HA 0.2.347](reports/release-ha-0.2.347-2026-12-31.md)** incorpora el asistente del mapa.
-Validación local aceptada e imagen verificada en GHCR. Quedan la instalación en la Pi,
-la [vinculación del Mac y los permisos](map-assistant/conexion-ha.md) y la prueba en el iPhone.
+**[HA 0.2.348](reports/release-ha-0.2.348-2026-12-31.md)** permite a Qwen interpretar
+consultas sin especie concreta y proponer nombres del catálogo para confirmar.
+Validación local aceptada e imagen verificada en GHCR. Queda instalar en la Pi,
+[reiniciar el enlace del Mac](map-assistant/conexion-ha.md) y probar en el iPhone.
 La [captura rápida](map-assistant/captura-rapida.md) queda para la siguiente etapa.
 
 ## Última instalación documentada
 
-**Rainmapper HA 0.2.346 se instaló en la Raspberry Pi 4 el 29/12.**
+Carlos confirmó la instalación de [HA 0.2.347](reports/release-ha-0.2.347-2026-12-31.md).
+En el iPhone funcionaron la consulta a Qwen, el micrófono y la ubicación en Safari.
+La ubicación desde el icono de inicio sigue pendiente de diagnóstico.
+
+## Antecedentes del 29/12
+
+Rainmapper HA 0.2.346 se instaló en la Raspberry Pi 4 el 29/12.
 El worker privado M1 Personal 1.1.10 conservó sus dos destinos y se verificó
 la autenticación con ambos. [Publicación y pruebas locales](reports/release-ha-0.2.346-2026-12-29.md).
 

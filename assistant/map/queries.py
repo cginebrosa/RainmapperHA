@@ -32,16 +32,19 @@ def run(function, *args):
         return {"ok": False, "error": HINT}
 
 
-def summary(municipio="", radio_km=0, anio=0, mes=0, fechas=False, *, reader=None):
+def summary(municipio="", radio_km=0, anio=0, mes=0, fechas=False, *, reader=None, desde_punto=False):
+    if type(desde_punto) is not bool or desde_punto and (reader is None or municipio):
+        raise ValueError
+    located = municipio or desde_punto
     base = {"fuente": api.SOURCE, "criterio": MEANING}
     if (type(anio) is not int or (anio and not 1900 <= anio <= 2100)
             or type(mes) is not int or not 0 <= mes <= 12 or type(radio_km) is not int
-            or (not municipio and radio_km) or (municipio and not 1 <= radio_km <= 200)):
+            or (not located and radio_km) or (located and not 1 <= radio_km <= 200)):
         raise Clarify("Indica municipio y radio de 1 a 200 km juntos, año y mes válidos, u omite esos filtros.")
     if type(fechas) is not bool:
         raise ValueError
-    if not (municipio or anio or mes or fechas):
-        return {**base, **api.counts((reader or api.read)(api.SPECIES))}
+    if reader is None and not (municipio or anio or mes or fechas):
+        return {**base, **api.counts(api.read(api.SPECIES))}
     params = {k: v for k, v in (("year", anio), ("month", mes), ("radius", radio_km)) if v}
     if fechas:
         params["dates"] = 1
@@ -49,10 +52,11 @@ def summary(municipio="", radio_km=0, anio=0, mes=0, fechas=False, *, reader=Non
     if (data["anio"], data["mes"], data["radio_km"]) != (anio, mes, radio_km):
         raise ValueError
     excluded = data["sin_posicion_excluidas"]
-    if type(excluded) is not int or not 0 <= excluded <= 10000 or (not municipio and excluded):
+    if type(excluded) is not int or not 0 <= excluded <= 10000 or (not located and excluded):
         raise ValueError
-    if municipio:
-        base.update(centro=data["municipio"], radio_km_linea_recta=radio_km, sin_posicion_excluidas=excluded)
+    if located:
+        base.update(centro="Punto elegido" if desde_punto else data["municipio"],
+                    radio_km_linea_recta=radio_km, sin_posicion_excluidas=excluded)
     if anio:
         base["anio_filtrado"] = anio
     if mes:

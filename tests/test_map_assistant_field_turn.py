@@ -61,26 +61,14 @@ class FieldTurn(unittest.TestCase):
             with self.assertRaises(ValueError):
                 field.forecast_note(data)
 
-    def test_suggestion_uses_only_aliases_of_installed_profiles(self):
+    def test_model_uses_installed_names_and_scientific_names_only(self):
         catalog = {"one": ["Scientific name", ["A", "B"], [], []]}
-        aliases = {"one": ["a", "C"], "other": ["Missing"]}
         with patch.object(field.local, "generate", return_value='{"grupo":1}') as model:
-            suggestion = field.suggest_species("sound", catalog, aliases)
+            suggestion = field.suggest_species("sound", catalog)
         prompt = model.call_args.args[0][-1]["content"]
-        self.assertIn("1: A, B, C\n", prompt)
+        self.assertIn("1: Scientific name, A, B\n", prompt)
         self.assertNotIn("Missing", prompt)
         self.assertEqual(suggestion["names"], ["A", "B"])
-
-    def test_spoken_spelling_only_suggests_a_unique_installed_profile(self):
-        catalog = {"one": ["Lactarius deliciosus", ["Rovelló", "Níscalo"], [], []],
-                   "two": ["Hygrophorus marzuolus", ["Marçot"], [], []]}
-        aliases = {"one":["rovellones"], "missing":["robellones"]}
-        with patch.object(field.local, "generate", side_effect=AssertionError):
-            self.assertEqual(field.suggest_species("Robellones", catalog, aliases)["scientific"],
-                             "Lactarius deliciosus")
-            self.assertEqual(field.suggest_species("marsot", catalog)["names"], ["Marçot"])
-            catalog["three"] = ["Other", ["Rovellones"], [], []]
-            self.assertIsNone(field.suggest_species("robellones", catalog, aliases))
 
     def test_suggest_only_installed_groups_and_allow_abstention(self):
         catalog = {"one": ["Scientific name", ["A", "B"], [], []],
@@ -88,7 +76,7 @@ class FieldTurn(unittest.TestCase):
         with patch.object(field.local, "generate", return_value='{"grupo":1}') as model:
             self.assertEqual(field.suggest_species("sound", catalog),
                              {"scientific":"Scientific name", "names":["A","B"]})
-            for value in [0, -1, 2, True, "1"]:
+            for value in [0, -1, 3, True, "1"]:
                 model.return_value = json.dumps({"grupo":value})
                 self.assertIsNone(field.suggest_species("sound", catalog))
             model.reset_mock()
@@ -96,6 +84,51 @@ class FieldTurn(unittest.TestCase):
             large = {i: ["Species", ["X"*100]*16, [], []] for i in range(2)}
             self.assertIsNone(field.suggest_species("sound", large))
             model.assert_not_called()
+
+    def test_question_and_catalog_are_interpreted_by_model(self):
+        catalog = {"one": ["Hygrophorus latitabundus", ["Llanega negra"], [], []],
+                   "two": ["Lepista nuda", [], [], []]}
+        with patch.object(field.local, "generate", return_value='{"grupo":1}') as gen:
+            self.assertEqual(field.suggest_species("Llanegas", catalog)["scientific"], "Hygrophorus latitabundus")
+            prompt = gen.call_args.args[0][-1]["content"]
+            self.assertIn("Llanegas", prompt)
+            self.assertIn("Hygrophorus latitabundus, Llanega negra", prompt)
+            self.assertIn("Lepista nuda", prompt)
+
+    def test_compact_json_counts_are_not_decimal_numbers(self):
+        payload = '{"recuentos":[["Boletus aereus",40,24]]}'
+        field.check_prose("40 registros, 24 favorables",payload,"observaciones",{})
+        with self.assertRaises(ValueError):
+            field.check_prose("40,24 registros",payload,"observaciones",{})
+
+    def test_shared_genus_cannot_be_silently_narrowed_by_a_suggestion(self):
+        catalog = {"one": ["Genus first", [], [], []], "two": ["Genus second", [], [], []]}
+        with patch.object(field.local, "generate", return_value='{"grupo":1}'):
+            self.assertIsNone(field.suggest_species("genus", catalog))
+            self.assertEqual(field.suggest_species("first", catalog)["scientific"], "Genus first")
+
+    def test_model_selects_observations_without_a_species(self):
+        args = dict(anio=2026, desde_punto=True, radio_km=100)
+        data = dict(lang="es", phase="start", species=None, day=None, radius=30, zones=[], selected=0)
+        raw = dict(id="o",type="function", function=dict(name="observaciones", arguments=json.dumps(args)))
+        def read(name, filters):
+            self.assertEqual((name,filters),("observaciones", args))
+            return dict(ok=True, total_observaciones=2, criterio="Incluye ausencias", anio_filtrado=2026,
+                        centro="Punto elegido", radio_km_linea_recta=100,
+                        especies=[dict(especie="Boletus edulis", observaciones=2, favorables=1)])
+        for query in ("observaciones de cualquier especie", "obserrvaciones", "veces que he ido a por setas",
+                      "les excursions que vam fer", "our field trips"):
+            text = query+" del año 2026 en un radio de 100 kilómetros desde mi ubicación."
+            with patch.object(field.local,"generate",side_effect=[raw,"Hay 2 observaciones."]) as gen:
+                plan = field.interpret(dict(data,text=text),reader=read)
+                self.assertEqual(gen.call_args_list[0].args[0][-1]["content"], text)
+                self.assertEqual(plan["args"]["analisis"], "Hay 2 observaciones.")
+                self.assertEqual(json.loads(gen.call_args.args[0][-1]["content"])["recuentos"],
+                                 [["Boletus edulis",2,1]])
+        for bad in (dict(especie="setas"),dict(fechas=1),dict(anio=2025),dict(desde_punto=False),
+                    dict(radio_km=5),dict(point=[1,42]),dict(municipio="Barcelona")):
+            with self.assertRaises(ValueError):
+                field.filters("observaciones",args|bad,text)
 
     def test_map_plan_requires_literal_filters_before_the_viewer_reads(self):
         data = dict(lang="es", phase="start", species=None, day=None, radius=30,
@@ -132,9 +165,9 @@ class FieldTurn(unittest.TestCase):
             with self.assertRaises(ValueError):
                 field.filters("condiciones", bad, question)
         for text in ["Salidas en enero", "Salidas en 2025", "Salidas cerca de Berga",
-                     "Salidas por rovellones", "No busques salidas", "Salidas hace dos días"]:
+                     "No busques salidas", "Salidas hace dos días"]:
             with self.assertRaises(ValueError):
-                field.filters("fechas", {}, text)
+                field.filters("observaciones", {}, text)
 
     def test_model_sees_facts_only_after_verified_read(self):
         data = dict(lang="es", phase="start", species=None, day=None, radius=30,

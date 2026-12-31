@@ -57,6 +57,43 @@ class MapBridgeTests(unittest.TestCase):
             self.channel.exchange(turn.ticket, {"accepted":True})
         self.assertEqual(failure.exception.status, 409)
 
+    def test_read_errors_preserve_only_known_reasons_and_release_the_turn(self):
+        for code, reason, expected in [
+                (400, "unknown_species", "unknown_species"), (400, "no_records", "no_records"),
+                (400, "unknown_place", "unknown_place"), (400, "private", "invalid_parameters"),
+                (403, "forbidden", "mapAccess"), (503, "source_unavailable", "source_unavailable")]:
+            with self.subTest(reason=reason), ThreadPoolExecutor(1) as pool, \
+                    patch.object(api.reads, "dispatch", return_value=(code, {"error":reason, "extra":"private"})):
+                task = pool.submit(api.serve, self.handler, "interpret")
+                turn = self.channel.poll(True)
+                self.channel.exchange(turn.ticket, {"accepted":True})
+                with self.assertRaises(api.Failure) as failure:
+                    self.channel.exchange(turn.ticket, {"read":"records","params":{"species":"test"}})
+                self.assertEqual(failure.exception.status, 409)
+                task.result(timeout=1)
+                status, body = self.handler.send_bytes.call_args.args[:2]
+                details = {"species":"test"} if reason == "unknown_species" else {}
+                self.assertEqual((status, json.loads(body)), (code, {"error":expected, **details}))
+                self.assertIsNone(self.channel.current)
+
+    def test_timeout_after_acceptance_is_not_an_offline_mac(self):
+        for streamed in (False, True):
+            with ThreadPoolExecutor(1) as pool, patch.object(api.reads, "dispatch", return_value=(200, {})):
+                task = pool.submit(api.serve, self.handler, "interpret")
+                turn = self.channel.poll(True)
+                self.channel.exchange(turn.ticket, {"accepted":True})
+                if streamed:
+                    self.channel.exchange(turn.ticket, {"read":"observations","params":{}})
+                    self.channel.exchange(turn.ticket, {"evidence":"2 registros"})
+                self.channel.exchange(turn.ticket, {"error":"timeout"})
+                task.result(timeout=1)
+                if streamed:
+                    result = json.loads(self.handler.wfile.getvalue().splitlines()[-1])
+                    self.assertEqual(result["plan"]["args"]["texto"], "2 registros")
+                else:
+                    status, payload = self.handler.send_bytes.call_args.args[:2]
+                    self.assertEqual((status, json.loads(payload)), (504, {"error":"timeout"}))
+
     def test_one_turn_and_revocation_after_evidence(self):
         with patch.object(api.reads, "dispatch", return_value=(200, {"registros":2})), ThreadPoolExecutor(1) as pool:
             task = pool.submit(api.serve, self.handler, "interpret")
@@ -75,6 +112,41 @@ class MapBridgeTests(unittest.TestCase):
         self.assertEqual([json.loads(r) for r in self.handler.wfile.getvalue().splitlines()],
                          [{"evidence":"2 registros"},{"error":"mapAccess"}])
         self.assertIsNone(self.channel.current)
+
+    def test_origin_is_used_only_by_ha_for_authorized_observation_counts(self):
+        point = [2.12,41.37]
+        params = dict(year=2026, radius=100)
+        rows = [dict(date="2026-09-10", species_id="a", abundance="normal", coordinates=c)
+                for c in (point, [0,42], None)]
+        snapshot = dict(records=dict(enumerate(rows)),names={"a":"Species"},abundance_favorable={"normal":True})
+        query = api.urlencode(params)
+        self.assertEqual(api.reads.dispatch("observations",query,self.user,False)[0],400)
+        for invalid in ([True,42], [2,99], [1], None):
+            self.assertEqual(api.reads.dispatch("observations",query,self.user,False,
+                                                assistant=True,point=invalid)[0],400)
+        self.handler.read_request_body.return_value = api.encode(dict(lang="es", text="100 km", point=point))
+        with patch.object(api.reads.observations,"snapshot",return_value=snapshot), ThreadPoolExecutor(1) as pool:
+            task = pool.submit(api.serve, self.handler, "interpret")
+            turn = self.channel.poll(True)
+            self.assertEqual(json.loads(turn.body), {"lang":"es","text":"100 km"})
+            self.channel.exchange(turn.ticket, {"accepted":True})
+            reply = self.channel.exchange(turn.ticket, {"read":"observations","params":params})
+            self.channel.exchange(turn.ticket, {"result":{"plan":{"tool":"lectura"}}})
+            task.result(timeout=1)
+            self.assertEqual(json.loads(reply)["recuentos"], [["Species",1,1]])
+            self.assertNotIn(b"41.37", reply)
+            self.assertNotIn(b"2.12", reply)
+
+    def test_map_does_not_apply_legacy_mcp_aliases(self):
+        row = dict(species_id="boletus_edulis", scientific_name="Boletus edulis",
+                   common_names=["Edulis"],phenology={"main_months":[],"secondary_months":[]})
+        with patch.object(api.reads, "installed", return_value={"species_profiles":[row]}):
+            for name in ("cep", "ceps"):
+                with self.assertRaises(api.reads.Clarify):
+                    api.reads.seasons(name,catalog_only=True)
+                self.assertIn("boletus_edulis",api.reads.seasons(name)["perfiles"])
+            row["common_names"] = ["Cep"]
+            self.assertIn("boletus_edulis",api.reads.seasons("cep",catalog_only=True)["perfiles"])
 
     def test_findings_use_nearest_presence_in_each_area_and_respect_dates(self):
         def row(i, area, lon, abundance="normal", day="2026-10-15"):

@@ -30,6 +30,10 @@ READS = {"registros": (queries.records, {}),
 ACTIONS = {"lectura", "mostrar_registros", "zonas_hallazgos", "paginar", "buscar", "zoom", "volver", "voz", "reiniciar", "aclarar"}
 
 
+class ReadFailure(Exception):
+    """Carry the same public errors as the HA channel through the local reader."""
+
+
 @contextmanager
 def viewer(store=STORE):
     os.environ.update(RAINMAPPER_APP_VERSION="local-ha-ui", RAINMAPPER_MAP_ASSISTANT_DEMO="true",
@@ -102,13 +106,15 @@ def viewer(store=STORE):
                     raise PermissionError
                 return user
 
-            def read(self, name, args):
+            def read(self, name, args, point=None):
                 def get(path, **params):
                     if path not in (queries.api.OBSERVATIONS, queries.api.RECORDS, queries.api.CONDITIONS):
                         raise ValueError
-                    code, payload = reads.dispatch(path.rsplit("/", 1)[1], urlencode(params), self.access(), False)
+                    code, payload = reads.dispatch(path.rsplit("/", 1)[1], urlencode(params), self.access(), False,
+                                                   assistant=True, point=point)
+                    self.access()
                     if code != 200:
-                        raise ValueError
+                        raise ReadFailure(code, reads.read_error(code, payload, params))
                     return payload
                 function, defaults = READS[name]
                 if name == "registros" and args.get("ultima"):
@@ -162,7 +168,7 @@ def viewer(store=STORE):
                 code, catalog = reads.dispatch("seasons", "", user, False)
                 if code != 200:
                     raise ValueError
-                suggestion = field.suggest_species(data["species"], catalog["perfiles"], reads.ALIASES)
+                suggestion = field.suggest_species(data["species"], catalog["perfiles"])
                 self.species_access()
                 return {"suggestion": suggestion}
 
@@ -185,7 +191,10 @@ def viewer(store=STORE):
                     elif path == "/assistant-preview/suggest-species":
                         data = self.suggest(json.loads(body))
                     else:
-                        plan = field.interpret(json.loads(body), progress=self.evidence, reader=self.read)
+                        request = json.loads(body)
+                        point = request.pop("point", None)
+                        plan = field.interpret(request, progress=self.evidence,
+                                               reader=lambda name, args: self.read(name, args, point))
                         if plan["tool"] not in ACTIONS:
                             raise ValueError
                         data = {"plan":plan}
@@ -253,10 +262,16 @@ def viewer(store=STORE):
             def do_GET(self):
                 try:
                     self.dispatch()
+                except ReadFailure as exc:
+                    self.reply(*exc.args)
                 except PermissionError:
                     self.reply(403, {"error":"mapAccess"})
                 except (ValueError, KeyError, TypeError, AttributeError):
                     self.reply(422, {"error":"unclear"})
+                except TimeoutError:
+                    self.reply(504, {"error":"timeout"})
+                except field.local.ModelBusy:
+                    self.reply(429, {"error":"busy"})
                 except (OSError, subprocess.SubprocessError):
                     self.reply(503, {"error":"offline"})
 

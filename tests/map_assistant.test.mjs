@@ -137,6 +137,33 @@ test('A field follow-up carries only validated filters into a new question', () 
     {especie:'ceps'}, {municipio:'Berga'}, {radio_km:1}, {radio_km:false,municipio:'Berga'}])
     assert.equal(receive(bad).error,'unclear');
 });
+test('Read errors do not mark a connected Mac offline', async t => {
+  let response;
+  t.mock.method(globalThis, 'fetch', async () => response);
+  for (const [status,reason,expected] of [
+    [400,'unknown_species','unknownSpecies'],[400,'no_records','noRecords'],
+    [400,'unknown_place','unknownPlace'],[400,'invalid_parameters','whichFilters'],
+    [400,'need_point','needPoint'],[504,'timeout','queryTimeout'],[503,'source_unavailable','sourceUnavailable'],
+    [400,'offline','whichFilters'],[403,'forbidden','mapAccess'],[429,'busy','busy'],[503,'offline','offline']
+  ]) {
+    response = Response.json({error:reason},{status});
+    assert.deepEqual(await askQwen({}), {error:expected});
+  }
+});
+test('Only suggest a name from the question and send a confirmed origin for the nearby query',async t=>{
+  let body;
+  t.mock.method(globalThis,'fetch',async (_,options)=>{
+    body=JSON.parse(options.body);
+    return Response.json({error:'unknown_species',species:'llanegas'},{status:400});
+  });
+  const point=[2,41];
+  assert.deepEqual(await askQwen({text:'¿Última de Llanegas?'},null,null,point),
+    {error:'unknownSpecies',species:'Llanegas'});
+  assert.equal(body.point,undefined);
+  assert.deepEqual(await askQwen({text:'Observaciones a 100 km desde mi ubicación'},null,null,point),
+    {error:'unknownSpecies'});
+  assert.deepEqual(body.point,point);
+});
 test('Show the reading before prose and reject inconsistent streamed results', async t => {
   const evidence = 'Última observación', events = [];
   const plan = texto => ({plan:{tool:'lectura',args:{texto,analisis:'Interpretación'}}});

@@ -2,7 +2,18 @@
 
 [Volver al asistente](README.md) · [Flujo de publicación](../release-flow.md)
 
-Esta guía corresponde a [Rainmapper HA 0.2.347](../reports/release-ha-0.2.347-2026-12-31.md).
+Esta guía corresponde a [Rainmapper HA 0.2.348](../reports/release-ha-0.2.348-2026-12-31.md).
+
+## Actualizar desde 0.2.347 con el Mac vinculado
+
+1. Instalar 0.2.348 en HA y esperar a que arranque Rainmapper.
+2. Detener solo el enlace con Ctrl+C en la terminal de `asistente_ha.command`.
+   Abrir de nuevo ese lanzador desde el proyecto actualizado. Reutiliza la clave de
+   `local/runtime/map-assistant/ha-bridge.json`. Mantener Qwen, Cherry y el worker como están.
+3. Volver a abrir el mapa en Safari y confirmar **Mi ubicación**. Preguntar por
+   las observaciones de 2026 a 100 km desde esa ubicación. Comprobar el año,
+   el radio y el resumen por especies. El recuento depende del origen y los datos de HA.
+4. Probar con un nombre dictado dudoso. Revisar la especie propuesta antes de confirmar.
 
 ## Qué usa cada visor
 

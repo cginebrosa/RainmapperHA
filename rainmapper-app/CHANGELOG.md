@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.348
+
+- Let Qwen interpret observation requests across species, by year, by municipality or within a radius of a confirmed map point.
+- Keep GPS coordinates on Home Assistant and check uncertain species names against installed profiles before asking for confirmation.
+- Distinguish invalid requests, timeouts and empty results from a disconnected Mac.
+- Restart `asistente_ha.command` from the updated project after installing this version.
+
 ## 0.2.347
 
 - Add a read-only assistant to the signed-in MapLibre map. Pair the Mac with `asistente_ha.command` and `map_assistant_token`, then grant **Map assistant access** to selected users. Leave the token empty to keep the assistant off.

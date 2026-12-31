@@ -120,9 +120,9 @@ def verify():
         print("Reciente", current["estado"], current["hasta"])
         user.update(can_use_prediction_map="true", can_use_observations_map="true", can_use_historical_map="true")
         web.write_users({"tester": user})
-        destinations = ["read/map-site?place=Alinya", "read/map-records?species=rovellones",
-                        "read/map-conditions?days=15&place=Berga&radius=30&species=camagrocs&end=2026-12-30",
-                        "read/map-forecast?species=rovellones&date=today"]
+        destinations = ["read/map-site?place=Alinya", "read/map-records?species=Lactarius+deliciosus",
+                        "read/map-conditions?days=15&place=Berga&radius=30&species=Cantharellus+lutescens&end=2026-12-30",
+                        "read/map-forecast?species=Lactarius+deliciosus&date=today"]
         for request in destinations:
             read(request, 403)
         user.update(can_use_map_assistant="true")
