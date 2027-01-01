@@ -13,23 +13,28 @@ y la [comparación de llamadas por API](mcp-dialogues.md). La pantalla de
 herramientas muestra el catálogo del servidor, que puede diferir del enviado
 en una petición de prueba.
 
-## Arrancar Qwen con Cherry Studio
+## Usar Cherry Studio y Llama Chat a la vez
 
-En Finder, abre [cherry_start.command](../../cherry_start.command) para iniciar
-Cherry Studio y el servidor. Si Cherry ya está abierto, ejecuta
-`./cherry_start.sh` en la raíz del repositorio para iniciar solo el servidor.
-Espera a que Qwen esté listo y deja abierta esa terminal. Selecciona en Cherry
-el proveedor local de `http://127.0.0.1:9931` y activa el MCP de Rainmapper
-en el chat que lo necesite.
+En Finder, abre [cherry_start.command](../../cherry_start.command) una sola vez.
+Espera a que Qwen esté listo, deja abierta la terminal y entra en
+[Llama Chat](http://127.0.0.1:9931/). El servidor ya incluye el MCP de
+Rainmapper con la copia del Mac. Comprueba **Rainmapper 8/8** en **Tools**
+en una conversación nueva. Cherry gestiona su propia conexión al MCP.
+Cherry, Llama Chat y el mapa comparten dos turnos y un total de 65.536 tokens
+de contexto. Si los dos turnos están ocupados, el mapa puede pedirte que esperes.
+Si el Mac está vinculado, el enlace de HA arranca con Qwen y termina con él.
+Deja abierta la terminal aunque cierres VS Code.
 
 El servidor conserva el modelo ISTA, la visión, los 65.536 tokens de contexto
-y el modo `--offline`. Limita la caché de conversaciones a 2 GiB y desactiva
-la interfaz web y el proxy MCP. Cherry gestiona las herramientas. Puedes
-comprobar los archivos y ver el comando con `./cherry_start.sh --check`.
+y el modo `--offline`. Limita la caché de conversaciones a 2 GiB y activa
+el proxy MCP para destinos públicos como el dominio HTTPS de Home Assistant.
+Puedes comprobar el arranque compartido con
+`./cherry_start.command --check`.
 
-Los dos perfiles comparten el puerto 9931. Para cambiar, espera a que termine
-la respuesta, pulsa **Ctrl+C** en la terminal del servidor y abre el otro
-acceso. Cerrar Cherry deja el servidor en ejecución.
+Desde Terminal, `./cherry_start.sh --llama-chat` inicia el mismo servidor
+sin abrir Cherry y `./cherry_start.sh` inicia solo la API. Cerrar Cherry
+deja el servidor en ejecución. Todos los lanzadores usan el puerto 9931.
+Para cambiar de modo pulsa **Ctrl+C** en la terminal antes de arrancar otro.
 
 ## Probar la copia local desde Finder con Llama Chat
 
@@ -203,7 +208,7 @@ el proxy experimental de llama.cpp. Con el puerto libre, ejecutar
 `./llama_chat_start.sh` desde la raíz del proyecto equivale a
 
 ```bash
-.venv/bin/python -B -m assistant.map.llama_chat --vision --ui-mcp-proxy
+.venv/bin/python -B -m assistant.map.llama_chat --vision --ui-mcp-proxy --local
 ```
 
 El proxy admite destinos públicos, incluido el dominio HTTPS de HA.
@@ -360,7 +365,7 @@ El dictado y la lectura del mapa siguen siendo funciones independientes.
 En este equipo ya existe `mcp/.venv` con el SDK Python `mcp==2.3.0`.
 El entorno es local y no se distribuye con el repositorio. El lanzador usa
 `--mcp-servers-json` con el comando del proceso Python y su directorio,
-sin secretos. Se restringe a `127.0.0.1:9931`, una ranura, el origen local
+sin secretos. Se restringe a `127.0.0.1:9931`, dos ranuras, el origen local
 del chat y el servidor MCP de Rainmapper por entrada y salida estándar.
 No habilita herramientas de archivos, consola ni agente. El lanzador Python
 activa el proxy solo con `--ui-mcp-proxy`, opción que incluye el atajo

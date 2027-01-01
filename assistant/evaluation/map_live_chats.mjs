@@ -22,7 +22,7 @@ export async function runLiveChats({root, page, send, ws, pause, until}, cases) 
   const tools = (await (await fetch(root + "/tools")).json())
     .filter(t => t.mcp_server === "rainmapper" && t.type === "mcp" && t.permissions.write === false)
     .map(t => t.tool);
-  assert.equal(tools.length, 7);
+  assert.equal(tools.length, 8);
   console.log("Herramientas de lectura", tools);
   const click = async label => {
     await page('[...document.querySelectorAll("button,[role=menuitem],a")].find(b=>' +

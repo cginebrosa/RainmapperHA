@@ -7,6 +7,7 @@ import secrets
 import subprocess
 import sys
 import time
+from urllib.parse import urlencode
 import wave
 
 from assistant.map import bridge
@@ -69,17 +70,18 @@ def check(port, key, users, wav):
                 lang="es", phase="start", species=None, day=None, radius=30, zones=[], selected=0)
     request("interpret",data,want=503)
     with ThreadPoolExecutor(1) as pool:
-        def turn(*args, **kwargs):
-            def ready():
-                j = pool.submit(mac.once)
-                for _ in range(50):
-                    if request("warmup",{})[0]["online"]:
-                        return j
-                    if j.done():
-                        j.result()
-                    time.sleep(.05)
-                raise AssertionError("Mac disconnected")
-            j = ready()
+        def ready():
+            j = pool.submit(mac.once)
+            for _ in range(50):
+                if request("warmup",{})[0]["online"]:
+                    return j
+                if j.done():
+                    j.result()
+                time.sleep(.05)
+            raise AssertionError("Mac disconnected")
+
+        def turn(*args, job=None, **kwargs):
+            j = job or ready()
             result = request(*args, **kwargs)
             try:
                 j.result(timeout=12)
@@ -91,10 +93,36 @@ def check(port, key, users, wav):
                 assert (audio.getnchannels(),audio.getframerate(),audio.getsampwidth()) == (1,16000,2)
                 text = turn("transcribe",audio.readframes(audio.getnframes()))[0]["text"]
                 assert "camagrocs" in text.lower(), text
+        # Follow the viewer's two turns, including explicit confirmation of the catalog match.
+        question = "observaciones de rovellon cerca de solsona"
+        plan = turn("interpret", dict(data, text=question))[0]["plan"]
+        assert plan["tool"] == "aclarar" and plan["args"]["motivo"] == "radio", plan
+        assert plan["args"]["municipio"].casefold() == "solsona"
+        plan = turn("interpret", dict(data, text=question+" — 20 km"))[0]["plan"]
+        assert plan["tool"] == "mostrar_registros", plan
+        args = plan["args"]
+        assert args == dict(especie="rovellon", municipio=args["municipio"], radio_km=20), args
+        assert args["municipio"].casefold() == "solsona"
+        path = bridge.api.BASE+"/read/map-records?"
+        params = dict(place=args["municipio"], radius=args["radio_km"], species=args["especie"])
+        job = ready()
+        assert request(path+urlencode(params), None, want=400)[0]["error"] == "unknown_species"
+        suggestion = turn("suggest-species", {"species":params["species"]}, job=job)[0]["suggestion"]
+        assert suggestion and suggestion["scientific"] == "Lactarius deliciosus", suggestion
+        params["species"] = suggestion["scientific"]
+        job = ready()
+        request(path+urlencode(params), None, who="limited", want=403)
+        records = request(path+urlencode(params), None)[0]
+        assert records["registros"] == 18 and len(records["puntos"]) == 5
+        latest = records["puntos"][0]
+        detail = request(bridge.api.BASE+"/observations/detail?"+urlencode(
+            dict(id=latest["id"], revision=records["revision"])), None)[0]
+        assert detail["observation"]["coordinates"] == latest["point"]
+        print("Solsona · 20 km · 18 registros · ficha verificada", flush=True)
         # A public reference point, never a user's GPS fix.
         nearby = dict(data, point=[2.17,41.39], text="Observaciones de cualquier especie del año 2026 "
                       "en un radio de 100 kilómetros desde mi ubicación.")
-        response = turn("interpret",nearby)
+        response = turn("interpret",nearby,job=job)
         answer = response[-1]["plan"]["args"]
         assert response[0]["evidence"] == answer["texto"]
         assert all(term in answer["texto"] for term in ("100 km", "2026", "100 observaciones de 7 especies"))

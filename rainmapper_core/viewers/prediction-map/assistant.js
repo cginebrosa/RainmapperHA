@@ -90,6 +90,7 @@ export function createAssistant(bridge) {
   let forecastController = null;
   let awaitingYear = null;
   let awaitingSpecies = null;
+  let followup = null;
   const fieldLabels = {
     demo:bridge.live ? 'Home Assistant' : 'Copia del Mac',
     offline:bridge.live ? 'Asistente sin conexión. Comprueba el enlace del Mac y que Qwen esté en marcha.' : '',
@@ -101,6 +102,8 @@ export function createAssistant(bridge) {
     hint:'Pregunta por observaciones, condiciones o zonas del Predictor.',
     forecastSpecies:'¿Qué especie quieres buscar? También puedes pedir «setas» para consultar todas.',
     forecastArea:'¿Desde qué municipio y en qué radio de 1 a 200 km quieres buscar?',
+    fieldRadius:'Elige una distancia entre 1 y 200 km.',
+    tooLong:'La consulta completa supera los 320 caracteres. Acorta la respuesta o inicia una nueva consulta.',
   };
   const t = key => (bridge.field && fieldLabels[key]) || label(language,key);
   const eventScope = new AbortController();
@@ -268,6 +271,7 @@ export function createAssistant(bridge) {
     closeDestination = mapped = recordScope = null;
     awaitingYear = null;
     awaitingSpecies = null;
+    followup = null;
     fieldScope = null;
     if (evidence) {
       insight = evidence = last = '';
@@ -293,10 +297,12 @@ export function createAssistant(bridge) {
     const pending = proposal;
     const pendingYear = awaitingYear;
     const pendingSpecies = awaitingSpecies;
+    const pendingQuestion = followup;
     const previousScope = fieldScope, previousRecords = recordScope, previousMap = mapped;
     cancel();
     awaitingYear = pendingYear;
     awaitingSpecies = pendingSpecies;
+    followup = pendingQuestion;
     recordScope = previousRecords;
     mapped = previousMap;
     fieldScope = previousScope;
@@ -488,7 +494,7 @@ export function createAssistant(bridge) {
   function render() {
     clearMap();
     panel.classList.toggle('ma-welcome',!proposal && !state.searching && !mapped &&
-      !evidence && !awaitingSpecies && !awaitingYear && !resultNote);
+      !evidence && !awaitingSpecies && !awaitingYear && !followup && !resultNote);
     el('last').hidden = !last;
     el('last').textContent = last;
     const origin = proposal || state.origin;
@@ -518,7 +524,16 @@ export function createAssistant(bridge) {
     el('cards').replaceChildren();
     const list = el('destinations');
     list.replaceChildren();
-    if (awaitingSpecies) {
+    if (followup) {
+      el('answer').textContent = followup.question;
+      el('summary').textContent = followup.radius ? 'Indica de 1 a 200 km en línea recta.' : '';
+      el('sample').hidden = true;
+      const cancelButton = document.createElement('button');
+      cancelButton.type = 'button';
+      cancelButton.textContent = 'Nueva consulta';
+      cancelButton.onclick = () => { cancel(); last = ''; render(); input.focus(); };
+      list.append(cancelButton);
+    } else if (awaitingSpecies) {
       const {names,scientific} = awaitingSpecies.suggestion;
       el('answer').textContent = '¿Te referías a '+names[0]+'?';
       el('summary').textContent = [...new Set([...names.slice(1),scientific])].filter(name=>name!==names[0]).join(' · ');
@@ -792,6 +807,14 @@ export function createAssistant(bridge) {
     const draft = input.value.trim().replace(/[\r\n]+/g,' ');
     if (!draft || take || pendingTurn) return;
     const entered = bridge.field ? calendarQuestion(draft,calendar(bridge.timezone())) : draft;
+    if (followup) {
+      const text = bridge.qwen.completeQuestion(followup,entered);
+      if (text.length > 320) return status('tooLong');
+      if (followup.radius && /^\d+\s*(?:km)?$/.test(words(entered)) &&
+          !(parseInt(entered,10) >= 1 && parseInt(entered,10) <= 200)) return status('fieldRadius');
+      setDraft(text);
+      return interpretQuestion(text,text,false);
+    }
     if (awaitingSpecies) {
       const answer = words(entered);
       if (['si','confirmo','yes'].includes(answer)) return confirmSpecies(true);
@@ -819,9 +842,8 @@ export function createAssistant(bridge) {
         return locateResults(habitatCommand(fieldScope));
       const command = locationCommand(entered);
       if (command?.repeatLast) return recordScope ? locateResults(recordScope) : status('whichSpecies');
-      // Keep instant navigation and single-record shortcuts. Let the model
-      // interpret free-form observation searches in the private viewer.
-      if (command && !(bridge.field && command.kind === 'records' && !command.one) &&
+      // Free-form observation questions, including the latest, belong to Qwen.
+      if (command && !(bridge.field && command.kind === 'records') &&
           !(bridge.field && mapped?.pages && command.kind === 'site')) return locateResults(command);
     }
     return interpretQuestion(draft,entered,fieldReady);
@@ -882,6 +904,18 @@ export function createAssistant(bridge) {
         return;
       }
       resultNote = '';
+      if (turn.question) {
+        followup = {input:text,question:turn.question,radius:turn.radius};
+        last = draft;
+        input.blur();
+        setDraft('');
+        dictated = false;
+        status();
+        render();
+        el('body').scrollTop = 0;
+        if (automatic) speak();
+        return;
+      }
       if (turn.pageStep) return changePage(previous,scope,turn.pageStep);
       if (turn.mapCommand) return turn.mapCommand.kind === 'records'
         ? showRecords(turn.mapCommand,automatic,allowSuggestion) : locateResults(turn.mapCommand,allowSuggestion);
@@ -983,7 +1017,12 @@ export function createAssistant(bridge) {
   toggle.onclick = open;
   el('form').onsubmit = submit;
   el('sample').onclick = () => { setDraft(t('sample')); dictated = false; el('form').requestSubmit(); };
-  el('last').onclick = () => { setDraft(last); dictated = false; input.focus(); };
+  el('last').onclick = () => {
+    if (followup) cancel();
+    setDraft(last);
+    dictated = false;
+    input.focus();
+  };
   el('close').onclick = () => { fold(); reset(); toggle.focus({preventScroll:true}); };
   el('fold').onclick = () => { fold(true); toggle.focus({preventScroll:true}); };
   el('reset').onclick = reset;

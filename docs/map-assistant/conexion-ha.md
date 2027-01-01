@@ -2,7 +2,23 @@
 
 [Volver al asistente](README.md) · [Flujo de publicación](../release-flow.md)
 
-Esta guía corresponde a [Rainmapper HA 0.2.348](../reports/release-ha-0.2.348-2026-12-31.md).
+Esta guía corresponde a [Rainmapper HA 0.2.349](../reports/release-ha-0.2.349-2027-01-01.md).
+
+## Actualizar desde 0.2.348 con el Mac vinculado
+
+1. Detener con Ctrl+C el enlace manual y Qwen si siguen en ejecución.
+2. Instalar 0.2.349 en HA. En el Mac actualizado, abrir `cherry_start.command` una vez.
+   El [lanzador común](../../assistant/map/llama_chat.py) inicia Qwen con dos turnos y
+   arranca automáticamente el enlace si ya existe la vinculación. Mantener abierta
+   esa terminal. VS Code puede cerrarse. Ctrl+C detiene Qwen y el enlace.
+3. Recargar el mapa. Preguntar «observaciones de rovellon cerca de Solsona»,
+   responder «20» cuando pida la distancia y confirmar la especie si lo solicita.
+   Para empezar otra búsqueda, pulsar **Nueva consulta**.
+
+Al reiniciar HA o Rainmapper, el enlace reintenta la conexión mientras Qwen sigue
+en marcha. Si la clave deja de ser válida, revisar la vinculación en Terminal.
+La ubicación denegada desde el icono de inicio del iPhone sigue pendiente de
+diagnóstico. Se puede usar **Marcar punto** mientras tanto.
 
 ## Actualizar desde 0.2.347 con el Mac vinculado
 
@@ -26,7 +42,7 @@ Esta guía corresponde a [Rainmapper HA 0.2.348](../reports/release-ha-0.2.348-2
 
 1. En el Mac, tener Tailscale conectado y el equipo `homeassistant` accesible por su IP de Tailscale al puerto web 8099. El enlace comprueba la identidad del equipo. No publicar llama.cpp ni reenviar puertos desde Internet.
 2. Iniciar Qwen con `cherry_start.command` si todavía no está activo. La comprobación de modelo se hace en `127.0.0.1:9931/v1/models`. El dictado requiere el entorno local de Whisper y `ggml-small.bin` en `local/runtime/map-assistant/`.
-3. Abrir `asistente_ha.command`. La primera vez pulsar Intro para generar una clave aleatoria. Pegarla desde el portapapeles en la opción `map_assistant_token` de Rainmapper, vaciar el portapapeles, guardar y reiniciar la aplicación de Rainmapper. Volver a Terminal y pulsar Intro. Mantener el enlace y Qwen activos mientras se use el asistente. En arranques posteriores abrir el mismo lanzador.
+3. Para vincular por primera vez, abrir `asistente_ha.command`. Pulsar Intro para generar una clave aleatoria. Pegarla desde el portapapeles en la opción `map_assistant_token` de Rainmapper, vaciar el portapapeles, guardar y reiniciar la aplicación de Rainmapper. Volver a Terminal y pulsar Intro. Mantener el enlace y Qwen activos. Al terminar esta primera sesión, cerrar ambos con Ctrl+C. En arranques posteriores basta con `cherry_start.command`.
 4. En el perfil deseado activar **Map assistant access**. Está desactivado inicialmente para todos los roles. Para consultar fichas y zonas se requiere además el permiso de observaciones, para condiciones también histórico y para el Predictor también predicción. Para ver las observaciones en móvil comprobar `maplibre_observations_mobile_enabled`. Volver a abrir el mapa protegido con la cuenta elegida.
 5. Para desconectar temporalmente, interrumpir el enlace con Ctrl+C. Para deshabilitarlo en HA, vaciar la clave y reiniciar Rainmapper. Para renovar la clave, revocar primero la anterior y retirar el fichero privado `local/runtime/map-assistant/ha-bridge.json` del Mac antes de repetir la vinculación. Evitar copiar la clave en registros, capturas, Git o mensajes.
 

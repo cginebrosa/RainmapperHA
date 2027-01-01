@@ -142,7 +142,9 @@ para el conjunto del simulador, con revisiones y control de argumentos.
 
 ## Una o dos ranuras
 
-Conservar **una ranura** en el [lanzador](../../assistant/map/llama_chat.py).
+El [lanzador](../../assistant/map/llama_chat.py) usa **dos ranuras** desde
+el 01/01/2027 para poder atender el mapa durante una respuesta del chat.
+Al final de esta sección se recoge la prueba del mapa.
 Se comparó llama.cpp `b13368-7b923e60a` con Qwen4 en el Mac, visión y MCP
 activos, mediante [dos clientes locales](../../assistant/evaluation/mcp_slots.py).
 Tras comprobar que el servidor estaba libre se reinició para cada configuración.
@@ -168,7 +170,7 @@ durante la prueba.
 Con dos ranuras se observaron dos generaciones simultáneas en las 16 parejas.
 El conjunto tardó un 6,3 % menos, pero la espera mediana por usuario subió un
 30 %. En Berga se volvieron a pedir los 9 km ya indicados. La muestra no permite
-atribuir el fallo a la concurrencia en general. Para el uso actual pesan más
+atribuir el fallo a la concurrencia en general. En ese primer ensayo se priorizaron
 la espera individual y la fiabilidad. Con una ranura la API local atendió las
 dos peticiones en serie. El visor de demostración conserva su comprobación de
 ocupación y todavía necesita gestión de cola para usuarios reales.
@@ -180,6 +182,39 @@ durante la comparación. Tras abrir `llama_chat_start.command` desde Terminal,
 `/health` devolvió `ok`, `/slots` mostró una ranura libre de 65.536 tokens,
 `/props` confirmó visión y `/tools` coincidió con las siete descripciones
 del MCP de solo lectura.
+
+### Mapa mientras responde el chat · 01/01/2027
+
+Ensayo local con la compilación b13368-7b923e60a, visión, proxy MCP,
+ocho herramientas de Rainmapper y 2 GiB de caché. Se probaron primero
+dos ranuras con el contexto compartido de 65.536 tokens indicado arriba
+y después se restauró una en el lanzador habitual.
+
+Tras cada arranque, la consulta del mapa «observaciones de rovellon cerca
+de solsona» pidió la distancia. Se repitió con el prefijo del mapa ya en
+caché mientras otra petición a `/completion` simulaba un chat de 1.831
+tokens de entrada y 150 de salida, sin ejecutar herramientas. En la segunda
+pareja se reutilizaron 1.827 tokens del chat. Tiempos de pared de la llamada
+del mapa, una muestra por condición.
+
+| Momento de la consulta del mapa | Una ranura | Dos ranuras |
+|---|---:|---:|
+| Tras arrancar, sin otro cliente | 22,88 s | 21,01 s |
+| Al empezar a procesar la entrada del chat | Ocupado tras 11,12 s | Respuesta en 21,06 s |
+| Mientras el chat generaba la salida | Ocupado tras 0,08 s | Respuesta en 4,87 s |
+
+El chat generó 18,47–19,14 tokens/s con una ranura y 14,34–15,09 con dos.
+Dos ranuras permitieron atender el mapa en ambos casos. Sigue sin comprobarse
+si el mapa respondería a tiempo durante una entrada de 15.298 tokens como
+la observada en `/slots`. En una prueba anterior del enlace con una ranura
+hubo un 504 a los 25 segundos. No se ampliaron los plazos.
+
+En `assistant.evaluation.map_bridge_check`, con HA local reconstruido y el
+modelo disponible, se verificaron los 18 registros a 20 km de Solsona tras
+confirmar la especie, la primera ficha y la denegación sin permiso. Pasaron
+también el recuento desde un punto, la sugerencia para «Llanegas», el historial,
+los hallazgos por distancia y la explicación del Predictor. La prueba de
+interfaz en Chrome utilizó respuestas simuladas del enlace.
 
 ## Reproducción local
 

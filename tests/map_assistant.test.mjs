@@ -4,8 +4,21 @@ import assert from 'node:assert/strict';
 import {initial, interpret, alternatives, calendar, locationProposal, GPS_AGE, ring}
   from '../rainmapper_core/viewers/prediction-map/assistant-demo.js';
 import {deviceRecognizer, localVoice, record} from '../rainmapper_core/viewers/prediction-map/assistant-voice.js';
-import {context,resolve,fieldQuestion,ask as askQwen,forecastStream} from '../rainmapper_core/viewers/prediction-map/assistant-qwen.js';
+import {context,resolve,fieldQuestion,completeQuestion,ask as askQwen,forecastStream} from '../rainmapper_core/viewers/prediction-map/assistant-qwen.js';
 import {locationCommand, destinations, calendarQuestion} from '../rainmapper_core/viewers/prediction-map/assistant-places.js';
+
+test('A pending question keeps the original request and never supplies a default distance',()=>{
+  const input = 'observaciones de rovellon cerca de solsona';
+  const turn = args => resolve({tool:'aclarar',args},input,initial(),new Date(),true);
+  const pending = {input,...turn({motivo:'radio',municipio:'Solsona'})};
+  assert.match(pending.question,/kilómetros de Solsona/);
+  assert.equal(completeQuestion(pending,'20'),input+' — 20 km');
+  assert.equal(completeQuestion(pending,'a veinte kilómetros'),input+' — a veinte kilómetros');
+  assert.ok(turn({motivo:'radio',municipio:'Vic'}).error);
+  assert.ok(turn({motivo:'ambiguo',pregunta:'<b>?</b>?'}).error);
+  assert.deepEqual(turn({motivo:'ambiguo',pregunta:'Quin any?'}),{question:'Quin any?'});
+  assert.equal(completeQuestion({input},'2026'),input+' — 2026');
+});
 
 test('Historical nearby findings use the confirmed point only in the signed-in map',()=>{
   const text='¿Cuáles son las zonas donde hemos cogido robellones que están más cerca de mí? En un radio de 50 km desde mi ubicacion';

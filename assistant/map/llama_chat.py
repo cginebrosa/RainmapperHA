@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -25,7 +26,10 @@ def server_command(*, vision):
     if vision and not PROJECTOR.is_file():
         sys.exit("Falta el proyector de visión de Qwen4.")
     projector = ["--mmproj", str(PROJECTOR)] if vision else []
-    return [server, "-m", str(GGUF), *projector, "-c", "65536", "-ngl", "24", "-np", "1",
+    # Either slot can use the full context when the other is idle.
+    context = "65536"
+    return [server, "-m", str(GGUF), *projector, "-c", context, "-ngl", "24", "-np", "2",
+            "--kv-unified", "--kv-unified-per-slot", context,
             "--load-mode", "mmap", "--lazy-mode", "on", "--no-warmup", "--reasoning", "off",
             "--offline", "--host", "127.0.0.1", "--cors-origins", "http://127.0.0.1:9931",
             "--port", "9931"]
@@ -67,7 +71,34 @@ def check_port():
 def exec_server(args):
     # Ignore any inherited settings enabling custom tools, proxies or remote access.
     env = {k: v for k, v in os.environ.items() if not k.startswith("LLAMA_ARG_")}
-    os.execve(args[0], args, env)
+    if not (ROOT / "local/runtime/map-assistant/ha-bridge.json").is_file():
+        return os.execve(args[0], args, env)
+
+    # Forward Terminal signals once. Keep the bridge only for this server's lifetime.
+    server = subprocess.Popen(args, env=env, start_new_session=True)
+    bridge = None
+
+    def stop(signum, frame):
+        if server.poll() is None:
+            server.send_signal(signum)
+
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, stop)
+    try:
+        try:
+            bridge = subprocess.Popen([str(ROOT / "asistente_ha.command"), "--auto"],
+                                      cwd=ROOT, stdin=subprocess.DEVNULL, env=env)
+        except OSError as exc:
+            print(f"No se pudo iniciar el enlace del mapa. {exc}", file=sys.stderr)
+        sys.exit(server.wait())
+    finally:
+        if bridge is not None and bridge.poll() is None:
+            bridge.terminate()
+            try:
+                bridge.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                bridge.kill()
+                bridge.wait()
 
 
 if __name__ == "__main__":

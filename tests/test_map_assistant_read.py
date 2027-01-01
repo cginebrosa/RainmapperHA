@@ -26,6 +26,26 @@ POLYGON = {"type": "Polygon", "coordinates": [[[1,40], [3,40], [3,42], [1,42], [
 
 
 class PersonalTools(unittest.TestCase):
+    def test_paired_mac_closes_its_bridge_when_qwen_exits(self):
+        server, bridge = Mock(), Mock()
+        server.wait.return_value = 0
+        bridge.poll.return_value = None
+        with patch.object(Path, "is_file", return_value=True), patch.object(llama_chat.signal, "signal"), \
+                patch.object(llama_chat.subprocess, "Popen", side_effect=[server, bridge]) as launch:
+            with self.assertRaises(SystemExit) as result:
+                llama_chat.exec_server(["llama-server"])
+        self.assertEqual(result.exception.code, 0)
+        self.assertEqual(launch.call_args.args[0], [str(llama_chat.ROOT / "asistente_ha.command"), "--auto"])
+        bridge.terminate.assert_called_once()
+        bridge.wait.assert_called_once_with(timeout=3)
+
+    def test_unpaired_mac_only_starts_qwen(self):
+        with patch.object(Path, "is_file", return_value=False), patch.object(llama_chat.os, "execve") as run, \
+                patch.object(llama_chat.subprocess, "Popen") as launch:
+            llama_chat.exec_server(["llama-server"])
+            run.assert_called_once()
+            launch.assert_not_called()
+
     def test_existing_server_is_never_replaced(self):
         with patch.object(llama_chat.socket, "socket") as socket:
             check = socket.return_value.__enter__.return_value.connect_ex
@@ -47,6 +67,22 @@ class PersonalTools(unittest.TestCase):
             original = llama_chat.command(vision=True, local=True, ui_mcp_proxy=True)
             self.assertEqual(args, original[:original.index("--ui-mcp-proxy")] + [
                 "--no-webui", "--no-ui-mcp-proxy", "--cache-ram", "2048"])
+
+    def test_shared_server_has_local_rainmapper_and_keeps_cherry_limits(self):
+        with patch.object(llama_chat.shutil, "which", return_value="/test/llama-server"), \
+                patch.object(Path, "is_file", return_value=True), patch.object(llama_chat.subprocess, "run"):
+            args = cherry.command(llama_chat=True)
+            self.assertEqual(args[args.index("-np") + 1], "2")
+            self.assertIn("--kv-unified", args)
+            self.assertEqual(args[args.index("-c") + 1], "65536")
+            self.assertEqual(args[args.index("--kv-unified-per-slot") + 1], "65536")
+            self.assertEqual(args, llama_chat.command(vision=True, local=True, ui_mcp_proxy=True) + [
+                "--cache-ram", "2048"])
+            self.assertIn("--ui-mcp-proxy", args)
+            self.assertNotIn("--no-ui-mcp-proxy", args)
+            self.assertNotIn("--ui-mcp-proxy-allow-private-urls", args)
+            self.assertNotIn("--no-webui", args)
+            self.assertEqual(args.count("--mcp-servers-json"), 1)
 
     def test_cherry_checks_port_before_opening_app_or_starting_server(self):
         with patch("sys.argv", ["cherry", "--open-app"]), patch.object(cherry, "command"), \

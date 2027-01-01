@@ -1,5 +1,11 @@
 # Ramas y carpetas de trabajo
 
+## Integración del asistente · 01/01/2027
+
+La [publicación de HA 0.2.349](reports/release-ha-0.2.349-2027-01-01.md)
+parte de `4f7b694`, base común de `feature/map-assistant` e `inicial`.
+Se publica el mismo commit en ambas ramas.
+
 ## Integración del asistente · 31/12/2026
 
 La [publicación de HA 0.2.348](reports/release-ha-0.2.348-2026-12-31.md)

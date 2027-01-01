@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.349
+
+- Ask for a missing search radius or starting town and keep the original question for the reply. Accept a number in kilometres and let users start over with **Nueva consulta**.
+- Show the search radius and town alongside mapped observation results. Ask specific follow-up questions instead of reporting filter errors.
+- Start the paired Mac assistant with Qwen using the updated `cherry_start.command`. Keep that terminal open for two concurrent requests across the map and chat. Stop both Qwen and the link with Ctrl+C.
+
 ## 0.2.348
 
 - Let Qwen interpret observation requests across species, by year, by municipality or within a radius of a confirmed map point.

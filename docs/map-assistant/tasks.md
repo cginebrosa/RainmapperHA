@@ -93,7 +93,7 @@ lecturas autorizadas con datos vigentes y contrastar con el Predictor.
   La [prueba con nombres nuevos](mcp-dialogues.md#preguntas-nuevas-y-consumo-en-el-mac--30122026)
   acertó las llamadas en 11/12 turnos. El [ensayo de planes y fichas](mcp-reliability.md)
   resolvió también `llanegues` y completó 104/104 turnos simulados tras las
-  revisiones. Se conserva una ranura. Queda validar el respaldo de cada cifra,
+  revisiones. El mapa y el chat comparten dos ranuras. Queda validar el respaldo de cada cifra,
   los cambios de especie y el aislamiento entre sesiones reales. Probar
   la actualización del catálogo desde el adaptador sin reiniciar Qwen.
   [Lecturas directas de las siete herramientas](api-local.md) verificadas

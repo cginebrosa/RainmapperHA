@@ -8,6 +8,32 @@ from assistant.evaluation import map_field_turn as field, map_read_local as fixt
 
 
 class FieldTurn(unittest.TestCase):
+    def test_incomplete_search_asks_before_reading_without_inventing_a_radius(self):
+        data = dict(lang="es", phase="start", species=None, day=None, radius=30,
+                    zones=[], selected=0)
+        def turn(name, text, **args):
+            raw = dict(type="function", function=dict(name=name, arguments=json.dumps(args)))
+            with patch.object(field.local, "generate", return_value=raw):
+                return field.interpret(dict(data,text=text),reader=self.fail)
+
+        for name in ("mostrar_registros","zonas_hallazgos","historial","ultima_observacion",
+                     "observaciones","condiciones"):
+            species = {} if name == "observaciones" else {"especie":"edulis"}
+            text = "Sightings around Vic" if not species else "edulis around Vic"
+            self.assertEqual(turn(name,text,municipio="Vic",**species),
+                             {"tool":"aclarar","args":{"motivo":"radio","municipio":"Vic"}})
+        text = "observaciones de rovellon cerca de solsona"
+        args = dict(especie="rovellon",municipio="Solsona")
+        self.assertEqual(turn("mostrar_registros",text,**args)["args"]["motivo"],"radio")
+        self.assertEqual(turn("mostrar_registros",text,**args,radio_km=30)["args"]["motivo"],"filtros")
+        self.assertEqual(turn("mostrar_registros",text+" — 20 km",**args,radio_km=20),
+                         {"tool":"mostrar_registros","args":dict(args,radio_km=20)})
+        self.assertEqual(turn("observaciones","observaciones a 20 km",radio_km=20),
+                         {"tool":"aclarar","args":{"motivo":"centro"}})
+        for question in ("Quin municipi?", "<script>?", "https://example.org?", "x"*181+"?"):
+            plan = turn("aclarar","On?",motivo="ambiguo",pregunta=question)
+            self.assertEqual("pregunta" in plan["args"], question == "Quin municipi?")
+
     def test_paging_needs_an_open_list_and_never_uses_model_filters(self):
         data = dict(lang="es", phase="start", species=None, day=None, radius=30,
                     zones=[], selected=0, text="Muéstrame las 5 siguientes")
@@ -110,7 +136,8 @@ class FieldTurn(unittest.TestCase):
     def test_model_selects_observations_without_a_species(self):
         args = dict(anio=2026, desde_punto=True, radio_km=100)
         data = dict(lang="es", phase="start", species=None, day=None, radius=30, zones=[], selected=0)
-        raw = dict(id="o",type="function", function=dict(name="observaciones", arguments=json.dumps(args)))
+        raw = dict(id="o", type="function", function=dict(name="consultar",
+                   arguments=json.dumps(dict(accion="observaciones", **args))))
         def read(name, filters):
             self.assertEqual((name,filters),("observaciones", args))
             return dict(ok=True, total_observaciones=2, criterio="Incluye ausencias", anio_filtrado=2026,
@@ -123,6 +150,7 @@ class FieldTurn(unittest.TestCase):
                 plan = field.interpret(dict(data,text=text),reader=read)
                 self.assertEqual(gen.call_args_list[0].args[0][-1]["content"], text)
                 self.assertEqual(plan["args"]["analisis"], "Hay 2 observaciones.")
+                self.assertEqual(gen.call_args.args[0][-2]["tool_calls"], [raw])
                 self.assertEqual(json.loads(gen.call_args.args[0][-1]["content"])["recuentos"],
                                  [["Boletus edulis",2,1]])
         for bad in (dict(especie="setas"),dict(fechas=1),dict(anio=2025),dict(desde_punto=False),
@@ -135,7 +163,8 @@ class FieldTurn(unittest.TestCase):
                     zones=[], selected=0, text="Muestra rovellons en noviembre de 2026 a 30 km de Berga")
         args = dict(especie="rovellons", mes="noviembre", anio=2026, radio_km=30, municipio="Berga")
         def plan(values):
-            raw = dict(type="function", function=dict(name="mostrar_registros", arguments=json.dumps(values)))
+            raw = dict(type="function", function=dict(name="consultar",
+                       arguments=json.dumps(dict(accion="mostrar_registros", **values))))
             with patch.object(field.local, "generate", return_value=raw) as gen:
                 result = field.interpret(data, reader=self.fail)
                 gen.assert_called_once()
@@ -145,6 +174,20 @@ class FieldTurn(unittest.TestCase):
                     dict(args, especie="rovellon"), dict(args, lat=42), dict(args, mes=11),
                     dict(especie="rovellons", mes="noviembre")]:
             self.assertEqual(plan(bad), {"tool":"aclarar","args":{"motivo":"filtros"}})
+
+    def test_compact_map_controls_cannot_dispatch_reads(self):
+        data = dict(lang="es", phase="start", species=None, day=None, radius=30,
+                    zones=[], selected=0, text="Acerca el mapa")
+        def turn(**args):
+            raw = dict(type="function", function=dict(name="mapa", arguments=json.dumps(args)))
+            with patch.object(field.local, "generate", return_value=raw):
+                return field.interpret(data, reader=self.fail)
+        self.assertEqual(turn(accion="zoom", direccion="acercar"),
+                         {"tool":"zoom", "args":{"direccion":"acercar"}})
+        with self.assertRaises(ValueError):
+            turn(accion="observaciones")
+        with self.assertRaises(ValueError):
+            turn(accion="zoom", direccion="acercar", modo="leer")
 
     def test_optional_hypothesis_needs_matching_measurement(self):
         data = self.samples()

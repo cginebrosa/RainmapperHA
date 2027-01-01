@@ -211,9 +211,17 @@ def verify():
         if not next_day.get("favorables"):
             assert not read(tomorrow.replace("forecast", "map-forecast"))["puntos"]
         global_result = read("read/forecast?date=" + stamp)
-        assert global_result["resultados"] and all(r["km"] is None for r in global_result["resultados"])
-        assert forecast["estado"] in {"parcial", "completo"} and forecast["fecha"] == stamp
-        assert forecast["resultados"] and read("read/forecast?place=" + place + "&radius=80&date=" + stamp) == forecast
+        # This snapshot crosses into January, when the published models can abstain.
+        for result in (global_result, forecast):
+            assert result["fecha"] == stamp
+            if result["estado"] == "abstencion":
+                assert today.month != first.month and result["abstenciones"] > 0
+                assert not result["resultados"] and not result["sin_datos_o_geometria"]
+                assert result["clasificadas"] == result["favorables"] == 0
+            else:
+                assert result["estado"] in {"parcial", "completo"} and result["resultados"]
+        assert all(r["km"] is None for r in global_result["resultados"])
+        assert read("read/forecast?place=" + place + "&radius=80&date=" + stamp) == forecast
         print("Predicción", stamp, forecast["clasificadas"], forecast["abstenciones"], forecast["favorables"])
         assert sum(v[2] for v in forecast["por_especie"].values()) == forecast["favorables"]
         missing = next((sid for sid in calendar["perfiles"] if sid not in trained), None)

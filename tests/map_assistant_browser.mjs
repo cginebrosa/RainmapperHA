@@ -655,16 +655,27 @@ export async function checkAssistant({send, evaluate, until, clickAt, pause, pro
   // Use a simulated HA link, independent of the model and the user's network.
   await evaluate(`(async()=>{
     const {createAssistant}=await import('./assistant.js');
+    const qwen=await import('./assistant-qwen.js');
     window.linkState={online:false};
     window.liveAssistant=createAssistant({map,live:true,field:true,beforeOpen(){},
       timezone:()=> 'Europe/Madrid',
-      qwen:{warmup:async()=>linkState,fieldQuestion:text=>text,context:text=>({text}),
+      destinations:async(kind,params)=>{
+        window.lastRead=params;
+        if (params.species==='rovellon') throw new Error('unknownSpecies');
+        return {consulta:kind,puntos:[],registros:0,especie:params.species};
+      },
+      qwen:{...qwen,warmup:async()=>linkState,fieldQuestion:text=>text,context:text=>({text}),
         ask:async({text})=>{
           window.askedText=text;
+          if (text.includes('solsona')) return {plan:text.endsWith('20 km') ?
+            {tool:'mostrar_registros',args:{especie:'rovellon',municipio:'Solsona',radio_km:20}} :
+            {tool:'aclarar',args:{motivo:'radio',municipio:'Solsona'}}};
           return text.includes('Llanegas') ? {error:'unknownSpecies',species:'Llanegas'} : {plan:{}};
         },
-        suggestSpecies:async()=>({scientific:'Hygrophorus latitabundus',names:['Llanega negra']}),
-        resolve:()=>({evidence:'Lectura verificada'})}});
+        suggestSpecies:async name=>name==='rovellon' ?
+          {scientific:'Lactarius deliciosus',names:['Rovelló','Níscalo']} :
+          ({scientific:'Hygrophorus latitabundus',names:['Llanega negra']}),
+        resolve:(plan,...args)=>plan.tool ? qwen.resolve(plan,...args) : {evidence:'Lectura verificada'}}});
   })()`);
   assert.match(await content('toggle'),/Sin conexión/);
   await click('toggle');
@@ -672,6 +683,22 @@ export async function checkAssistant({send, evaluate, until, clickAt, pause, pro
   await evaluate("el('input').value='Mi consulta'; window.linkState={online:true}; document.dispatchEvent(new Event('visibilitychange'))");
   assert.equal(await content('notice'),'');
   assert.equal(await evaluate("el('input').value"),'Mi consulta');
+  const nearTown = 'observaciones de rovellon cerca de solsona';
+  await ask(nearTown);
+  assert.match(await content('answer'),/kilómetros de Solsona/);
+  await ask('201');
+  assert.match(await content('notice'),/200 km/);
+  assert.equal(await evaluate('window.lastRead === undefined'),true);
+  await ask('20');
+  assert.equal(await evaluate('window.askedText'),nearTown+' — 20 km');
+  assert.deepEqual(await evaluate('window.lastRead'),{species:'rovellon',place:'Solsona',radius:20});
+  assert.match(await content('answer'),/Rovelló/);
+  await evaluate("el('destinations').firstElementChild.click()");
+  await idle();
+  assert.deepEqual(await evaluate('window.lastRead'),{species:'Lactarius deliciosus',place:'Solsona',radius:20});
+  assert.match(await content('summary'),/20 km de Solsona/);
+  await ask(nearTown);
+  await click('reset');
   await ask('¿Última observación de Llanegas en 2026?');
   assert.match(await content('answer'),/Llanega negra/);
   assert.equal(await content('notice'),'');

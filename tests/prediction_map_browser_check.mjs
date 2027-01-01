@@ -96,7 +96,7 @@ print(json.dumps(demo_result(dict(contract='prediction_map_point_v1',request_id=
 const base = path.join(root, "rainmapper_core/viewers/maplibre-viewer");
 const extension = path.join(root, "rainmapper_core/viewers/prediction-map");
 const assistantFiles = ["assistant.js","assistant.css","assistant-demo.js","assistant-labels.js","assistant-voice.js","assistant-places.js"];
-if (qwen) assistantFiles.push("assistant-qwen.js");
+if (assistant) assistantFiles.push("assistant-qwen.js");
 let interpreting = false, warming = null, warmedAt = 0;
 function warmMap() {
   if (!qwen || !assistantAllowed || warming || interpreting || transcribing) return;

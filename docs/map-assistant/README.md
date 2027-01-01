@@ -2,7 +2,7 @@
 
 **31/12/2026 · [Llama Chat en el Mac](mcp.md) · [Prototipo local en el mapa](prototype.md)**
 
-**[Rainmapper HA 0.2.348](../reports/release-ha-0.2.348-2026-12-31.md).** [Actualizar el enlace o conectar el Mac](conexion-ha.md).
+**[Rainmapper HA 0.2.349](../reports/release-ha-0.2.349-2027-01-01.md).** [Actualizar el enlace o conectar el Mac](conexion-ha.md).
 La [captura rápida sin cobertura](captura-rapida.md) queda para la siguiente etapa.
 
 Para ensayar en Safari con la copia del Mac, usar el [visor privado con

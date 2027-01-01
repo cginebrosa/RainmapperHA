@@ -86,6 +86,15 @@ class FieldTest(unittest.TestCase):
             "earlier": dict(row, species_id="b", date="2026-12-30")})
         card, = field.record_details(data, [(str(END), "secret")], HERE, 5, 7500)["fichas"]
         self.assertEqual(card["otros_registros"], [["Species b", "absent"]])
+        report = dict(anio=0, mes=0, radio_km=0, especie="Species a", registros=1, favorables=0,
+                      sin_posicion_excluidas_antes_de_filtrar=0, por_mes={"12":1}, por_anio={"2026":1},
+                      abundancias={"absent":1}, fichas=[card],
+                      ultimas=[dict(fecha=str(END), abundancia="absent", favorable=False)],
+                      habitat_del_primer_registro_mostrado=dict(altitud_m=900, hospedadores=[], bosques=[]))
+        with patch.object(queries, "report", return_value=report):
+            result = queries.records("Species a", ficha=True)
+        self.assertIn("misma salida", result["alcance_fichas"])
+        self.assertEqual(result["fichas"][0]["otros_registros"][0]["resultado"], "ausencia")
         self.assertEqual(card["hospedadores_campo"], ["Árbol"])
         self.assertEqual(card["bosques_gis"], ["Bosque"])
         self.assertNotIn("bosques_campo", card)

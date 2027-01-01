@@ -421,7 +421,7 @@ Mac de 32 GiB. Verificado en `ps -axo comm,args`, `sysctl hw.memsize` y `GET htt
 | Capa | Parámetros comprobados |
 |---|---|
 | Comunes | `-c 65536 -ngl 24 -np 1 --load-mode mmap --lazy-mode on --no-warmup --reasoning off --offline --host 127.0.0.1 --cors-origins http://127.0.0.1:9931 --port 9931` |
-| [Cherry](../../assistant/map/cherry.py) | Añade `--mmproj` y `--no-webui --no-ui-mcp-proxy --cache-ram 2048`. Cherry gestiona los MCP. |
+| [Cherry](../../assistant/map/cherry.py) | El atajo de Finder activa Llama Chat, el MCP local y `--ui-mcp-proxy`. Solo `./cherry_start.sh` sin opciones usa `--no-webui --no-ui-mcp-proxy`. Ambos usan visión y `--cache-ram 2048`. |
 | [Llama Chat](../../llama_chat_start.sh) | Sin argumentos usa `--vision --ui-mcp-proxy --local`. Pasar opciones sustituye esos valores. Para mantener los datos del Mac, incluir siempre `--local` al personalizar. |
 | [Intérprete del mapa](../../assistant/map/interpret.py) | `/v1/chat/completions`, temperatura 0, `enable_thinking=false`, `stream=false`, `tool_choice=required`, `parallel_tool_calls=false`, `cache_prompt=true`, 128 tokens máximos, uno en precarga. Comprueba modelo, ausencia de LoRA y disponibilidad de la ranura. |
 
@@ -433,7 +433,7 @@ Seleccionar otro proveedor en una copia del asistente permite comparar qué herr
 
 En Cherry Studio 2.2.12 comprobamos en lectura las tablas `assistant`, `assistant_mcp_server`, `mcp_server`, `user_model`, `user_provider` y `preference`. Ambos asistentes usaban **Qwen local · llama.cpp**, capacidad `function-call`, streaming, temperatura 0,7, MCP manual, búsqueda web activa y tope de 100 llamadas. Top P y el límite de salida del asistente estaban desactivados. Rainmapper usaba stdio con `mcp/.venv/bin/python -B -m assistant.evaluation.map_read_local --stdio`. En el modelo de Cherry figuraban 128.000 tokens. El servidor ofrecía 65.536. Cambiar esa declaración a 65.536 en la copia dejó la misma entrada de 4.542 tokens.
 
-- **Proxy MCP de Llama Chat.** `--ui-mcp-proxy` permite que la interfaz curse solicitudes MCP. El perfil de Cherry lo desactiva.
+- **Proxy MCP de Llama Chat.** `--ui-mcp-proxy` permite que la interfaz curse solicitudes MCP a destinos públicos. El modo de solo API lo desactiva.
 - **Filtro de contexto experimental de Cherry.** El proveedor alternativo de Mushroom Lab recibió la petición de Chat Completions y conservó las ocho herramientas de Rainmapper y las dos de web. Quitó metadatos `title` del esquema, `automation_repl`, `automation_repl_reset`, `fs_read`, `mcp_resource_list` y `mcp_resource_read`. Se pierden automatización, lectura de ficheros y recursos MCP en ese perfil. El proveedor de medición quedó desactivado. El filtro temporal no forma parte del arranque.
 
 [Prueba en la copia](benchmark-qwen.md#resultados-de-la-copia-en-cherry-studio-2212) con tema nuevo y el mismo saludo. Control 4.902 tokens. Desactivar Browser en esa copia dio 4.838. Añadir el texto breve dio 4.542 (−7,3 % acumulado). Aplicar además el filtro dio 2.643 (**−46,1 % acumulado**, −41,8 % respecto de 4.542). El primer saludo frío todavía consumió 32,87 s en Qwen. La prueba de Berga confundió kilómetros con días. **No adoptamos el filtro**. Faltan comparaciones alternadas con iguales resultados, tiempos completos y fidelidad. Para retomarlo, seleccionar un proveedor alternativo solo en la copia del asistente y volver al directo al terminar. Mantener intactos los ajustes globales. En esta revisión navegador y ordenador estaban activados globalmente y `chat.gen_ui.enabled` desactivado.

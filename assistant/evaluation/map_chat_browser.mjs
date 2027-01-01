@@ -64,7 +64,7 @@ try {
   await pause(1400);
   await page("Array.from(document.querySelectorAll('button')).find(b => b.innerText==='Tools').click()");
   await pause(500);
-  assert.match(await page("document.body.innerText"), /rainmapper\s+7\/7 tools/);
+  assert.match(await page("document.body.innerText"), /rainmapper\s+8\/8 tools/);
   const press = async (key,code) => {
     for (const type of ["keyDown","keyUp"]) await send("Input.dispatchKeyEvent",{type,key,code:key,windowsVirtualKeyCode:code});
   };
@@ -75,7 +75,7 @@ try {
     const {runLiveChats} = await import("./map_live_chats.mjs");
     await runLiveChats({root, page, send, ws, pause, until}, process.argv.slice(process.argv.indexOf("--live")+1));
   } else if (!process.argv.includes("--observations") && !visual) {
-    console.log("Rainmapper 7/7");
+    console.log("Rainmapper 8/8");
   } else {
     const slot = await fetch(root + "/slots?fail_on_no_slot=1");
     assert.equal(slot.status, 200, "Modelo ocupado, no enviar");

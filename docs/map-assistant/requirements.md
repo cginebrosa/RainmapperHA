@@ -153,7 +153,7 @@ No trasladar su autoridad al visor, a otro usuario ni al modelo.
 Separar las referencias del Mac (perfiles y municipios), las observaciones de
 la sesión en HA y los resultados publicados del Predictor. Si una versión de
 HA carece de una ruta, comunicarlo. Nunca sustituirla por la copia de prueba.
-Limitar el servidor a `127.0.0.1` con una sola ranura. La visión se activa
+Limitar el servidor a `127.0.0.1` con dos ranuras de contexto compartido. La visión se activa
 de forma explícita en el lanzador y no concede permisos sobre fotos de HA.
 
 Comprobar la sesión y los permisos aplicables en el servidor antes de consultar

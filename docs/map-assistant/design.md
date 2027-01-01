@@ -259,8 +259,8 @@ del mapa. La desactivación de la función debe restituir el visor habitual.
 
 **Decisión del 31/12/2026, probada en la vista previa local.** La primera orden sencilla
 debe responder tan rápido como las siguientes. Mantener una sola instancia de
-Qwen en el Mac, accesible al adaptador aunque Cherry esté cerrado. Cherry y el
-mapa comparten la única ranura de `llama-server`.
+Qwen en el Mac, accesible al adaptador aunque Cherry esté cerrado. Desde el
+01/01/2027 Cherry, Llama Chat y el mapa comparten dos ranuras de `llama-server`.
 
 En las [pruebas locales de campo](prototype.md#lecturas-de-campo-en-chrome)
 Qwen elige la consulta, Rainmapper valida y muestra la evidencia y Qwen

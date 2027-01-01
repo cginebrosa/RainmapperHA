@@ -91,7 +91,7 @@ export function habitatCommand(scope) {
 const forecastReasons = {
   fuera_temporada:'El Predictor marca la especie fuera de temporada. No recomienda zonas para esa fecha.',
   sin_cobertura:'Faltan datos para evaluar las zonas.',
-  sin_candidatos:'No hay zonas candidatas con esos filtros.',
+  sin_candidatos:'No hay zonas candidatas para esta búsqueda.',
   abstencion:'El Predictor se abstiene de recomendar zonas.',
   sin_publicacion:'No hay una predicción publicada.',
   caducado:'La predicción publicada ya no está vigente.',
@@ -142,7 +142,8 @@ export function destinations(command, data) {
      data.zonas ? count+' de '+data.zonas+' zonas con presencia' : 'Sin zonas con presencia registrada',
      data.sin_zona && data.sin_zona+' registros sin zona asignada'].filter(Boolean).join(' · ') :
     kind === 'records' ?
-    data.especie+' · '+period+range+' de '+data.registros+' registros con posición. Pueden incluir ausencias.' :
+    data.especie+' · '+period+(command.params?.place ? command.params.radius+' km de '+command.params.place+' · ' : '')+
+    range+' de '+data.registros+' registros con posición. Pueden incluir ausencias.' :
     kind === 'forecast' ? forecastScope+' · '+count+' de '+data.favorables+' resultados favorables.'+
       (data.estado === 'parcial' ? ' Cobertura parcial.' : '') :
     kind === 'conditions' ? count+' de '+data.con_coincidencias+' microáreas compatibles. Sin predicción de presencia.' :

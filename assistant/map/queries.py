@@ -262,9 +262,9 @@ def records(especie, municipio="", radio_km=0, anio=0, mes=0, ficha=False, ultim
         if "fichas" in data:
             result["fichas"] = record_cards(data["fichas"], result["ultimas"])
             result["alcance_fichas"] = (
-                "Hasta 5 observaciones con posición. No constan salidas como tales. Área guardada, no municipio. "
-                "Solo campo fue anotado in situ. GIS y zona son contexto. Hasta 3 nombres por lista. Otros registros "
-                "comparten fecha y microárea. No prueban salida conjunta. Nulo = sin referencia. "
+                "Hasta 5 fichas. Área guardada, no municipio. Solo campo se anotó in situ. GIS y zona son contexto. "
+                "Hasta 3 nombres por lista. otros_registros comparte fecha y microárea con su ficha: misma salida. "
+                "Distingue presencias de ausencias. Nulo = sin referencia. "
                 "No cruces totales anuales y mensuales para deducir meses de un año.")
         field = "habitat_del_primer_registro_mostrado"
         detail = data[field]

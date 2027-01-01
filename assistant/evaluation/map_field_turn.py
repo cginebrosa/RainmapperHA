@@ -10,16 +10,15 @@ from assistant.map import interpret as local
 from .field_research import research_input, research_note
 
 READS = {
-    "historial": "Estadísticas de una especie, frecuencia y comparación entre meses. No lista observaciones.",
-    "ultima_observacion": "Última salida o registro pasado de una especie. Copia la especie literal.",
-    "observaciones": "Actividad registrada sin restringir especie. Recuentos por especie o, con fechas=true, "
-                     "días recientes con datos. Año opcional. Para un radio desde el usuario usa desde_punto=true.",
-    "condiciones": "Hábitat y meteo recientes sin Predictor. Omite especie para todas en temporada.",
+    "historial": "Estadísticas y comparación mensual de una especie.",
+    "ultima_observacion": "Último registro de una especie.",
+    "observaciones": "Sin especie concreta. Recuento por especie o, con fechas=true, días recientes con datos.",
+    "condiciones": "Hábitat y meteo recientes sin Predictor. Por defecto todas en temporada.",
 }
 
 
 def field_tool(name):
-    result = local.tool(name, READS[name] + " Solo filtros explícitos. Copia nombres literales.")
+    result = local.tool(name, READS[name])
     schema = result["function"]["parameters"]
     props = schema["properties"]
     props.update(municipio={"type": "string"}, radio_km={"type": "integer"})
@@ -35,11 +34,9 @@ def field_tool(name):
 
 def map_records_tool(name="mostrar_registros"):
     findings = name == "zonas_hallazgos"
-    description = ("Zonas donde se ha encontrado o recogido una especie en el pasado. "
-                   "Usa desde_punto=true si piden cercanía respecto a su ubicación, sin municipio. "
-                   if findings else "Fichas en el mapa de una especie, con mes y año opcionales. ")
-    tool = local.tool(name, description + "Copia la especie y el mes literales. "
-                      "Solo año y radio explícitos. Omite campos ausentes.")
+    description = ("Zonas con hallazgos pasados de una especie." if findings else
+                   "Listar observaciones de una especie en el mapa.")
+    tool = local.tool(name, description)
     schema = tool["function"]["parameters"]
     schema["properties"] = dict(especie={"type":"string"}, mes={"type":"string"}, anio={"type":"integer"},
                                 municipio={"type":"string"}, radio_km={"type":"integer"})
@@ -49,32 +46,59 @@ def map_records_tool(name="mostrar_registros"):
     return tool
 
 
+def grouped_tool(name, actions):
+    """Send shared fields once. Each action still validates its own arguments."""
+    functions = [item["function"] for item in actions]
+    descriptions = " ".join(f'{f["name"]}: {f["description"]}' for f in functions)
+    group = local.tool(name, descriptions)
+    schema = group["function"]["parameters"]
+    schema["required"] = ["accion"]
+    props = schema["properties"]
+    props["accion"] = {"type":"string", "enum":[f["name"] for f in functions]}
+    for f in functions:
+        for key, spec in f["parameters"]["properties"].items():
+            if key in props and props[key] != spec:
+                raise ValueError(f"Incompatible field {key}")
+            props[key] = spec
+    return group
+
+
 def field_tools():
-    from copy import deepcopy
-    tools = deepcopy(local.TOOLS)
-    search = next(t["function"] for t in tools if t["function"]["name"] == "buscar")
-    search["description"] = "Previsión del Predictor. Copia día, especie, salida (municipio) y radio con unidad si se indican."
-    search["parameters"]["properties"]["todas"] = {
-        "type":"boolean", "description":"true para consultar el Predictor sin restringir la especie."}
-    pagination = local.tool("paginar", "Solo con una lista abierta. Avanzar o retroceder cinco observaciones sin cambiar filtros.")
+    search = local.tool("buscar", "Previsión del Predictor. Salida es municipio, radio incluye unidad.")
+    search["function"]["parameters"]["properties"]["todas"] = {
+        "type":"boolean", "description":"Previsión para todas las especies."}
+    clarify = local.tool("aclarar", "Pregunta solo si hay ambigüedad.")
+    clarify["function"]["parameters"]["properties"]["pregunta"] = {"type":"string"}
+    pagination = local.tool("paginar", "Solo con una lista abierta. Avanzar o retroceder cinco observaciones.")
     schema = pagination["function"]["parameters"]
     schema["properties"]["direccion"] = {"type":"string", "enum":["siguiente", "anterior"]}
     schema["required"] = ["direccion"]
-    tools = [map_records_tool(), map_records_tool("zonas_hallazgos")] + [field_tool(k) for k in READS] + tools + [pagination]
-    for tool in tools:
-        props = tool["function"]["parameters"]["properties"]
-        if "especie" in props:
-            props["especie"]["description"] = (
-                "Fragmento exacto de la pregunta, incluso con faltas de dictado. "
-                "El catálogo se consulta después. No traduzcas ni corrijas el nombre.")
-    return tools
+    reads = [map_records_tool(), map_records_tool("zonas_hallazgos")] + [field_tool(k) for k in READS]
+    controls = [t for t in local.TOOLS if t["function"]["name"] not in ("buscar","aclarar")]
+    return [grouped_tool("consultar", reads), search, grouped_tool("mapa", controls), pagination, clarify]
 
 
 FIELD_TOOLS = field_tools()
-PROMPT = """Eres el asistente de Rainmapper. Interpreta la petición en su idioma y elige una herramienta de lectura o del mapa.
-Conserva solo filtros explícitos. Respeta los nombres dictados para que Rainmapper los compruebe en su catálogo.
-Municipio y radio van juntos. Si el origen es el punto del usuario, usa desde_punto en lugar de municipio.
-Pide aclaración ante ambigüedad, negación, escritura o una petición fuera de alcance.
+ACTIONS = {f["name"]: f["parameters"]["properties"]["accion"]["enum"]
+           for item in FIELD_TOOLS if "accion" in (f := item["function"])["parameters"]["properties"]}
+
+
+def unpack_action(call):
+    function = call["function"]
+    actions = ACTIONS.get(function["name"])
+    if actions is None:
+        return call
+    args = json.loads(function["arguments"], object_pairs_hook=local.unique)
+    if not isinstance(args, dict) or args.get("accion") not in actions:
+        raise ValueError("unexpected action")
+    name = args.pop("accion")
+    return dict(call, function=dict(function, name=name, arguments=json.dumps(args)))
+
+
+PROMPT = """Eres el asistente de Rainmapper. Elige una herramienta por el sentido de la petición.
+Copia especie, mes y lugar literalmente, incluso con faltas. El catálogo se comprueba después. Omite datos ausentes.
+Con especie usa mostrar_registros para listar, sin especie usa observaciones. Incluye municipio aunque falte radio_km, el mapa preguntará la distancia. Usa desde_punto para la ubicación del usuario.
+Si sigue habiendo ambigüedad, usa aclarar con una pregunta breve en su idioma sobre lo imprescindible. Nunca pidas credenciales ni coordenadas. Para negación, escritura o temas ajenos usa aclarar sin pregunta.
 Tras la lectura responde en dos frases cortas, sin listas, con los nombres y cifras que aportan los datos.
 Las observaciones pueden incluir ausencias. No prueban visitas individuales. Favorable es una valoración
 de abundancia para recolectar. Usa fechas AAAA-MM-DD. Una predicción no confirma presencia.
@@ -150,10 +174,9 @@ def filters(name, args, text):
                 raise ValueError
         elif type(value) is not int:
             raise ValueError
-    if (name == "observaciones" and args.get("desde_punto") and "radio_km" not in args or
-            args.get("desde_punto") and "municipio" in args or
-            not args.get("desde_punto") and ("municipio" in args) != ("radio_km" in args)
-            or not 1 <= args.get("radio_km", 1) <= 200):
+    if (args.get("desde_punto") and "municipio" in args or
+            args.get("desde_punto") is False and "radio_km" in args and "municipio" not in args or
+            not 1 <= args.get("radio_km", 1) <= 200):
         raise ValueError
     if local.KM.findall(s) != ([str(args["radio_km"])] if "radio_km" in args else []):
         raise ValueError
@@ -167,7 +190,8 @@ def filters(name, args, text):
                 sorted(numbers) != sorted(str(args[k]) for k in ("anio", "radio_km") if k in args)):
             raise ValueError
         return name, args
-    if not args.get("desde_punto") and "municipio" not in args and re.search(r"\b(?:cerca|alrededor|desde|km|en (?!temporada|\d{4}\b|los ultimos))", s):
+    if (not args.get("desde_punto") and "municipio" not in args and "radio_km" not in args and
+            re.search(r"\b(?:cerca|alrededor|desde|km|en (?!temporada|\d{4}\b|los ultimos))", s)):
         raise ValueError
     periods = re.findall(r"(?<![\w.,+-])(\d+)\s*dias?\b", s)
     if not periods and re.search(r"\bdias?\b", s.replace("dias con lluvia", "")):
@@ -188,6 +212,17 @@ def filters(name, args, text):
     return name, args
 
 
+def clarification(args):
+    # A missing distance is a preference. Never invent one or search everywhere.
+    place = args.get("municipio")
+    if place and "radio_km" not in args:
+        return {"tool":"aclarar", "args":{"motivo":"radio", "municipio":place}}
+    if args.get("desde_punto") and "radio_km" not in args:
+        return {"tool":"aclarar", "args":{"motivo":"radio"}}
+    if "radio_km" in args and not (place or args.get("desde_punto")):
+        return {"tool":"aclarar", "args":{"motivo":"centro"}}
+
+
 MONTHS = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
 
 
@@ -199,13 +234,13 @@ def project(name, data):
     if data["ok"] is not True:
         return "No he podido verificar la consulta. Revisa la especie, el municipio y el radio."
     scope = (f"{data['centro']} · {data.get('radio_km', data.get('radio_km_linea_recta'))} km en línea recta"
-             if "centro" in data else "Sin filtro geográfico")
+             if "centro" in data else "Todas las zonas")
     if "anio_filtrado" in data:
         scope += f" · {data['anio_filtrado']}"
     if name == "historial":
         prefix = f"{data['especie']} · {scope}. "
         if not data["registros"]:
-            return prefix + "Sin observaciones con posición para esos filtros."
+            return prefix + "No hay observaciones con ubicación para esta búsqueda."
         if "desglose_mensual" not in data:
             return prefix + "Esta versión no separa las presencias y ausencias por mes."
         series = " · ".join(f"{month} {row['presencias']}/{row['ausencias']}" for month, row in by_month(data).items())
@@ -218,7 +253,7 @@ def project(name, data):
         last = data["ultima_observacion"]
         prefix = f"{data['especie']} · {scope}. "
         if last is None:
-            return prefix + "Sin observaciones con posición para esos filtros."
+            return prefix + "No hay observaciones con ubicación para esta búsqueda."
         outcome = last.get("resultado", "sin clasificar")
         rating = ("favorable" if last["favorable"] else "desfavorable") if "favorable" in last else "sin valorar"
         return (prefix + f"Última observación con posición el {last['fecha']} · {outcome}. "
@@ -355,8 +390,18 @@ def interpret(data, *, timings=None, progress=None, reader=None):
         messages[1]["content"] = text
     if page:
         messages[1]["content"] = f"Lista de observaciones abierta, página {page}, cinco por página. " + messages[1]["content"]
-    raw = local.generate(messages, FIELD_TOOLS, timings=timings)
+    original = local.generate(messages, FIELD_TOOLS, timings=timings)
+    raw = unpack_action(original)
     name = raw["function"]["name"]
+    if name == "aclarar" and raw["type"] == "function":
+        args = json.loads(raw["function"]["arguments"], object_pairs_hook=local.unique)
+        if isinstance(args, dict) and "pregunta" in args:
+            question = args.pop("pregunta")
+            if (args == {"motivo":"ambiguo"} and isinstance(question, str)
+                    and 1 <= len(question.strip()) <= 180 and question.strip().endswith("?")
+                    and not re.search(r"[<>\x00-\x1f]|https?://", question, re.I)):
+                return {"tool":"aclarar","args":dict(args,pregunta=question.strip())}
+            raw = dict(raw, function=dict(raw["function"],arguments=json.dumps(args)))
     if name == "paginar":
         args = json.loads(raw["function"]["arguments"], object_pairs_hook=local.unique)
         if (not page or raw["type"] != "function" or
@@ -374,22 +419,24 @@ def interpret(data, *, timings=None, progress=None, reader=None):
             if all_species and plan["tool"] == "buscar":
                 plan["args"]["todas"] = True
             return plan
-    if name in ("mostrar_registros", "zonas_hallazgos"):
-        try:
-            if raw["type"] != "function" or data["phase"] != "start":
-                raise ValueError
-            args = json.loads(raw["function"]["arguments"], object_pairs_hook=local.unique)
-            name, args = filters(name, args, text)
-            # Only propose filters. The signed-in map handles the actual read.
-            return {"tool": name, "args": args}
-        except (TypeError, ValueError, KeyError):
-            return {"tool": "aclarar", "args": {"motivo": "filtros"}}
-    if name not in READS:
+    mapping = name in ("mostrar_registros", "zonas_hallazgos")
+    if not mapping and name not in READS:
         return local.validate(raw, text, demo=False)
     if data["phase"] != "start" or data["lang"] != "es" or raw["type"] != "function":
         raise ValueError
-    args = json.loads(raw["function"]["arguments"], object_pairs_hook=local.unique)
-    name, args = filters(name, args, text)
+    try:
+        args = json.loads(raw["function"]["arguments"], object_pairs_hook=local.unique)
+        name, args = filters(name, args, text)
+    except (TypeError, ValueError, KeyError):
+        if not mapping:
+            raise
+        return {"tool": "aclarar", "args": {"motivo": "filtros"}}
+    if name == "zonas_hallazgos" and args.get("desde_punto"):
+        return {"tool": name, "args": args}
+    if followup := clarification(args):
+        return followup
+    if mapping:
+        return {"tool": name, "args": args}
     read_name = "registros" if name == "historial" else name
     if reader is not None:
         result = reader(read_name, args)
@@ -423,7 +470,7 @@ def interpret(data, *, timings=None, progress=None, reader=None):
         progress(message)
     try:
         stats = {} if timings is not None else None
-        plan["args"]["analisis"] = explain(messages, raw, name, result, stats, focus=focus, alternative=alternative)
+        plan["args"]["analisis"] = explain(messages, original, name, result, stats, focus=focus, alternative=alternative)
         if timings is not None:
             timings["explanation"] = stats
     except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):

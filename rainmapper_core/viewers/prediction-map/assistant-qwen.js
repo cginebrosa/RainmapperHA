@@ -58,6 +58,17 @@ function resolveDay(value, today) {
 const ambiguous = {error:'unclear'};
 const nearby = /\b(cerca de mi|cercanas? a mi|a mi alrededor|aqui|prop meu|meva ubicacio|near me|mi ubicacion|mi posicion|este punto|punto marcado|gps|my location)\b/;
 const kmUnit = /\b(?:kilometros?|quilometres?|kilomet(?:er|re)s?)\b|km\b/;
+// Keep only the pending user request. No generated prose or map data goes back to Qwen.
+export function completeQuestion(pending, answer) {
+  if (!pending) return answer;
+  const numeric = pending.radius && /^\d+$/.test(words(answer));
+  const reply = numeric ? words(answer)+' km' : answer;
+  return pending.input+' — '+reply;
+}
+
+function askDistance(place) {
+  return {question:'¿Hasta cuántos kilómetros de '+(place || 'tu ubicación')+' quieres buscar?',radius:true};
+}
 const named = (value, names) => names.find(name => words(name) === words(value));
 function search(args, state, today, text) {
   const next = {...state,searching:true};
@@ -104,8 +115,10 @@ function search(args, state, today, text) {
 // Never pass it through the demo's sample species, origins or distances.
 function forecastSearch(args, today, text) {
   const {especie,dia,radio,salida,destino,todas} = args;
-  if (destino || nearby.test(text) || !!radio !== !!salida || (!radio && kmUnit.test(text)))
+  if (destino || nearby.test(text) || (!radio && kmUnit.test(text)))
     return {error:'forecastArea'};
+  if (salida && !radio && text.includes(words(salida))) return askDistance(salida);
+  if (!!radio !== !!salida) return {error:'forecastArea'};
   if (todas ? especie : !especie || !text.includes(words(especie))) return {error:'forecastSpecies'};
   const date = dia && resolveDay(dia,today);
   if (!date || !text.includes(words(dia))) return {error:'whichDay'};
@@ -175,6 +188,17 @@ export function resolve(plan, input, state, today, field = false) {
         args.texto.length > 1100 || (!field && state.origin) || state.searching) return ambiguous;
     return {evidence:args.texto,...(args.analisis ? {analysis:args.analisis} : {}),
       ...(args.consulta ? {scope:args.consulta} : {}),...(recordScope ? {recordScope} : {})};
+  }
+  if (tool === 'aclarar' && field) {
+    if (args.motivo === 'radio' && !kmUnit.test(text) &&
+        (keys.length === 1 || (keys.length === 2 && typeof args.municipio === 'string' &&
+         args.municipio.length <= 64 && words(args.municipio) && text.includes(words(args.municipio)))))
+      return askDistance(args.municipio);
+    if (args.motivo === 'centro' && keys.length === 1)
+      return {question:'¿Desde qué municipio quieres medir la distancia?'};
+    if (args.motivo === 'ambiguo' && keys.length === 2 && typeof args.pregunta === 'string' &&
+        args.pregunta.length <= 180 && args.pregunta.endsWith('?') && !/[<>\x00-\x1f]|https?:\/\//i.test(args.pregunta))
+      return {question:args.pregunta};
   }
   if (tool === 'aclarar') return {error:args.motivo === 'filtros' ? 'whichFilters' : args.motivo === 'fuera' ? 'scope' :
     args.motivo === 'ubicacion' ? 'choose' : 'unclear'};
