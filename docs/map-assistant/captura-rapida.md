@@ -1,13 +1,13 @@
 # Registrar un hallazgo en el monte
 
-La [primera versión y sus límites](../reports/release-ha-0.2.350-2027-01-01.md) están documentados por separado. Lo que sigue describe el objetivo de campo.
+La [primera versión](../reports/release-ha-0.2.350-2027-01-01.md) y los [cambios de la 351](../reports/release-ha-0.2.351-2027-01-01.md) están documentados por separado. Lo que sigue describe el objetivo de campo.
 
 **Propuesta.** Debe funcionar desde el mapa aunque el Mac esté apagado, sin abrir el chat y sin conocimientos de GIS. Objetivo de 10 segundos para una observación habitual con GPS disponible. La prueba de aceptación requiere que los dos compañeros consigan guardarla sin ayuda en menos de un minuto cada uno.
 
 ## Una pantalla, un botón para guardar
 
 1. Tocar **Añadir observación**. Abrir la ficha sin esperar al mapa base, al GIS ni a la red.
-2. Elegir **Especie** entre las recientes o buscar por nombre común. Marcar **Abundancia** con botones grandes, etiquetas del catálogo y una opción explícita para ausencia. No preseleccionar una respuesta.
+2. Elegir **Especie** en la lista de especies registradas, con las recientes primero. Marcar **Abundancia** con botones grandes, etiquetas del catálogo y una opción explícita para ausencia. No preseleccionar una respuesta.
 3. Revisar la línea de lugar y fecha. Para un registro en el momento, usar la hora y el GPS del dispositivo, con indicación de precisión. Permitir **Cambiar punto** y **Cambiar fecha**. Si falta ubicación, ofrecer marcar el punto o conservar un borrador incompleto.
 4. Tocar **Guardar** una vez. Mostrar **Guardada en este dispositivo · Pendiente de envío** o **Recibida en Rainmapper** solo tras confirmar la escritura correspondiente. Dejar visible el número de pendientes y permitir abrirlos.
 
@@ -27,6 +27,12 @@ En una foto antigua proponer la fecha de captura y las coordenadas EXIF, indican
 Proponer permisos independientes, desactivados de partida, para **registrar observaciones propias**, **adjuntar fotos** y **revisar capturas**. El primero permite consultar el estado de los envíos propios. Ver otros registros y administrar catálogos siguen siendo capacidades separadas. Comprobar usuario y permisos en el servidor al sincronizar y al revisar.
 
 Aceptar una ficha válida sin área conocida. Enriquecer en lotes acotados con área, altitud y GIS tras la recepción. Si no hay área, hay varias posibles o faltan datos, marcar **Pendiente de revisión** sin pedir al usuario que resuelva la cartografía. Guardar la procedencia de los datos y respetar los cambios del revisor. Separar recepción, revisión e incorporación al Predictor.
+
+## Privacidad de la consulta personal propuesta
+
+En la 351 el registro no incluye consulta personal. Para **Mis observaciones**, la propuesta es usar el permiso de registro y limitar en el servidor cada listado, recuento, punto, ficha y foto a la cuenta autora. El nombre visible del observador se puede editar. Comprobar la autoría antes de devolver datos.
+
+El registro debe mantener privadas las áreas y microáreas incluso cuando la revisión haya asignado una. Omitir nombres, identificadores, geometrías, enlaces y datos derivados que permitan reconocerlas. Mostrar únicamente el punto propio y los datos del hallazgo. Conservar separado el acceso al mapa general.
 
 ## Prueba de campo
 

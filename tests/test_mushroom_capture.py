@@ -18,7 +18,7 @@ class CaptureTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = root = Path(tmp.name)
         env = patch.dict(os.environ, RAINMAPPER_MUSHROOM_DATA_DIR=str(root / 'data'),
-                         RAINMAPPER_MUSHROOM_OBSERVATION_PHOTOS_DIR=str(root / 'photos'))
+                         RAINMAPPER_MUSHROOM_OBSERVATION_PHOTOS_DIR=str(root / 'data/media/observation-photos'))
         env.start()
         self.addCleanup(env.stop)
         self.web = web = load_web_server_module()
@@ -79,8 +79,51 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(self.request()[0],403)
         self.assertEqual(self.rows(),[])
 
+    def test_site_and_precision_without_accepting_gis(self):
+        path = self.store.data_dir / "mushroom_known_sites.json"
+        site = {"area_id":"place", "micro_area_id":"patch", "name":"Patch",
+                "geometry":{"type":"Polygon","coordinates":[[[1,41],[2,41],[2,43],[1,43],[1,41]]]},
+                "ecology":{"host_ids":["host_pinus_pinea"]}}
+        path.write_text(json.dumps({"areas":[{"area_id":"place","name":"Place"}],"micro_areas":[site]}))
+        for i, (source, accuracy) in enumerate([("photo_exif",12.59),("device_gps",5.2),("manual_decimal",None)]):
+            status, receipt = self.request(id=str(i)*32, source=source, accuracy=accuracy)
+            self.assertEqual(status,201)
+            self.assertNotIn("micro_area_id",receipt)
+            row = self.rows()[-1]
+            self.assertEqual(row["micro_area_id"],"patch")
+            self.assertEqual(row["location"]["precision_m"],accuracy)
+            self.assertEqual(row["site_context"],{})
+            self.assertEqual((row["validation_status"],row["calibration_use"]),("draft","review"))
+            if accuracy:
+                self.assertEqual(row["location"]["precision_origin"],"declared")
+                self.assertEqual(self.web.mushroom_profiles_ui.mushroom_gbif_ui.precision_help(row, str),
+                                 "ui.uncertainty_"+source)
+        path.write_text("invalid")
+        self.assertEqual(self.request()[0],201)
+        self.assertIsNone(self.rows()[-1]["micro_area_id"])
+
+    def test_altitude_follows_selected_point(self):
+        for bad in [None,True,"150",9001,-501,float("nan")]:
+            self.assertEqual(self.request(altitude=bad)[0],400)
+        self.assertEqual(self.request(source='manual_decimal',altitude=42)[0],400)
+        with patch("rainmapper_core.mushroom_gis_lab.sample_dem") as dem:
+            self.assertEqual(self.request(altitude=0)[0],201)
+            self.assertEqual(self.request(id='b'*32,source='photo_exif',altitude=-12)[0],201)
+            dem.assert_not_called()
+            dem.return_value = dict(status='ok',elevation_m=174.94)
+            self.assertEqual(self.request(id='c'*32,source='manual_decimal')[0],201)
+            dem.assert_called_once_with(1.6,42,None)
+            dem.side_effect = OSError
+            self.assertEqual(self.request(id='d'*32)[0],201)
+        gps, photo, terrain, missing = self.rows()
+        self.assertEqual(gps['altitude']['meters'],0)
+        self.assertEqual(gps['metadata']['altitude_source'],'device_gps')
+        self.assertEqual((photo['altitude']['meters'],photo['altitude']['source']),(-12,'photo_exif'))
+        self.assertEqual((terrain['altitude']['meters'],terrain['altitude']['source']),(175,'dem'))
+        self.assertNotIn('altitude',missing)
+
     def test_receipt_identity_replay_and_media(self):
-        params = dict(image=self.image, source='photo_exif',dateSource='photo_exif',accuracy=None)
+        params = dict(image=self.image, source='photo_exif',dateSource='photo_exif',accuracy=None,altitude=862)
         status, receipt = self.request(**params)
         self.assertEqual(status,201,receipt)
         self.assertEqual(self.request(**params),(200,receipt))
@@ -98,9 +141,14 @@ class CaptureTest(unittest.TestCase):
         self.assertTrue(detail['pending_validation'])
         self.assertTrue(detail['has_photo'])
         self.assertIsNone(detail['uncertainty']['meters'])
-        path, = (self.root/'photos').rglob('*.jpg')
+        path, = self.root.rglob('*.jpg')
         self.assertNotIn(b'private',path.read_bytes())
         self.assertEqual(path.name,row['media'][0]['stored_filename'])
+        modal = self.web.mushroom_profiles_ui.render_observation_photo_modal(row,row['media'][0],0)
+        self.assertIn('Copia del mapa',modal)
+        self.assertIn('Esta copia no contiene',modal)
+        self.assertIn('Coordenadas de la ficha (foto)',modal)
+        self.assertNotIn('Archivo original',modal)
         self.create('other','',True,False)
         self.assertEqual(self.request(image=self.image)[0],403)
         self.assertEqual(self.request(level='absent')[0],201)

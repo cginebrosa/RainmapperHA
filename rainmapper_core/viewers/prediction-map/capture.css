@@ -25,12 +25,13 @@
 .field-head #field-close {font-size:26px; background:transparent; color:white; border:0; width:44px}
 .field-sheet #field-user {color:#b4e3d6; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .field-sheet label {display:block; font-size:14px; font-weight:700; margin:12px 0 6px}
-.field-sheet input {font:inherit; min-width:0; padding:10px; width:100%; min-height:44px; border:1px solid #aec5bf; border-radius:11px; background:white; color:var(--ink)}
+.field-sheet input, .field-sheet select {font:inherit; min-width:0; padding:10px; width:100%; min-height:44px; border:1px solid #aec5bf; border-radius:11px; background:white; color:var(--ink)}
 .field-sheet small {display:block; font-size:13px; color:#45645e; margin-top:6px}
-.field-sheet small:empty, #field-options:empty {display:none}
+.field-sheet small:empty {display:none}
 .field-sheet #field-error, .field-sheet #field-notice, .field-sheet #field-offline {color:#874218; font-weight:600}
-#field-options {overflow:auto; max-height:132px; margin-top:4px; font-size:14px; color:#40605c}
-#field-options button, #field-rows button {display:block; width:100%; text-align:left; color:var(--accent); margin:0; border:none; border-bottom:1px solid var(--line); border-radius:0}
+#field-species {display:block; cursor:pointer; font-size:16px; text-overflow:ellipsis}
+#field-species:invalid {color:#45645e}
+#field-rows button {display:block; width:100%; text-align:left; color:var(--accent); margin:0; border:none; border-bottom:1px solid var(--line); border-radius:0}
 #field-levels {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px}
 #field-levels button {padding:5px 3px}
 #field-levels [data-level=absent] {grid-column:1 / -1}
@@ -40,6 +41,12 @@
 #field-day {width:168px}
 #field-photo-day {min-height:36px; width:100%; margin-top:4px}
 #field-preview {object-fit:cover; width:48px; height:48px; border-radius:9px}
+#field-drop {display:none}
+@media (any-pointer:fine) {
+  #field-drop {display:block; text-align:center; padding:8px; border:1px dashed #91b6ab; border-radius:10px}
+}
+.field-sheet.field-drag {outline:3px solid var(--accent); outline-offset:-3px}
+.field-drag #field-drop {display:block; background:#d5f3e7; color:var(--accent)}
 .field-sheet button[aria-pressed=true], #capture-launch, .field-sheet .field-primary, #field-picker button:last-child {
   background:var(--accent); color:#fff;
 }

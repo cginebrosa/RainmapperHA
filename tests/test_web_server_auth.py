@@ -7387,6 +7387,36 @@ class AuthDeviceLimitTests(unittest.TestCase):
         self.assertEqual("?section=observations&id=boletus_pinophilus#new-observation", redirect)
         self.assertIn("Coordinates are required", self.web_server.RUN_STATE["mushroom_profiles_flash"])
 
+    def test_archived_observation_preview_follows_archive_order_and_preserves_ids(self) -> None:
+        ui = self.web_server.mushroom_profiles_ui
+        oid = "obs_map_" + "abcd1234" * 4
+        first = {
+            "observation_id": "obs_20261007_0003", "species_id": "amanita_caesarea",
+            "observed_at": "2026-10-07", "media": [{"kind": "video", "url": "./observation-media?path=a.mp4"}],
+        }
+        last = {
+            "observation_id": oid, "species_id": "amanita_caesarea", "observed_at": "2022-10-01",
+            "micro_area_id": "test", "observer": {"name": "A <B>"},
+            "location": {"lat": 41.12345, "lon": 2.67891}, "flush_abundance": "normal",
+            "media": [{"kind": "photo", "path": "b.jpg", "url": "./observation-media?path=b.jpg"}],
+        }
+        payload = {"observations": [first, last, {"species_id": "other", "observation_id": "hidden"}]}
+        panel = ui.render_archived_observations_panel(
+            payload, {"amanita_caesarea": "Amanita caesarea"}, "amanita_caesarea",
+            site_names={"test": ("Area", "Site")},
+        )
+        recent, older = panel.split('<div class="archived-species-row">')[1:]
+        self.assertIn(ui.ui_label("ui.last_archived_observation"), recent)
+        self.assertNotIn(ui.ui_label("ui.last_archived_observation"), older)
+        self.assertIn("…abcd1234", recent)
+        self.assertNotIn("hidden", panel.replace('type="hidden"', ''))
+        self.assertIn("a.mp4&amp;poster=1", older)
+        self.assertIn('href="./observation-media-viewer?path=b.jpg"', recent)
+        self.assertEqual(2, recent.count("Amanita caesarea · 01/10/2022</strong>"))
+        self.assertEqual(2, recent.count("Area · Site (41.12345, 2.67891) · normal · A &lt;B&gt;"))
+        self.assertEqual(2, recent.count(f'name="observation_id" value="{oid}"'))
+        self.assertIn(f'name="delete_confirm_id" value="{oid}"', recent)
+
     def test_mushroom_observations_archive_restore_and_delete(self) -> None:
         data_dir = Path(self.temp_dir.name)
         old_defaults = os.environ.get("RAINMAPPER_MUSHROOM_DEFAULTS_DIR")

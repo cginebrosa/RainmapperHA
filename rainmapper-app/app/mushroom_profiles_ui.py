@@ -1924,6 +1924,16 @@ def render_observation_photo_modal(
             f'<a class="button-link compact-button" href="#{html.escape(observation_photo_modal_id(observation_id, next_media, next_index), quote=True)}">→</a>'
         )
     rows = observation_photo_exif_rows(media)
+    if media.get("variant") == "display" and str(media.get("stored_filename", "")).startswith("obs_map_"):
+        rows = [("Copia del mapa" if key == "Archivo original" else key, value) for key, value in rows]
+        if media.get("exif_preserved") is False:
+            rows = [(key, "Esta copia no contiene los EXIF del original." if (key, value) == ("EXIF", "Sin metadatos EXIF")
+                     else value) for key, value in rows]
+            if (row.get("metadata") or {}).get("date_source") == "photo_exif":
+                rows.append(("Fecha de la ficha (foto)", str(row.get("observed_at", ""))))
+            location = row.get("location") or {}
+            if location.get("source") == "photo_exif":
+                rows.append(("Coordenadas de la ficha (foto)", f"{location.get('lat')}, {location.get('lon')}"))
     exif_rows = "".join(
         f"<tr><th>{html.escape(key)}</th><td>{html.escape(value)}</td></tr>"
         for key, value in rows
@@ -5464,8 +5474,9 @@ def render_observation_form_modal(
               <div class="admin-field"><label>{html.escape(ui_label("species_id"))}</label><select name="observation_species_id" required>{species_select_options(profiles, current_species_id)}</select></div>
               <div class="admin-field compact observation-record-date"><label>{html.escape(ui_label("ui.date_short"))}</label><input name="observed_at" type="date" value="{html.escape(str(row.get("observed_at", "")), quote=True)}" onchange="this.blur()" required></div>
               <div class="admin-field observation-record-flush"><label>{html.escape(ui_label("ui.flush_short"))}</label><select name="flush_abundance" required>{catalog_select_options(catalogs, "observation_flush_abundance", str(row.get("flush_abundance", "") or "normal"))}</select></div>
-              <div class="admin-field compact"><label>{html.escape(ui_label("source_quality"))}</label><input name="source_quality" type="number" min="0" max="1" step="0.05" value="{html.escape(str(row.get("source_quality", 0.75)), quote=True)}" required></div>
+              <div class="admin-field compact"><label>{html.escape(ui_label("source_quality"))}</label><input name="source_quality" type="number" min="0" max="1" step="0.05" value="{html.escape(str(row.get("source_quality", 0.75)), quote=True)}" aria-describedby="{html.escape(modal_id, quote=True)}-quality" required></div>
             </div>
+            <small id="{html.escape(modal_id, quote=True)}-quality">{html.escape(ui_label("ui.observation_source_quality_help"))}</small>
           </section>
           <section class="observation-field-group observation-location-group">
             <h3><span class="observation-section-icon">⌖</span>{html.escape(ui_label("ui.observation_group_location"))}</h3>
@@ -5929,11 +5940,32 @@ def render_observation_photo_modals(rows: list[dict[str, object]]) -> str:
     return "".join(modals)
 
 
+def archived_observation_thumbnail(row: dict[str, object], title: str) -> str:
+    """Show one lazy preview without rendering the editor or embedding media."""
+    for _, media in observation_photo_media(row):
+        url = str(media["url"])
+        if not url.startswith("./observation-media?"):
+            continue
+        is_video = media["kind"] == "video"
+        preview = url + "&poster=1" if is_video else url
+        target = url
+        if not is_video and media.get("path"):
+            target = "./observation-media-viewer?" + urlencode({"path": media["path"]})
+        return (
+            f'<a class="observation-photo-link" target="_blank" rel="noopener" href="{html.escape(target)}">'
+            f'<img loading="lazy" decoding="async" src="{html.escape(preview)}" alt="{html.escape(title)}"></a>'
+        )
+    return ""
+
+
 def render_archived_observations_panel(
     archived_payload: dict[str, object] | None,
     species_labels: dict[str, str],
     selected_species_id: str,
     filters: dict[str, str] | None = None,
+    *,
+    site_names: dict[str, tuple[str, str]] | None = None,
+    catalogs: dict[str, object] | None = None,
 ) -> str:
     """Render archived observation restore/delete controls."""
     archived = observations_from_payload(archived_payload)
@@ -5948,14 +5980,38 @@ def render_archived_observations_panel(
     if not archived:
         return f'<details id="archived-observations" class="profile-section-card"{open_attr}><summary><strong>{html.escape(ui_label("ui.archived_observations"))}</strong></summary><p class="meta">{html.escape(ui_label("ui.no_archived_observations"))}</p></details>'
     rows = []
-    for row in sorted(archived, key=lambda item: str(item.get("observed_at", "")), reverse=True):
+    sites = site_names if site_names is not None else known_site_names_by_micro_area()
+    levels = catalog_label_map(catalogs or {}, "observation_flush_abundance")
+    # Archive writes append, even when the sighting itself is years old.
+    for index, row in enumerate(reversed(archived)):
         observation_id = str(row.get("observation_id", ""))
         species_id = str(row.get("species_id", ""))
+        title = f'{species_labels.get(species_id, species_id)} · {format_observation_date(row.get("observed_at"))}'
+        names = sites.get(str(row.get("micro_area_id") or ""), ())
+        location = observation_location(row)
+        place = " · ".join(dict.fromkeys(name for name in names if name))
+        if location:
+            place = f"{place} ({location[0]:.5f}, {location[1]:.5f})" if place else f"{location[0]:.5f}, {location[1]:.5f}"
+        observer = row.get("observer")
+        author = str(observer.get("name") or "") if isinstance(observer, dict) else ""
+        level = str(row.get("flush_abundance") or "")
+        details = " · ".join(part for part in (place, levels.get(level, level), author) if part)
+        latest = observation_badge(ui_label("ui.last_archived_observation"), "ok") if index == 0 else ""
+        from_map = observation_id.startswith("obs_map_")
+        origin = observation_badge(ui_label("ui.evidence_map")) if from_map else ""
+        summary = (
+            f'<strong>{html.escape(title)}</strong> {origin} {latest}'
+            f'<span class="meta">{html.escape(details)}</span>'
+        )
+        thumbnail = archived_observation_thumbnail(row, title)
+        short_id = "…" + observation_id[-8:] if from_map else observation_id
+        safe_id = html.escape(observation_id)
         context_inputs = observation_context_inputs(filters, selected_species_id=selected_species_id, archive_open=True)
         delete_modal_id = f"delete-archived-obs-{observation_id}"
         rows.append(
             '<div class="archived-species-row">'
-            f'<div><strong>{html.escape(observation_id)}</strong><br><span class="meta">{html.escape(str(row.get("observed_at", "-")))} · {html.escape(species_labels.get(species_id, species_id))}</span></div>'
+            f'<div class="archived-observation-preview">{thumbnail}<div>{summary}'
+            f'<small class="meta" title="{safe_id}">ID {html.escape(short_id)}</small></div></div>'
             '<div class="archived-species-actions">'
             '<form method="post" action="">'
             '<input type="hidden" name="profile_action" value="restore_observation">'
@@ -5970,7 +6026,8 @@ def render_archived_observations_panel(
             '<section class="modal-card">'
             f'<h2>{html.escape(ui_label("ui.delete_permanently_observation_title"))}</h2>'
             f'<p>{html.escape(ui_label("ui.delete_permanently_observation_body"))}</p>'
-            f'<p><strong>{html.escape(observation_id)}</strong></p>'
+            f'<div class="archived-observation-preview">{thumbnail}<div>{summary}'
+            f'<small class="meta">ID {safe_id}</small></div></div>'
             '<form method="post" action="">'
             '<input type="hidden" name="profile_action" value="delete_archived_observation">'
             f'{context_inputs}'
@@ -6433,7 +6490,7 @@ def render_observations_section(
         <a class="button-link" href="#import-observation-exif">{html.escape(ui_label("ui.import_exif_images"))}</a>
         <a class="button-link" href="{html.escape(calibration_href, quote=True)}">{html.escape(ui_label("ui.open_calibration"))}</a>
       </div>
-      {render_archived_observations_panel(archived_observations_payload, species_labels, selected_species_id, filters)}
+      {render_archived_observations_panel(archived_observations_payload, species_labels, selected_species_id, filters, site_names=site_names, catalogs=catalogs)}
       {render_observation_create_form(profiles, catalogs, selected_species_id, form_message, filters)}
       {render_observation_exif_import_form(profiles, catalogs, selected_species_id, filters)}
       {render_observation_duplicate_form(rows, profiles, catalogs, selected_species_id, filters)}

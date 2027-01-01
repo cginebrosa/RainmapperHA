@@ -7,8 +7,12 @@ function photoWithLocation() {
 from PIL import Image, TiffImagePlugin
 from sys import stdout
 info = Image.Exif()
+info[271] = 'Test camera'
+info[274] = 6
 info[34853] = {1:'N',2:tuple(TiffImagePlugin.IFDRational(i) for i in [42,15,0]),
-               3:'W',4:tuple(TiffImagePlugin.IFDRational(i) for i in [1,30,0])}
+               3:'W',4:tuple(TiffImagePlugin.IFDRational(i) for i in [1,30,0]),
+               5:bytes([0]),6:TiffImagePlugin.IFDRational(2451,2),
+               31:TiffImagePlugin.IFDRational(125882,10000)}
 info[306] = '2024:09:10 12:00:00'
 Image.new('RGB',(16,12)).save(stdout.buffer,'JPEG',exif=info)
 `]).toString('base64');
@@ -21,15 +25,27 @@ export async function checkCapture({send,evaluate,until,origin,captures,profile,
   const offline = value => send('Network.emulateNetworkConditions', {offline:value,latency:0,downloadThroughput:-1,uploadThroughput:-1});
   await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await send('Browser.grantPermissions',{origin,permissions:['geolocation']});
-  await send('Emulation.setGeolocationOverride',{latitude:42,longitude:1.55,accuracy:7});
+  await send('Emulation.setGeolocationOverride',{latitude:42,longitude:1.55,accuracy:7,altitude:635,altitudeAccuracy:8});
   await send('Page.navigate',{url});
   await until("!!document.querySelector('#capture-launch')");
   await click('#capture-launch');
   await until("document.querySelector('#field-point').textContent.includes('±7') && document.querySelectorAll('#field-levels button').length===7");
+  assert.match(await evaluate("document.querySelector('#field-point').textContent"),/Altitud 635 m/);
+  const species = "document.querySelector('#field-species')";
+  const selectSpecies = id => evaluate(`(${species}.value=${JSON.stringify(id)}, ${species}.dispatchEvent(new Event('change')), ${species}.value)`);
+  assert.ok(await evaluate(`${species} instanceof HTMLSelectElement && ${species}.required`));
+  assert.deepEqual(await evaluate(`Array.from(${species}.options, o=>o.text)`),
+    ['Elige una especie','Lepista nuda','Rovelló · Lactarius deliciosus','Vinader · Lactarius vinosus']);
+  assert.equal(await selectSpecies('Especie inventada'),'');
+  await field('save');
+  assert.match(await evaluate("document.querySelector('#field-error').textContent"),/Elige una especie/);
+  assert.equal(await selectSpecies('lv'),'lv');
+  assert.equal(await evaluate("document.querySelector('#field-error').textContent"),'');
+  assert.equal(await evaluate(`${species}.options.length`),4);
   const choose = async () => {
-    await evaluate("var inputField=document.querySelector('#field-species');inputField.value='niscalo';inputField.dispatchEvent(new Event('input'))");
-    await click('#field-options button');
+    assert.equal(await selectSpecies('ld'),'ld');
     await click('#field-levels button[data-level="3"]');
+    assert.equal(await evaluate(`${species}.value`),'ld');
   };
   await choose();
   assert.ok(await evaluate("document.querySelector('dialog[open]').scrollWidth<=390"));
@@ -49,8 +65,11 @@ export async function checkCapture({send,evaluate,until,origin,captures,profile,
   await field('pending'); await field('sync');
   await until("document.querySelector('#field-rows').textContent.includes('Todo enviado')");
   assert.equal(captures.length,2);
+  assert.equal(captures[0].data.species,'ld');
   assert.deepEqual(captures[0].raw,captures[1].raw);
   assert.equal(captures[0].data.source,'manual_decimal');
+  assert.equal(captures[0].data.altitude,undefined);
+  assert.equal(captures[0].data.accuracy,null);
   assert.equal(captures[0].data.photo,true);
   await field('back'); await field('another');
   assert.equal(await evaluate("document.querySelector('#field-species').value"),'');
@@ -62,6 +81,7 @@ export async function checkCapture({send,evaluate,until,origin,captures,profile,
   await until("document.querySelector('#field-result').textContent.includes('Pendiente de envío')");
   await send("Page.reload");
   await until("document.querySelector('.field-offline #field-pending')?.textContent.includes('1')");
+  assert.equal(await evaluate(`${species}.options.length`),4);
   disconnect(false);
   await offline(false);
   await until("document.querySelector('#field-pending').hidden");
@@ -81,6 +101,7 @@ export async function checkCapture({send,evaluate,until,origin,captures,profile,
   await field('pending');
   await until("!!document.querySelector('#field-rows button')");
   await click('#field-rows button');
+  assert.equal(await evaluate(`${species}.value`),'ld');
   await evaluate(`(()=>{
     const transfer = new DataTransfer();
     transfer.items.add(new File([Uint8Array.from(atob('${photoWithLocation()}'),x=>x.charCodeAt(0))],'field.jpg',{type:'image/jpeg'}));
@@ -89,6 +110,7 @@ export async function checkCapture({send,evaluate,until,origin,captures,profile,
   })()`);
   await until("!document.querySelector('#field-exif').hidden");
   await field('exif');
+  assert.match(await evaluate("document.querySelector('#field-point').textContent"),/±12,59 m/);
   assert.equal(await evaluate("document.querySelector('#field-day').value"),'2024-09-10');
   await evaluate("navigator.storage.estimate=async()=>({quota:50,usage:49});void 0");
   await field('save');
@@ -99,9 +121,44 @@ export async function checkCapture({send,evaluate,until,origin,captures,profile,
   await until("document.querySelector('#field-result').textContent.includes('Recibida')");
   assert.equal(captures.length,4);
   const {data,raw} = captures[3];
+  assert.equal(data.altitude,1225.5);
+  assert.equal(data.accuracy,12.59);
   assert.deepEqual([data.lat,data.lon,data.day,data.dateSource,data.source],[42.25,-1.5,'2024-09-10','photo_exif','photo_exif']);
-  assert.ok(!raw.includes('Exif'));
+  assert.ok(raw.length <= 1048576 + 2049);
+  const photo = raw.subarray(raw.indexOf(10)+1);
+  execFileSync('.venv/bin/python',['-c',`
+import io,sys
+from PIL import Image
+img = Image.open(io.BytesIO(sys.stdin.buffer.read()))
+exif = img.getexif()
+assert img.size == (12,16) and exif[274] == 1
+assert exif[271]=='Test camera' and exif[306]=='2024:09:10 12:00:00'
+gps = exif.get_ifd(34853)
+assert float(gps[6]) == 1225.5 and gps[3]=='W' and float(gps[2][0])==42
+`],{input:photo});
   await until("document.querySelector('#field-pending').hidden");
+  await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+  await field('another');
+  await until("getComputedStyle(document.querySelector('#field-drop')).display !== 'none'");
+  await evaluate(`window.transferPhoto = (type, count) => {
+    const data = new DataTransfer();
+    if (!count) data.setData('text/plain','Rovelló');
+    for (let i=0;i<count;i++) data.items.add(new File([Uint8Array.from(atob('${photoWithLocation()}'),x=>x.charCodeAt(0))],'field.jpg',{type:'image/jpeg'}));
+    const opts = {bubbles:true,cancelable:true};
+    const event = type==='paste' ? new ClipboardEvent(type,{...opts,clipboardData:data}) : new DragEvent(type,{...opts,dataTransfer:data});
+    return document.querySelector('#field-species').dispatchEvent(event);
+  }; void 0`);
+  assert.ok(await evaluate("transferPhoto('paste',0)"));
+  await evaluate("transferPhoto('drop',2)");
+  assert.match(await evaluate("document.querySelector('#field-error').textContent"),/una sola/);
+  for (const type of ['drop','paste']) {
+    assert.equal(await evaluate(`transferPhoto('${type}',1)`),false);
+    await until("!document.querySelector('#field-preview').hidden && !document.querySelector('#field-exif').hidden");
+    assert.match(await evaluate("document.querySelector('#field-meta').textContent"),/42.25000, -1.50000/);
+    await field('remove');
+    assert.ok(await evaluate("document.querySelector('#field-preview').hidden"));
+  }
+  assert.equal(captures.length,4);
   await evaluate("localStorage.removeItem('rainmapperMaplibreAuth');dispatchEvent(new Event('storage'))");
   assert.ok(await evaluate("!document.querySelector('#capture-launch')"));
 }

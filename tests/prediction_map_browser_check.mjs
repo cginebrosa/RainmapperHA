@@ -193,7 +193,8 @@ const server = createServer(async (req, res) => {
     }
     if (capture && url.pathname.includes('/capture/')) {
       assert.equal(req.headers.authorization,'Bearer isolated-test-token');
-      if (name === 'catalog') return send({photos:true,species:[['ld','Lactarius deliciosus','Rovelló','Níscalo']],
+      if (name === 'catalog') return send({photos:true,species:[['lv','Lactarius vinosus','Vinader'],
+        ['ld','Lactarius deliciosus','Rovelló','Níscalo'],['ln','Lepista nuda']],
         levels:['Excepcional','Muy abundante','Abundante','Normal','Escasa','Muy escasa','Ausencia'].map((v,i)=>[String(i),v])});
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);

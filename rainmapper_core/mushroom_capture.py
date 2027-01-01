@@ -5,9 +5,10 @@ import io
 import json
 import math
 import re
+from subprocess import TimeoutExpired
 from urllib.parse import urlencode
 
-from . import mushroom_map_observations as overlay, mushroom_paths
+from . import mushroom_map_known_sites, mushroom_map_observations as overlay, mushroom_paths
 from .mushroom_observations import finalize_observation_payload
 
 PREFIX = "/api/mushrooms/prediction-map/capture/"
@@ -38,7 +39,7 @@ def number(value, lower, upper):
 
 
 def validate(data, has_photo):
-    if not isinstance(data, dict) or set(data) != {
+    if not isinstance(data, dict) or set(data) - {"altitude"} != {
         "id", "species", "level", "day", "lat", "lon", "source", "accuracy", "dateSource", "photo"
     }:
         raise ValueError
@@ -56,6 +57,24 @@ def validate(data, has_photo):
         raise ValueError
     if data["accuracy"] is not None and not number(data["accuracy"], 0, 100000):
         raise ValueError
+    if "altitude" in data and (data["source"] == "manual_decimal" or not number(data["altitude"], -500, 9000)):
+        raise ValueError
+
+
+def capture_altitude(data):
+    """Keep the selected point's measurement, or sample the local terrain."""
+    if "altitude" in data:
+        # The altitude catalog uses imported for device measurements.
+        return data["altitude"], "photo_exif" if data["source"] == "photo_exif" else "imported"
+    from . import mushroom_gis_lab
+    try:
+        result = mushroom_gis_lab.sample_dem(data["lon"], data["lat"], None)
+    except (OSError, ValueError, TimeoutExpired):
+        return None, None
+    meters = result.get("elevation_m")
+    if result.get("status") == "ok" and number(meters, -500, 9000):
+        return meters, "dem"
+    return None, None
 
 
 def observation(user, data, oid, digest):
@@ -75,23 +94,36 @@ def observation(user, data, oid, digest):
                      "created_at": now[:10], "updated_at": now[:10], "received_at": now,
                      "date_source": data["dateSource"], "capture_digest": digest},
     }
+    try:
+        row["micro_area_id"] = mushroom_map_known_sites.unique_micro_area(lon, lat)
+    except (OSError, ValueError, TypeError, OverflowError, RecursionError):
+        # A missing or unreadable local catalog must not lose a field observation.
+        pass
+    meters, source = capture_altitude(data)
+    if meters is not None:
+        row["altitude"] = {"meters": round(meters), "source": source, "resolved_at": now[:10]}
+        if source == "imported":
+            row["metadata"]["altitude_source"] = "device_gps"
     return finalize_observation_payload(row)
 
 
 def attach(row, image):
-    # Decode once with bounded dimensions. Re-encode without private EXIF or filenames.
+    # Keep one standard EXIF block on the stored copy. Map previews omit EXIF.
     from PIL import Image
     try:
         with Image.open(io.BytesIO(image), formats=["JPEG"]) as pic:
             if max(pic.size) > 1600:
                 raise ValueError
+            exif = pic.info.get("exif", b"")
+            if len(exif) > 65533 or not exif.startswith((b"Exif\x00\x00II*\x00", b"Exif\x00\x00MM\x00*")):
+                exif = b""
             output = io.BytesIO()
             rgb = pic.convert("RGB")
             rgb.info.clear()
             for quality in (86, 70, 50):
                 output.seek(0)
                 output.truncate()
-                rgb.save(output, "JPEG", quality=quality)
+                rgb.save(output, "JPEG", quality=quality, exif=exif)
                 if output.tell() <= PHOTO_BYTES:
                     break
             else:
@@ -106,7 +138,7 @@ def attach(row, image):
     relative = f"media/observation-photos/{year}/{name}"
     row["media"] = [{"kind": "photo", "path": relative, "url": "./observation-media?"+urlencode({"path": relative}),
                      "stored_filename": name, "original_filename": name, "content_type": "image/jpeg",
-                     "size_bytes": output.tell(), "resized": True, "exif_preserved": False, "variant": "display"}]
+                     "size_bytes": output.tell(), "resized": True, "exif_preserved": bool(exif), "variant": "display"}]
     with path.open("xb") as stream:
         try:
             stream.write(output.getbuffer())

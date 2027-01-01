@@ -58,6 +58,13 @@ def _inside(p, ring):
     return inside
 
 
+def polygon_contains(p, polygon):
+    """Strict interior of a validated polygon, excluding holes and boundaries."""
+    return _inside(p, polygon[0]) and not any(
+        _inside(p, hole) or any(_on_segment(p, a, b) for a, b in zip(hole, hole[1:]))
+        for hole in polygon[1:])
+
+
 def map_reference(feature):
     """Prefer the saved label when inside. Otherwise use a verified interior scanline midpoint."""
     shape = feature["geometry"]
@@ -70,12 +77,7 @@ def map_reference(feature):
     saved = feature["properties"]["label_point"]
     best, width = None, 0
     for polygon in polygons:
-        def contains(p):
-            return _inside(p, polygon[0]) and not any(
-                _inside(p, hole) or any(_on_segment(p, a, b) for a, b in zip(hole, hole[1:]))
-                for hole in polygon[1:])
-
-        if contains(saved):
+        if polygon_contains(saved, polygon):
             return saved
         # A horizontal slice between vertex latitudes avoids touching a vertex.
         ys = sorted({p[1] for ring in polygon for p in ring})
@@ -87,7 +89,7 @@ def map_reference(feature):
             return None
         left, right = max(zip(xs[::2], xs[1::2]), key=lambda pair: pair[1]-pair[0], default=(0, 0))
         candidate = [(left+right)/2, y]
-        if right-left > width and contains(candidate):
+        if right-left > width and polygon_contains(candidate, polygon):
             best, width = candidate, right-left
     return best
 

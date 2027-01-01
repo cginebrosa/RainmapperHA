@@ -6,6 +6,7 @@ import math
 import threading
 
 from rainmapper_core import mushroom_known_sites
+from rainmapper_core.mushroom_read_geometry import polygon_contains
 
 PERMISSION = 'can_use_observations_map'
 MAX_FILE_BYTES = 8 * 1024 * 1024
@@ -98,7 +99,7 @@ def response():
         if len(areas) + len(micros) > MAX_FEATURES:
             raise SitesError('known_sites_source_limit', 413)
         # Preflight every geometry before materializing the response feature list.
-        budget, prepared, archived = [0], [], set()
+        budget, prepared, active_areas = [0], [], set()
         for kind, rows, key in (('area', areas, 'area_id'), ('micro_area', micros, 'micro_area_id')):
             for row in rows:
                 if not isinstance(row, dict):
@@ -107,10 +108,10 @@ def response():
                 if not isinstance(identifier, str) or not isinstance(name, str) or len(identifier) > 128 or len(name) > 256:
                     raise SitesError('known_sites_invalid_source')
                 if row.get('archived') is True:
-                    if kind == 'area':
-                        archived.add(identifier)
                     continue
-                if kind == 'micro_area' and row.get('area_id') in archived:
+                if kind == 'area':
+                    active_areas.add(identifier)
+                elif row.get('area_id') not in active_areas:
                     continue
                 shape, label = _shape(row, budget)
                 if shape:
@@ -125,3 +126,19 @@ def response():
             raise SitesError('known_sites_changed', 409)
         _cache = signature, encoded
         return encoded
+
+
+def unique_micro_area(lon, lat):
+    """Match the chosen point against the bounded active map, without using label points."""
+    match = None
+    for feature in json.loads(response())['features']:
+        shape = feature['geometry']
+        if feature['properties']['kind'] != 'micro_area' or shape['type'] == 'Point':
+            continue
+        coords = shape['coordinates']
+        polygons = coords if shape['type'] == 'MultiPolygon' else [coords]
+        if any(polygon_contains((lon, lat), polygon) for polygon in polygons):
+            if match is not None:
+                return None
+            match = feature['id'].removeprefix('micro_area:')
+    return match

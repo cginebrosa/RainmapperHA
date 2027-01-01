@@ -1,7 +1,7 @@
 // Only a generic field form. Never cache authenticated pages, API calls or tiles.
 const scope = self.registration.scope;
 const prefix = 'rainmapper-field-' + scope;
-const cacheName = prefix + '1';
+const cacheName = prefix + '6';
 const assets = ['capture-offline.html', 'capture.js', 'capture-queue.js', 'capture-photo.js', 'capture.css']
   .map(name => scope + name);
 self.addEventListener('install', event => event.waitUntil((async () => {

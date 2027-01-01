@@ -2,10 +2,11 @@
 
 Leer con [codex-start-here.md](codex-start-here.md) y [todo.md](todo.md).
 
-**[HA 0.2.350](reports/release-ha-0.2.350-2027-01-01.md)** publicada y verificada
-en GHCR tras las pruebas locales. Carlos instalará desde HA. Habilitar por usuario
-el registro y, cuando proceda, la foto. Probar la captura desde el móvil y
-la reapertura sin conexión. El worker sigue fuera del alcance de este cambio.
+**[HA 0.2.351](reports/release-ha-0.2.351-2027-01-01.md)** publicada y verificada
+en GHCR. Incluye la 350 que Carlos dejó sin instalar. Instalación pendiente en HA.
+Habilitar por usuario el registro y, cuando proceda, la foto. La consulta general
+da acceso a setales. Reservarla para personas autorizadas. La vista personal
+sin áreas ni microáreas sigue pendiente. El worker queda fuera de esta entrega.
 
 El asistente se deja en pausa por decisión de Carlos tras las pruebas de
 [0.2.349](reports/release-ha-0.2.349-2027-01-01.md). La ficha es independiente de Qwen.

@@ -16,6 +16,8 @@ def precision_help(row, label):
     if origin == "assumed_unknown_500m":
         key = "uncertainty_assigned"
     elif origin == "declared":
+        if location.get("source") in ("device_gps", "photo_exif"):
+            return html.escape(label("ui.uncertainty_" + location["source"]))
         key = "uncertainty_declared"
     elif location.get("precision_m") is None or origin == "legacy_default_zero":
         key = "uncertainty_legacy"

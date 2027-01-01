@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.351
+
+- Start recording from **+ Observación** in MapLibre. Enable **Registrar observaciones propias** and optionally **Adjuntar fotos a observaciones propias** for each user. Review incoming records before calibration.
+- Choose a registered species from the dropdown and switch species without clearing the field. Keep recent choices first, including offline.
+- Preserve available JPEG EXIF metadata in stored map photos. Drop or paste a photo on desktop. Check location metadata before sharing a stored copy.
+- Keep GPS accuracy and altitude from the selected source. Try local terrain data when altitude is missing. Assign a known micro-area only for a unique match and leave GIS review manual.
+- Show the last archived record first. Preview the photo or video, date, place and observer before restoring or deleting a record.
+
 ## 0.2.350
 
 - Grant **Registrar observaciones propias** and, optionally, **Adjuntar fotos a observaciones propias** in Users. Both start off, including for administrators.

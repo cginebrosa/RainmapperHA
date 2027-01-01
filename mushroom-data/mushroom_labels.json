@@ -1029,6 +1029,11 @@
     "es": "Calidad del origen",
     "ca": "Qualitat de l'origen"
   },
+  "ui.observation_source_quality_help": {
+    "en": "Source reliability from 0 to 1, independent of GPS accuracy and review status.",
+    "es": "Fiabilidad del origen de 0 a 1, independiente de la precisión del GPS y de la validación.",
+    "ca": "Fiabilitat de l’origen de 0 a 1, independent de la precisió del GPS i de la validació."
+  },
   "validation_status": {
     "en": "Validation status",
     "es": "Estado de validacion",
@@ -1358,6 +1363,11 @@
     "en": "Archived observations",
     "es": "Observaciones archivadas",
     "ca": "Observacions arxivades"
+  },
+  "ui.last_archived_observation": {
+    "en": "Last archived in this list",
+    "es": "Última archivada de esta lista",
+    "ca": "Última arxivada d’aquesta llista"
   },
   "ui.no_archived_observations": {
     "en": "No archived observations for the current filter.",
@@ -8378,6 +8388,16 @@
     "es": "500 m asignados: GBIF no informa la incertidumbre original. El original se conserva aunque edites este valor.",
     "ca": "500 m assignats: GBIF no informa la incertesa original. L’original es conserva encara que editis aquest valor.",
     "en": "500 m assigned: GBIF did not report uncertainty. The original is retained when this value is edited."
+  },
+  "ui.uncertainty_device_gps": {
+    "es": "Precisión horizontal indicada por el móvil.",
+    "ca": "Precisió horitzontal indicada pel mòbil.",
+    "en": "Horizontal accuracy reported by the device."
+  },
+  "ui.uncertainty_photo_exif": {
+    "es": "Precisión horizontal del GPS guardada en los EXIF de la foto.",
+    "ca": "Precisió horitzontal del GPS desada a les dades EXIF de la foto.",
+    "en": "Horizontal GPS accuracy from the photo’s EXIF data."
   },
   "ui.gbif_uncertainty_declared": {
     "es": "Incertidumbre declarada por GBIF.",

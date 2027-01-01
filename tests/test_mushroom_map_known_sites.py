@@ -52,6 +52,28 @@ class KnownSitesOverlayTests(unittest.TestCase):
         self.area['archived'] = False; self.micro['archived'] = True; self.write()
         self.assertEqual(len(json.loads(overlay.response())['features']), 1)
 
+    def test_capture_requires_one_active_polygon_interior(self):
+        lookup = overlay.unique_micro_area
+        self.assertIsNone(lookup(1.75, 41.5))
+        self.write()
+        self.assertEqual(lookup(1.75, 41.5), 'micro')
+        self.assertIsNone(lookup(1.5, 41.5))  # Boundary
+        self.assertIsNone(lookup(1.25, 41.5))
+        second = dict(self.micro, micro_area_id='second')
+        self.write(micros=[self.micro, second])
+        self.assertIsNone(lookup(1.75, 41.5))
+        self.write(micros=[self.micro, dict(second, archived=True)])
+        self.assertEqual(lookup(1.75, 41.5), 'micro')
+        self.write(areas=[dict(self.area, archived=True)])
+        self.assertIsNone(lookup(1.75, 41.5))
+        self.write(micros=[dict(self.micro, geometry=None)])
+        self.assertIsNone(lookup(1.75, 41.5))
+        hole = [[1.6,41.4],[1.9,41.4],[1.9,41.6],[1.6,41.4]]
+        self.micro['geometry']['coordinates'][0].append(hole)
+        self.write()
+        self.assertIsNone(lookup(1.8, 41.45))
+        self.assertIsNone(lookup(1.8, 41.4))
+
     def test_bounds_reject_before_encoding_and_cache_updates_with_source(self):
         self.write()
         for name, limit in [('MAX_FILE_BYTES', 1), ('MAX_FEATURES', 1), ('MAX_VERTICES', 7)]:

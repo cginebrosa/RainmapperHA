@@ -3166,6 +3166,16 @@ def html_page(title: str, body: str, auto_refresh: bool = True, page_class: str 
       display: block;
       margin-top: 2px;
     }}
+    .archived-observation-preview {{
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      overflow-wrap: anywhere;
+    }}
+    .archived-observation-preview .observation-photo-link {{
+      flex: 0 0 88px;
+      height: 70px;
+    }}
     .archived-species-actions {{
       display: flex;
       flex-wrap: wrap;
