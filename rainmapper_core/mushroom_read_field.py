@@ -31,16 +31,16 @@ def labels(data, group, ids):
     return [data["labels"][group][k]["es"] for k in ids if k in data["labels"][group]]
 
 
-def record_details(data, latest, place, radius, remaining):
+def record_details(data, latest, place, radius, remaining, *, include_sites=False):
     """Same date and same saved micro-area are evidence of coincidence only."""
     selected = [data["records"][oid] for _, oid, *_ in latest[:PAGE]]
     by_site = defaultdict(list)
     for i, row in enumerate(selected):
-        if row.get("habitat"):
+        if include_sites and row.get("habitat"):
             by_site[row["date"], id(row["habitat"])].append(i)
     others = [[] for _ in selected]
     truncated = [False] * len(selected)
-    for row in data["records"].values():
+    for row in data["records"].values() if by_site else ():
         indices = by_site.get((row["date"], id(row.get("habitat"))))
         if not indices or not row["coordinates"]:
             continue
@@ -57,10 +57,11 @@ def record_details(data, latest, place, radius, remaining):
 
     cards = []
     for i, row in enumerate(selected):
-        site = row.get("habitat")
-        card = dict(fecha=row["date"], area=site["area"] if site else None,
-                    altitud_m=row["altitude_m"], abundancia=row["abundance"],
-                    otros_registros=others[i] if site else None, hay_mas_otros=truncated[i])
+        site = row.get("habitat") if include_sites else None
+        card = dict(fecha=row["date"], altitud_m=row["altitude_m"], abundancia=row["abundance"])
+        if include_sites:
+            card.update(area=site["area"] if site else None, otros_registros=others[i] if site else None,
+                        hay_mas_otros=truncated[i])
         for field, table, title in (("hosts", "host_taxa", "hospedadores"), ("forest", "forest_types", "bosques")):
             for gis, suffix in ((False, "_campo"), (True, "_gis")):
                 ids = [v for j, v in enumerate(row[field]) if (j in row["gis"][field]) == gis]

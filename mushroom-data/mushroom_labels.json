@@ -1256,8 +1256,8 @@
   },
   "ui.pending_validation": {
     "en": "Pending validation",
-    "es": "Pendiente de validacion",
-    "ca": "Pendent de validacio"
+    "es": "Pendiente de validar",
+    "ca": "Pendent de validar"
   },
   "ui.date_from": {
     "en": "Date from",
@@ -1471,8 +1471,8 @@
   },
   "ui.calibration": {
     "en": "Calibration",
-    "es": "Calibracion",
-    "ca": "Calibracio"
+    "es": "Calibración",
+    "ca": "Calibració"
   },
   "ui.no_species_selected": {
     "en": "No species selected",
@@ -2338,6 +2338,281 @@
     "en": "Profiles",
     "es": "Perfiles",
     "ca": "Perfils"
+  },
+  "ui.obs_pager": {
+    "en": "Observation pages",
+    "es": "Paginación de observaciones",
+    "ca": "Paginació d’observacions"
+  },
+  "ui.obs_rows": {
+    "en": "rows",
+    "es": "filas",
+    "ca": "files"
+  },
+  "ui.obs_per_page": {
+    "en": "Rows per page",
+    "es": "Filas por página",
+    "ca": "Files per pàgina"
+  },
+  "ui.obs_of": {
+    "en": "of",
+    "es": "de",
+    "ca": "de"
+  },
+  "ui.obs_first": {
+    "en": "First page",
+    "es": "Primera página",
+    "ca": "Primera pàgina"
+  },
+  "ui.obs_prev": {
+    "en": "Previous page",
+    "es": "Página anterior",
+    "ca": "Pàgina anterior"
+  },
+  "ui.obs_next": {
+    "en": "Next page",
+    "es": "Página siguiente",
+    "ca": "Pàgina següent"
+  },
+  "ui.obs_last": {
+    "en": "Last page",
+    "es": "Última página",
+    "ca": "Última pàgina"
+  },
+  "ui.obs_site": {
+    "en": "Mushroom site",
+    "es": "Setal",
+    "ca": "Boletar"
+  },
+  "ui.obs_from": {
+    "en": "From",
+    "es": "Desde",
+    "ca": "Des de"
+  },
+  "ui.obs_to": {
+    "en": "To",
+    "es": "Hasta",
+    "ca": "Fins a"
+  },
+  "ui.obs_copy_coords": {
+    "en": "Copy coordinates",
+    "es": "Copiar coordenadas",
+    "ca": "Copiar coordenades"
+  },
+  "ui.obs_evidence": {
+    "en": "Field evidence",
+    "es": "Evidencia de campo",
+    "ca": "Evidència de camp"
+  },
+  "ui.obs_shared": {
+    "en": "This image is linked to {count} observations",
+    "es": "La imagen está asociada a {count} observaciones",
+    "ca": "La imatge està associada a {count} observacions"
+  },
+  "ui.obs_unlink": {
+    "en": "Unlink",
+    "es": "Desasociar",
+    "ca": "Desvincular"
+  },
+  "ui.obs_delete": {
+    "en": "Unlink and delete",
+    "es": "Desasociar y borrar",
+    "ca": "Desvincular i esborrar"
+  },
+  "ui.obs_keep_file": {
+    "en": "The file will be kept. You cannot undo this automatically.",
+    "es": "El archivo se conservará. Esta operación no se puede deshacer automáticamente.",
+    "ca": "Es conservarà el fitxer. Aquesta operació no es pot desfer automàticament."
+  },
+  "ui.obs_delete_file": {
+    "en": "This will permanently delete the file. You cannot undo this action.",
+    "es": "El archivo se borrará definitivamente. Esta operación no se puede deshacer.",
+    "ca": "El fitxer s’esborrarà definitivament. Aquesta operació no es pot desfer."
+  },
+  "ui.obs_gis_recover": {
+    "en": "Retrieve GIS / DEM",
+    "es": "Recuperar GIS / DEM",
+    "ca": "Recuperar GIS / DEM"
+  },
+  "ui.obs_gis_hosts": {
+    "en": "Hosts",
+    "es": "Hospedadores",
+    "ca": "Hostes"
+  },
+  "ui.obs_gis_forest": {
+    "en": "Forest",
+    "es": "Bosque",
+    "ca": "Bosc"
+  },
+  "ui.obs_gis_soil": {
+    "en": "Soil",
+    "es": "Suelo",
+    "ca": "Sòl"
+  },
+  "ui.obs_gis_habitat": {
+    "en": "Habitat",
+    "es": "Hábitat",
+    "ca": "Hàbitat"
+  },
+  "ui.obs_gis_legend": {
+    "en": "Blue indicates field evidence. Green indicates accepted GIS data. Select a GIS value to remove it from the draft.",
+    "es": "El azul indica evidencia de campo y el verde, datos GIS aceptados. Pulsa un valor GIS para quitarlo del borrador.",
+    "ca": "El blau indica evidència de camp i el verd, dades GIS acceptades. Prem un valor GIS per treure’l de l’esborrany."
+  },
+  "ui.obs_gis_mixed": {
+    "en": "Field and GIS. Click to remove from the draft.",
+    "es": "Campo y GIS. Pulsa para quitar del borrador.",
+    "ca": "Camp i GIS. Prem per treure-ho de l’esborrany."
+  },
+  "ui.obs_gis_sourced": {
+    "en": "GIS data. Click to remove from the draft.",
+    "es": "Recuperado de GIS. Pulsa para quitar del borrador.",
+    "ca": "Dades GIS. Prem per treure-les de l’esborrany."
+  },
+  "ui.obs_gis_changed": {
+    "en": "Location changed. Retrieve GIS / DEM for the new point before saving.",
+    "es": "La ubicación ha cambiado. Los datos GIS aceptados correspondían al punto anterior: recupera GIS / DEM para la nueva ubicación antes de guardar.",
+    "ca": "La ubicació ha canviat. Recupera GIS / DEM per al punt nou abans de desar."
+  },
+  "ui.obs_gis_intro": {
+    "en": "Review GIS data before applying it. Field evidence is stored separately. Soil indicates a mapped tendency, not a pH measurement.",
+    "es": "Revisa los datos GIS antes de aplicarlos a la ficha. Se conservan separados de la evidencia de campo. El suelo es una tendencia cartográfica, no una medida de pH.",
+    "ca": "Revisa les dades GIS abans d’aplicar-les. Es desen separades de l’evidència de camp. El sòl indica una tendència cartogràfica, no una mesura de pH."
+  },
+  "ui.obs_gis_field": {
+    "en": "Field",
+    "es": "Campo",
+    "ca": "Camp"
+  },
+  "ui.obs_gis_current": {
+    "en": "Current (field + GIS)",
+    "es": "Actual (campo + GIS)",
+    "ca": "Actual (camp + GIS)"
+  },
+  "ui.obs_gis_found": {
+    "en": "Retrieved",
+    "es": "Recuperado",
+    "ca": "Recuperat"
+  },
+  "ui.obs_gis_decision": {
+    "en": "Decision",
+    "es": "Decisión",
+    "ca": "Decisió"
+  },
+  "ui.obs_gis_keep": {
+    "en": "Keep",
+    "es": "Mantener",
+    "ca": "Mantenir"
+  },
+  "ui.obs_gis_merge": {
+    "en": "Merge",
+    "es": "Fusionar",
+    "ca": "Fusionar"
+  },
+  "ui.obs_gis_replace": {
+    "en": "Replace",
+    "es": "Reemplazar",
+    "ca": "Substituir"
+  },
+  "ui.obs_gis_trees": {
+    "en": "Trees recorded in this polygon",
+    "es": "Árboles registrados en el polígono consultado",
+    "ca": "Arbres registrats en aquest polígon"
+  },
+  "ui.obs_gis_noTrees": {
+    "en": "No trees recorded in this MFE25 polygon. Trees may still be present",
+    "es": "Sin árboles registrados en este polígono MFE25; no confirma ausencia de árboles",
+    "ca": "No consten arbres en aquest polígon MFE25. Hi pot haver arbres"
+  },
+  "ui.obs_gis_outside": {
+    "en": "Point outside MFE25 coverage",
+    "es": "Punto fuera de la cobertura MFE25",
+    "ca": "Punt fora de la cobertura MFE25"
+  },
+  "ui.obs_gis_unavailable": {
+    "en": "MFE25 unavailable",
+    "es": "MFE25 no disponible",
+    "ca": "MFE25 no disponible"
+  },
+  "ui.obs_gis_unconfigured": {
+    "en": "MFE25 not configured",
+    "es": "MFE25 no configurado",
+    "ca": "MFE25 sense configurar"
+  },
+  "ui.obs_gis_ambiguous": {
+    "en": "Point on a boundary or overlapping polygons",
+    "es": "Punto en un límite o solapamiento cartográfico",
+    "ca": "Punt en un límit o solapament cartogràfic"
+  },
+  "ui.obs_gis_limit": {
+    "en": "MFE25 query exceeds resource limits",
+    "es": "Consulta MFE25 fuera del límite de recursos",
+    "ca": "La consulta MFE25 supera el límit de recursos"
+  },
+  "ui.obs_gis_busy": {
+    "en": "MFE25 busy. Try again",
+    "es": "MFE25 ocupado; vuelve a intentarlo",
+    "ca": "MFE25 ocupat. Torna-ho a provar"
+  },
+  "ui.obs_gis_empty": {
+    "en": "No result available",
+    "es": "Sin resultado disponible",
+    "ca": "Cap resultat disponible"
+  },
+  "ui.obs_gis_layers": {
+    "en": "Pending layers",
+    "es": "Capas pendientes",
+    "ca": "Capes pendents"
+  },
+  "ui.obs_gis_none": {
+    "en": "none",
+    "es": "ninguna",
+    "ca": "cap"
+  },
+  "ui.obs_gis_hint": {
+    "en": "Merge adds GIS data to existing values. Replace overwrites the selected field. Press Save to keep the changes.",
+    "es": "Fusionar conserva los datos actuales y añade GIS. Reemplazar sustituye los valores del campo seleccionado. No se guarda hasta pulsar Guardar.",
+    "ca": "Fusionar afegeix les dades GIS a les actuals. Substituir canvia els valors del camp seleccionat. Prem Desar per conservar els canvis."
+  },
+  "ui.obs_gis_apply": {
+    "en": "Apply to draft",
+    "es": "Aplicar al borrador",
+    "ca": "Aplicar a l’esborrany"
+  },
+  "ui.obs_gis_moved": {
+    "en": "Coordinates changed. Retrieve GIS / DEM again.",
+    "es": "Las coordenadas han cambiado. Recupera GIS / DEM de nuevo.",
+    "ca": "Les coordenades han canviat. Torna a recuperar GIS / DEM."
+  },
+  "ui.obs_gis_applied": {
+    "en": "Data applied to the draft. Review the observation and press Save.",
+    "es": "Datos aplicados al borrador. Revisa la ficha y pulsa Guardar para conservarlos.",
+    "ca": "Dades aplicades a l’esborrany. Revisa la fitxa i prem Desar."
+  },
+  "ui.obs_gis_cancel": {
+    "en": "Cancel retrieval",
+    "es": "Cancelar recuperación",
+    "ca": "Cancel·lar la recuperació"
+  },
+  "ui.obs_gis_loading": {
+    "en": "Retrieving GIS / DEM…",
+    "es": "Consultando GIS / DEM…",
+    "ca": "Consultant GIS / DEM…"
+  },
+  "ui.obs_gis_failed": {
+    "en": "Unable to retrieve data.",
+    "es": "No se han podido recuperar los datos.",
+    "ca": "No s’han pogut recuperar les dades."
+  },
+  "ui.obs_gis_ready": {
+    "en": "Ready for review.",
+    "es": "Recuperación lista para revisar.",
+    "ca": "Dades a punt per revisar."
+  },
+  "ui.obs_gis_newPoint": {
+    "en": "Coordinates changed. Retrieve GIS / DEM for the new location.",
+    "es": "Coordenadas modificadas: recupera GIS / DEM para la nueva ubicación.",
+    "ca": "Coordenades modificades. Recupera GIS / DEM per a la nova ubicació."
   },
   "ui.obs_short": {
     "en": "Obs.",
@@ -8003,6 +8278,476 @@
     "en": "Could not load historical weather. Check availability and try again; the previous map is preserved.",
     "es": "No se ha podido cargar la meteorología histórica. Comprueba la disponibilidad y reintenta; se conserva el mapa anterior.",
     "ca": "No s’ha pogut carregar la meteorologia històrica. Comprova la disponibilitat i torna-ho a provar; es conserva el mapa anterior."
+  },
+  "ui.permission_can_record_observations_label": {
+    "en": "Record own observations",
+    "es": "Registrar observaciones propias",
+    "ca": "Registrar observacions pròpies"
+  },
+  "ui.permission_can_record_observations_description": {
+    "en": "Record findings and view your own submissions on the map, including pending ones.",
+    "es": "Registrar hallazgos y ver las capturas propias en el mapa, incluidas las pendientes.",
+    "ca": "Registra troballes i consulta les captures pròpies al mapa, incloses les pendents."
+  },
+  "ui.permission_can_record_observations_chip": {
+    "en": "Capture",
+    "es": "Registro",
+    "ca": "Registre"
+  },
+  "ui.permission_can_attach_observation_photos_label": {
+    "en": "Attach photos to own observations",
+    "es": "Adjuntar fotos a observaciones propias",
+    "ca": "Adjuntar fotos a observacions pròpies"
+  },
+  "ui.permission_can_attach_observation_photos_description": {
+    "en": "Allow one photo per observation recorded from the map.",
+    "es": "Permitir una foto por observación registrada desde el mapa.",
+    "ca": "Permet una foto per observació registrada des del mapa."
+  },
+  "ui.permission_can_attach_observation_photos_chip": {
+    "en": "Photos",
+    "es": "Fotos",
+    "ca": "Fotos"
+  },
+  "ui.permission_can_use_map_assistant_label": {
+    "en": "Map assistant access",
+    "es": "Acceso al asistente del mapa",
+    "ca": "Accés a l’assistent del mapa"
+  },
+  "ui.permission_can_use_map_assistant_description": {
+    "en": "Allow text and voice. Data access requires separate permissions.",
+    "es": "Permitir texto y voz. El acceso a los datos requiere permisos específicos.",
+    "ca": "Permet text i veu. L’accés a les dades requereix permisos específics."
+  },
+  "ui.permission_can_use_map_assistant_chip": {
+    "en": "Assistant",
+    "es": "Asistente",
+    "ca": "Assistent"
+  },
+  "ui.permission_can_use_known_sites_map_label": {
+    "en": "View mushroom sites (areas and micro-areas)",
+    "es": "Ver setales (áreas y microáreas)",
+    "ca": "Veure boletars (àrees i microàrees)"
+  },
+  "ui.permission_can_use_known_sites_map_description": {
+    "en": "Show site boundaries and names on the map and in accessible observations.",
+    "es": "Mostrar los límites de los setales en el mapa y sus nombres en las observaciones accesibles.",
+    "ca": "Mostra els límits dels boletars al mapa i els noms a les observacions accessibles."
+  },
+  "ui.permission_can_use_known_sites_map_chip": {
+    "en": "Sites",
+    "es": "Setales",
+    "ca": "Boletars"
+  },
+  "ui.permission_can_use_observations_map_label": {
+    "en": "View all observations",
+    "es": "Ver todas las observaciones",
+    "ca": "Veure totes les observacions"
+  },
+  "ui.permission_can_use_observations_map_description": {
+    "en": "View all observations. Site names and boundaries require separate permission.",
+    "es": "Ver todas las observaciones. Los nombres y límites de los setales requieren otro permiso.",
+    "ca": "Veure totes les observacions. Els noms i els límits dels boletars requereixen un altre permís."
+  },
+  "ui.permission_can_use_observations_map_chip": {
+    "en": "Observations",
+    "es": "Observaciones",
+    "ca": "Observacions"
+  },
+  "ui.permission_can_use_historical_map_label": {
+    "en": "Historical map access",
+    "es": "Acceso al mapa histórico",
+    "ca": "Accés al mapa històric"
+  },
+  "ui.permission_can_use_historical_map_description": {
+    "en": "Allow historical dates on the map.",
+    "es": "Consultar fechas anteriores en el mapa.",
+    "ca": "Consultar dates anteriors al mapa."
+  },
+  "ui.permission_can_use_historical_map_chip": {
+    "en": "History",
+    "es": "Histórico",
+    "ca": "Històric"
+  },
+  "ui.permission_can_use_prediction_map_label": {
+    "en": "Prediction access",
+    "es": "Acceso a predicciones",
+    "ca": "Accés a prediccions"
+  },
+  "ui.permission_can_use_prediction_map_description": {
+    "en": "Allow prediction mode and its settings.",
+    "es": "Usar el modo de predicción y sus ajustes.",
+    "ca": "Utilitzar el mode de predicció i els seus ajustos."
+  },
+  "ui.permission_can_use_prediction_map_chip": {
+    "en": "Prediction",
+    "es": "Predicción",
+    "ca": "Predicció"
+  },
+  "ui.permission_can_use_heatmap_label": {
+    "en": "Heatmap access",
+    "es": "Acceso al mapa de calor",
+    "ca": "Accés al mapa de calor"
+  },
+  "ui.permission_can_use_heatmap_description": {
+    "en": "Allow the heatmap and its settings.",
+    "es": "Usar el mapa de calor y sus ajustes.",
+    "ca": "Utilitzar el mapa de calor i els seus ajustos."
+  },
+  "ui.permission_can_use_heatmap_chip": {
+    "en": "Heatmap",
+    "es": "Mapa de calor",
+    "ca": "Mapa de calor"
+  },
+  "ui.permission_can_use_layer_metrics_label": {
+    "en": "Metric selector access",
+    "es": "Acceso al selector de métricas",
+    "ca": "Accés al selector de mètriques"
+  },
+  "ui.permission_can_use_layer_metrics_description": {
+    "en": "Allow the metric selector and layer settings.",
+    "es": "Usar el selector de métricas y los ajustes de capa.",
+    "ca": "Utilitzar el selector de mètriques i els ajustos de capa."
+  },
+  "ui.permission_can_use_layer_metrics_chip": {
+    "en": "Metrics",
+    "es": "Métricas",
+    "ca": "Mètriques"
+  },
+  "ui.permission_can_use_estimated_field_label": {
+    "en": "Estimated field access",
+    "es": "Acceso al campo estimado",
+    "ca": "Accés al camp estimat"
+  },
+  "ui.permission_can_use_estimated_field_description": {
+    "en": "Allow the IDW button and estimated field settings.",
+    "es": "Usar el botón IDW y los ajustes del campo estimado.",
+    "ca": "Utilitzar el botó IDW i els ajustos del camp estimat."
+  },
+  "ui.permission_can_use_estimated_field_chip": {
+    "en": "IDW",
+    "es": "IDW",
+    "ca": "IDW"
+  },
+  "ui.prediction_map_obs_mine": {
+    "en": "My observations",
+    "es": "Mis observaciones",
+    "ca": "Les meves observacions"
+  },
+  "ui.users_title": {
+    "en": "Users",
+    "es": "Usuarios",
+    "ca": "Usuaris"
+  },
+  "ui.users_help": {
+    "en": "Manage MapLibre protected viewer users, roles, permissions and devices.",
+    "es": "Gestiona los usuarios, roles, permisos y dispositivos del visor protegido de MapLibre.",
+    "ca": "Gestiona els usuaris, els rols, els permisos i els dispositius del visor protegit de MapLibre."
+  },
+  "ui.users_refresh": {
+    "en": "Refresh",
+    "es": "Actualizar",
+    "ca": "Actualitza"
+  },
+  "ui.users_search": {
+    "en": "Search users or devices",
+    "es": "Buscar usuarios o dispositivos",
+    "ca": "Cerca usuaris o dispositius"
+  },
+  "ui.users_none": {
+    "en": "No users configured.",
+    "es": "No hay usuarios configurados.",
+    "ca": "No hi ha usuaris configurats."
+  },
+  "ui.users_empty": {
+    "en": "No users or devices match the current search.",
+    "es": "No se han encontrado usuarios ni dispositivos.",
+    "ca": "No s’han trobat usuaris ni dispositius."
+  },
+  "ui.users_manual": {
+    "en": "Manual refresh",
+    "es": "Actualización manual",
+    "ca": "Actualització manual"
+  },
+  "ui.users_count": {
+    "en": "users",
+    "es": "usuarios",
+    "ca": "usuaris"
+  },
+  "ui.users_of": {
+    "en": "of",
+    "es": "de",
+    "ca": "de"
+  },
+  "ui.users_refreshing": {
+    "en": "Refreshing...",
+    "es": "Actualizando…",
+    "ca": "S’està actualitzant…"
+  },
+  "ui.users_failed": {
+    "en": "Refresh failed",
+    "es": "No se ha podido actualizar",
+    "ca": "No s’ha pogut actualitzar"
+  },
+  "ui.users_create": {
+    "en": "Create user",
+    "es": "Crear usuario",
+    "ca": "Crea un usuari"
+  },
+  "ui.users_create_help": {
+    "en": "Create a protected MapLibre user. Prediction access must be enabled explicitly for any role, including administrators.",
+    "es": "Crea una cuenta para el visor protegido de MapLibre. El acceso a las predicciones se activa expresamente para cada usuario, incluidos los administradores.",
+    "ca": "Crea un compte per al visor protegit de MapLibre. Cal activar l’accés a les prediccions per a cada usuari, inclosos els administradors."
+  },
+  "ui.users_created_notice": {
+    "en": "Created user",
+    "es": "Usuario creado",
+    "ca": "Usuari creat"
+  },
+  "ui.users_username": {
+    "en": "Username",
+    "es": "Usuario",
+    "ca": "Usuari"
+  },
+  "ui.users_email": {
+    "en": "Email",
+    "es": "Correo electrónico",
+    "ca": "Correu electrònic"
+  },
+  "ui.users_password": {
+    "en": "Password",
+    "es": "Contraseña",
+    "ca": "Contrasenya"
+  },
+  "ui.users_show_password": {
+    "en": "Show typed password",
+    "es": "Mostrar contraseña",
+    "ca": "Mostra la contrasenya"
+  },
+  "ui.users_role": {
+    "en": "Role",
+    "es": "Rol",
+    "ca": "Rol"
+  },
+  "ui.users_max": {
+    "en": "Max devices",
+    "es": "Máximo de dispositivos",
+    "ca": "Màxim de dispositius"
+  },
+  "ui.users_enabled": {
+    "en": "Enabled",
+    "es": "Activo",
+    "ca": "Actiu"
+  },
+  "ui.users_disabled": {
+    "en": "Disabled",
+    "es": "Inactivo",
+    "ca": "Inactiu"
+  },
+  "ui.users_details": {
+    "en": "User details",
+    "es": "Datos del usuario",
+    "ca": "Dades de l’usuari"
+  },
+  "ui.users_save": {
+    "en": "Save user",
+    "es": "Guardar usuario",
+    "ca": "Desa l’usuari"
+  },
+  "ui.users_devices": {
+    "en": "Devices",
+    "es": "Dispositivos",
+    "ca": "Dispositius"
+  },
+  "ui.users_last": {
+    "en": "Last seen",
+    "es": "Última conexión",
+    "ca": "Última connexió"
+  },
+  "ui.users_required": {
+    "en": "Change required",
+    "es": "Cambio de contraseña pendiente",
+    "ca": "Canvi de contrasenya pendent"
+  },
+  "ui.users_current": {
+    "en": "Current",
+    "es": "Contraseña vigente",
+    "ca": "Contrasenya vigent"
+  },
+  "ui.users_security": {
+    "en": "Security",
+    "es": "Seguridad",
+    "ca": "Seguretat"
+  },
+  "ui.users_new_password": {
+    "en": "New password",
+    "es": "Nueva contraseña",
+    "ca": "Contrasenya nova"
+  },
+  "ui.users_set": {
+    "en": "Set password",
+    "es": "Establecer contraseña",
+    "ca": "Estableix la contrasenya"
+  },
+  "ui.users_reset": {
+    "en": "Reset password",
+    "es": "Restablecer contraseña",
+    "ca": "Restableix la contrasenya"
+  },
+  "ui.users_delete": {
+    "en": "Delete user",
+    "es": "Eliminar usuario",
+    "ca": "Elimina l’usuari"
+  },
+  "ui.users_audit": {
+    "en": "Audit",
+    "es": "Auditoría",
+    "ca": "Auditoria"
+  },
+  "ui.users_created": {
+    "en": "Created",
+    "es": "Creación",
+    "ca": "Creació"
+  },
+  "ui.users_updated": {
+    "en": "Updated",
+    "es": "Actualización",
+    "ca": "Actualització"
+  },
+  "ui.users_change": {
+    "en": "Last change",
+    "es": "Último cambio",
+    "ca": "Últim canvi"
+  },
+  "ui.users_device_delete": {
+    "en": "Delete device",
+    "es": "Eliminar dispositivo",
+    "ca": "Elimina el dispositiu"
+  },
+  "ui.users_devices_delete": {
+    "en": "Delete all devices",
+    "es": "Eliminar todos los dispositivos",
+    "ca": "Elimina tots els dispositius"
+  },
+  "ui.users_devices_none": {
+    "en": "No registered devices",
+    "es": "Sin dispositivos registrados",
+    "ca": "Sense dispositius registrats"
+  },
+  "ui.users_filtered": {
+    "en": "Showing matching devices only.",
+    "es": "Solo se muestran los dispositivos que coinciden con la búsqueda.",
+    "ca": "Només es mostren els dispositius que coincideixen amb la cerca."
+  },
+  "ui.users_confirm_save": {
+    "en": "Save changes for user {username}?",
+    "es": "¿Guardar los cambios de {username}?",
+    "ca": "Vols desar els canvis de {username}?"
+  },
+  "ui.users_confirm_delete": {
+    "en": "Delete user {username} and all registered devices?",
+    "es": "¿Eliminar la cuenta de {username} y todos sus dispositivos registrados?",
+    "ca": "Vols eliminar el compte de {username} i tots els seus dispositius registrats?"
+  },
+  "ui.users_confirm_device": {
+    "en": "Delete device {device_label} for user {username}?",
+    "es": "¿Eliminar el dispositivo {device_label} de {username}?",
+    "ca": "Vols eliminar el dispositiu {device_label} de {username}?"
+  },
+  "ui.users_confirm_devices": {
+    "en": "Delete all registered devices for user {username}?",
+    "es": "¿Eliminar todos los dispositivos registrados de {username}?",
+    "ca": "Vols eliminar tots els dispositius registrats de {username}?"
+  },
+  "ui.users_confirm_set": {
+    "en": "Set a new password for user {username} and delete all registered devices?",
+    "es": "¿Establecer una nueva contraseña para {username} y eliminar todos sus dispositivos registrados?",
+    "ca": "Vols establir una contrasenya nova per a {username} i eliminar tots els seus dispositius registrats?"
+  },
+  "ui.users_confirm_reset": {
+    "en": "Reset password for user {username}, force password change and delete all registered devices?",
+    "es": "¿Restablecer la contraseña de {username}, exigir que la cambie y eliminar todos sus dispositivos registrados?",
+    "ca": "Vols restablir la contrasenya de {username}, exigir que la canviï i eliminar tots els seus dispositius registrats?"
+  },
+  "ui.user_permissions": {
+    "en": "Permissions",
+    "es": "Permisos",
+    "ca": "Permisos"
+  },
+  "ui.user_permissions_help": {
+    "en": "Choose which features this user can access.",
+    "es": "Elige las funciones que puede usar esta cuenta.",
+    "ca": "Tria les funcions que pot utilitzar aquest compte."
+  },
+  "ui.no_feature_access": {
+    "en": "No feature access",
+    "es": "Sin permisos",
+    "ca": "Sense permisos"
+  },
+  "ui.capture_copy": {
+    "en": "Map copy",
+    "es": "Copia del mapa",
+    "ca": "Còpia del mapa"
+  },
+  "ui.capture_missing_exif": {
+    "en": "This copy lacks the original EXIF data.",
+    "es": "Esta copia no contiene los EXIF del original.",
+    "ca": "Aquesta còpia no conté les dades EXIF de l’original."
+  },
+  "ui.capture_date": {
+    "en": "Observation date (photo)",
+    "es": "Fecha de la ficha (foto)",
+    "ca": "Data de la fitxa (foto)"
+  },
+  "ui.capture_coords": {
+    "en": "Observation coordinates (photo)",
+    "es": "Coordenadas de la ficha (foto)",
+    "ca": "Coordenades de la fitxa (foto)"
+  },
+  "ui.photo_original": {
+    "en": "Original file",
+    "es": "Archivo original",
+    "ca": "Fitxer original"
+  },
+  "ui.photo_size": {
+    "en": "Stored size",
+    "es": "Tamaño guardado",
+    "ca": "Mida desada"
+  },
+  "ui.photo_type": {
+    "en": "Type",
+    "es": "Tipo",
+    "ca": "Tipus"
+  },
+  "ui.photo_dimensions": {
+    "en": "Dimensions",
+    "es": "Dimensiones",
+    "ca": "Dimensions"
+  },
+  "ui.photo_missing": {
+    "en": "Image not found on disk",
+    "es": "Imagen no encontrada en disco",
+    "ca": "No s’ha trobat la imatge al disc"
+  },
+  "ui.photo_no_exif": {
+    "en": "No EXIF metadata",
+    "es": "Sin metadatos EXIF",
+    "ca": "Sense metadades EXIF"
+  },
+  "ui.photo_read_error": {
+    "en": "Unable to read EXIF metadata",
+    "es": "No se pudieron leer los datos EXIF",
+    "ca": "No s’han pogut llegir les dades EXIF"
+  },
+  "ui.use_review": {
+    "en": "Review",
+    "es": "Revisar",
+    "ca": "Revisar"
+  },
+  "ui.use_exclude": {
+    "en": "Exclude",
+    "es": "Excluir",
+    "ca": "Excloure"
   },
   "ui.prediction_map_obs_show": {
     "en": "View observations",

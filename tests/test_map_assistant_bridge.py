@@ -13,7 +13,7 @@ class MapBridgeTests(unittest.TestCase):
         self.channel = api.Channel()
         self.enterContext(patch.object(api, "channel", self.channel))
         self.enterContext(patch.dict(api.os.environ, RAINMAPPER_MAP_ASSISTANT_TOKEN="t"*43))
-        self.user = {"username":"test", api.PERMISSION:True, api.reads.observations.PERMISSION:True}
+        self.user = {"username":"test", api.PERMISSION:True, api.reads.observations.PERMISSION:True, api.reads.sites.PERMISSION:True}
         self.handler = Mock(headers={}, wfile=io.BytesIO())
         self.handler.require_authentication.return_value = self.user
         self.handler.assistant_session.return_value = self.user.copy()

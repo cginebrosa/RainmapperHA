@@ -1,3 +1,4 @@
+import {t} from './capture-labels.js';
 // Copy only the JPEG EXIF segment into the scaled image, never the full file.
 export const usableAltitude = value => Number.isFinite(value) && value >= -500 && value <= 9000;
 export function metadata(buffer) {
@@ -81,8 +82,8 @@ export function metadata(buffer) {
 }
 
 export async function preparePhoto(file) {
-  if (!file.size || file.size > 25 * 1024 * 1024) throw Error('Elige una foto de hasta 25 MB.');
-  if (!/^image\/(jpeg|png|heic|heif|webp)$/i.test(file.type)) throw Error('Elige una foto en formato compatible, por ejemplo JPEG.');
+  if (!file.size || file.size > 25 * 1024 * 1024) throw Error(t('limit'));
+  if (!/^image\/(jpeg|png|heic|heif|webp)$/i.test(file.type)) throw Error(t('format'));
   const {segment, ...info} = metadata(await file.slice(0, 262144).arrayBuffer());
   const image = new Image();
   image.src = URL.createObjectURL(file);
@@ -99,6 +100,6 @@ export async function preparePhoto(file) {
       const photo = segment ? new Blob([jpeg.slice(0,2), segment, jpeg.slice(2)], {type:'image/jpeg'}) : jpeg;
       return {...info, photo, hasExif:!!segment};
     }
-    throw Error('La foto pesa demasiado. Elige otra o guarda sin foto.');
+    throw Error(t('size'));
   } finally { URL.revokeObjectURL(image.src); }
 }

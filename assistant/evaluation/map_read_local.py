@@ -69,7 +69,7 @@ def local_api():
             httpd.rainmapper_listener_role = "web"
             password = secrets.token_urlsafe()
             user = dict(username="tester", role="free", password=web.hash_password(password),
-                        can_use_prediction_map="true", can_use_observations_map="true", can_use_historical_map="true")
+                        can_use_prediction_map="true", can_use_observations_map="true", can_use_known_sites_map="true", can_use_historical_map="true")
             web.write_users({"tester": user})
             status, login = web.login_user("tester", password, "", "test")
             assert status == 200

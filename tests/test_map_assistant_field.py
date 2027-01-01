@@ -84,7 +84,7 @@ class FieldTest(unittest.TestCase):
             "other": dict(row, species_id="b", habitat=dict(SITE)),
             "far": dict(row, species_id="b", coordinates=[2, 43]),
             "earlier": dict(row, species_id="b", date="2026-12-30")})
-        card, = field.record_details(data, [(str(END), "secret")], HERE, 5, 7500)["fichas"]
+        card, = field.record_details(data, [(str(END), "secret")], HERE, 5, 7500, include_sites=True)["fichas"]
         self.assertEqual(card["otros_registros"], [["Species b", "absent"]])
         report = dict(anio=0, mes=0, radio_km=0, especie="Species a", registros=1, favorables=0,
                       sin_posicion_excluidas_antes_de_filtrar=0, por_mes={"12":1}, por_anio={"2026":1},

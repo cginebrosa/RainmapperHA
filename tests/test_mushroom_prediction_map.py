@@ -193,24 +193,24 @@ class PredictionMapRouteTests(unittest.TestCase):
                 photo.assert_not_called()
             handler=self.handler(contract.API_PATH+'/observations/points?species_id=sp&revision=rev',user={'username':'test',overlay.PERMISSION:True})
             handler.do_GET();self.assertEqual(self.response(handler)[0],200)
-            read.assert_called_once_with('points',{'species_id':'sp','revision':'rev'})
+            read.assert_called_once_with('points',{'species_id':'sp','revision':'rev'},owner=None,include_sites=False)
             handler=self.handler(contract.API_PATH+'/observations/photo?id=o&revision=rev&size=thumb',user={'username':'test',overlay.PERMISSION:True})
             handler.do_GET()
-            photo.assert_called_once_with({'id':'o','revision':'rev','size':'thumb'})
+            photo.assert_called_once_with({'id':'o','revision':'rev','size':'thumb'},owner=None)
             self.assertEqual(handler.send_bytes.call_args.args[2],'image/jpeg')
             self.assertIn('private, no-store',handler.send_bytes.call_args.args[3]['Cache-Control'])
         with mock.patch.object(ui,'broker') as broker:
             handler=self.handler(contract.API_PATH+'/capabilities',user={'username':'test',overlay.PERMISSION:True})
             handler.do_GET();self.assertTrue(self.response(handler)[1][overlay.PERMISSION]);broker.assert_not_called()
 
-    def test_known_sites_requires_observations_permission_and_never_creates_jobs(self):
+    def test_known_sites_requires_independent_permission_and_never_creates_jobs(self):
         from rainmapper_core import mushroom_map_known_sites as overlay
         import mushroom_prediction_map_ui as ui
         path = contract.API_PATH + '/known-sites'
         with mock.patch.object(overlay, 'response', return_value=b'{"type":"FeatureCollection","features":[]}') as read, \
                 mock.patch.object(ui, 'broker') as broker:
             for user in (None, {'username':'test','role':'admin'}, {'username':'test',contract.PERMISSION:True},
-                         {'username':'test',overlay.PERMISSION:False}):
+                         {'username':'test','can_use_observations_map':True}, {'username':'test',overlay.PERMISSION:False}):
                 handler = self.handler(path, user=user); handler.do_GET()
                 self.assertIn(self.response(handler)[0], (401, 403))
             read.assert_not_called()

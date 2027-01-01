@@ -14,6 +14,7 @@ from urllib.parse import parse_qsl
 import zlib
 
 from rainmapper_core import mushroom_paths as paths
+from rainmapper_core import mushroom_map_known_sites as sites
 from rainmapper_core import mushroom_map_history as history
 from rainmapper_core import mushroom_map_observations as observations
 from rainmapper_core import mushroom_prediction_map as contract
@@ -181,7 +182,7 @@ def seasons(species="", *, habitat=False, catalog_only=False):
     return result
 
 
-def records(params, place, *, destinations=False, catalog_only=False):
+def records(params, place, *, destinations=False, catalog_only=False, include_sites=False):
     """Only the separate, permission-checked viewer request may receive points."""
     sid, = seasons(params["species"], catalog_only=catalog_only)["perfiles"]
     data = observations.snapshot()
@@ -238,8 +239,8 @@ def records(params, place, *, destinations=False, catalog_only=False):
     latest = nlargest(5 if destinations else 10, selected())
     if destinations:
         return dict(especie=data["names"][sid], revision=data["revision"], registros=count, pagina=page,
-                    puntos=[dict(id=oid, fecha=d, area=data["records"][oid]["area"],
-                                 point=data["records"][oid]["coordinates"])
+                    puntos=[dict(id=oid, fecha=d, point=data["records"][oid]["coordinates"],
+                                 **({"area": data["records"][oid]["area"]} if include_sites else {}))
                             for d, oid, *_ in latest[:5]])
     result = dict(especie=data["names"][sid], registros=count, pagina=page, favorables=sum(favorable.values()),
                   favorables_por_mes=favorable,
@@ -255,7 +256,8 @@ def records(params, place, *, destinations=False, catalog_only=False):
         for field, group, label in (("hosts", "host_taxa", "hospedadores"), ("forest", "forest_types", "bosques")):
             detail[label] = [data["labels"][group].get(k, {}).get("es") or k for k in row[field][:6]]
         result["habitat_del_primer_registro_mostrado"] = detail
-        result.update(record_details(data, latest, place, radius, LIMIT - 768 - len(json.dumps(result))))
+        result.update(record_details(data, latest, place, radius, LIMIT - 768 - len(json.dumps(result)),
+                                     include_sites=include_sites))
     return result
 
 
@@ -356,11 +358,10 @@ def weather(place, days, end):
             "estaciones": sorted(results, key=lambda x: x["km"])}
 
 
-def project(action, params, *, destinations=False, catalog_only=False):
+def project(action, params, *, destinations=False, catalog_only=False, include_sites=False):
     today, zone = calendar()
     meta = {"contrato": "map_read_v1", "consulta": action, "zona_horaria": zone, "hoy": today.isoformat()}
     if action == "site":
-        from rainmapper_core import mushroom_map_known_sites as sites
         from rainmapper_core.mushroom_read_geometry import map_reference
         target = key(params["place"])
         found = [f for f in json.loads(sites.response())["features"]
@@ -384,7 +385,7 @@ def project(action, params, *, destinations=False, catalog_only=False):
     if action == "municipality":
         return {**meta, **place}
     if action == "records":
-        data = records(params, place, destinations=destinations, catalog_only=catalog_only)
+        data = records(params, place, destinations=destinations, catalog_only=catalog_only, include_sites=include_sites)
         if place:
             data["referencia"] = place["referencia"]
     elif action == "observations":
@@ -433,7 +434,8 @@ def project(action, params, *, destinations=False, catalog_only=False):
 
 def findings(body, user):
     """Five areas with recorded presence. Keep one reference per area, never a copy of the points."""
-    if user.get("can_use_map_assistant") is not True or user.get(observations.PERMISSION) is not True:
+    if (user.get("can_use_map_assistant") is not True or user.get(observations.PERMISSION) is not True
+            or user.get(sites.PERMISSION) is not True):
         return 403, {"error":"forbidden"}
     if not _lock.acquire(blocking=False):
         return 429, {"error":"busy"}
@@ -526,6 +528,9 @@ def dispatch(action, query, user, post, *, assistant=False, point=None):
                             point=point if assistant else None)
     except (ValueError, OverflowError):
         return 400, {"error": "invalid_parameters"}
+    include_sites = user.get(sites.PERMISSION) is True
+    if action in ("forecast", "conditions", "site") and not include_sites:
+        return 403, {"error": "forbidden"}
     if action == "forecast":
         if not contract.can_access(user) or user.get(observations.PERMISSION) is not True:
             return 403, {"error": "forbidden"}
@@ -539,7 +544,8 @@ def dispatch(action, query, user, post, *, assistant=False, point=None):
     if not _lock.acquire(blocking=False):
         return 429, {"error": "busy"}
     try:
-        result = project(action, params, destinations=destinations, catalog_only=assistant or destinations)
+        result = project(action, params, destinations=destinations, catalog_only=assistant or destinations,
+                         include_sites=include_sites)
         if len(json.dumps(result, allow_nan=False).encode()) > LIMIT:
             raise ValueError
         return 200, result

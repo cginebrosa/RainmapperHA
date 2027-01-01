@@ -8,7 +8,7 @@ import threading
 from rainmapper_core import mushroom_known_sites
 from rainmapper_core.mushroom_read_geometry import polygon_contains
 
-PERMISSION = 'can_use_observations_map'
+PERMISSION = 'can_use_known_sites_map'
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_FEATURES = 2000
 MAX_VERTICES = 50000

@@ -564,6 +564,7 @@ case "$MODE" in
     ;;
   serve)
     echo "Starting Rainmapper map server..."
+    export RAINMAPPER_ADMIN_INGRESS_ONLY=true
     exec python web_server.py --host 0.0.0.0 --port 8099 --worker-host 0.0.0.0 --worker-port 8100
     ;;
   all)

@@ -27,7 +27,7 @@ class ReadTests(unittest.TestCase):
         root = Path(tmp.name)
         self.devices = {}
         self.user = {"username": "unit", "password": "pbkdf2_sha256$test",
-                     "can_use_observations_map": "true", "can_use_prediction_map": "false"}
+                     "can_use_known_sites_map": "true", "can_use_observations_map": "true", "can_use_prediction_map": "false"}
         self.enterContext(patch.object(api, "SESSION", root / "session.json"))
         self.enterContext(patch.object(api, "homeassistant", return_value=("ha", "127.0.0.1")))
         self.enterContext(patch.object(self.web, "read_users", return_value={"unit": self.user}))
@@ -176,6 +176,11 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(payload["por_mes"], {11: 1})
         self.assertEqual(payload["habitat_del_primer_registro_mostrado"]["hospedadores"], ["pinus"])
         self.assertNotRegex(json.dumps(payload), "secret|private|41.0001|coordinates|observer|has_photo")
+        self.user["can_use_known_sites_map"] = "false"
+        limited = queries.records("camagroc", anio=2025, ficha=True)
+        self.assertNotRegex(json.dumps(limited["fichas"]), "area|otros_registros|_zona")
+        self.assertEqual(limited["fichas"][0]["altitud_m"], 530)
+        self.user["can_use_known_sites_map"] = "true"
         self.assertEqual(queries.records("camagroc", anio=2024)["registros"], 0)
         self.assertEqual(queries.summary(anio=2025, mes=11)["total_observaciones"], 3)
         with patch.object(reads, "municipality", return_value=origin):

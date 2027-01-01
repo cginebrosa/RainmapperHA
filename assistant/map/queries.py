@@ -266,6 +266,8 @@ def records(especie, municipio="", radio_km=0, anio=0, mes=0, ficha=False, ultim
                 "Hasta 3 nombres por lista. otros_registros comparte fecha y microárea con su ficha: misma salida. "
                 "Distingue presencias de ausencias. Nulo = sin referencia. "
                 "No cruces totales anuales y mensuales para deducir meses de un año.")
+            if all("area" not in card for card in result["fichas"]):
+                result["alcance_fichas"] = "Hasta 5 fichas. Distingue los datos de campo de los datos GIS."
         field = "habitat_del_primer_registro_mostrado"
         detail = data[field]
         altitude = detail["altitud_m"]
@@ -496,10 +498,13 @@ def record_cards(cards, latest):
     for row, ref in zip(cards, latest):
         if row["fecha"] != ref["fecha"] or row["abundancia"] != ref["abundancia"]:
             raise ValueError
-        area = row["area"]
+        area = row.get("area")
         card = dict(fecha=ref["fecha"], abundancia=ref["abundancia"], resultado=ref["resultado"],
-                    favorable=ref["favorable"], altitud_m=altitude(row["altitud_m"]),
-                    area=public_label(area) if area is not None else None)
+                    favorable=ref["favorable"], altitud_m=altitude(row["altitud_m"]))
+        if "area" in row:
+            card["area"] = public_label(area) if area is not None else None
+        elif any(k in row for k in ("otros_registros", "hay_mas_otros", "hospedadores_zona", "bosques_zona")):
+            raise ValueError
         for group in ("hospedadores", "bosques"):
             for source in ("campo", "gis", "zona"):
                 k = group + "_" + source
@@ -507,6 +512,9 @@ def record_cards(cards, latest):
                     if not isinstance(row[k], list) or len(row[k]) > 3:
                         raise ValueError
                     card[k] = [public_label(v) for v in row[k]]
+        if "area" not in row:
+            result.append(card)
+            continue
         others = row["otros_registros"]
         if (area is None) != (others is None) or type(row["hay_mas_otros"]) is not bool:
             raise ValueError

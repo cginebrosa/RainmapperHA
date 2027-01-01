@@ -28,7 +28,16 @@ export async function checkCapture({send,evaluate,until,origin,captures,profile,
   await send('Emulation.setGeolocationOverride',{latitude:42,longitude:1.55,accuracy:7,altitude:635,altitudeAccuracy:8});
   await send('Page.navigate',{url});
   await until("!!document.querySelector('#capture-launch')");
+  await until("!!document.querySelector('#observations-mode-toggle')");
+  assert.ok(await evaluate("!document.querySelector('#known-sites-mode-toggle')"));
   await click('#capture-launch');
+  await until("document.querySelectorAll('#field-levels button').length===7");
+  for (const [lang, mine, title] of [['ca','Les meves observacions','Nova observació'],['en','My observations','New observation'],['es','Mis observaciones','Nueva observación']]) {
+    await evaluate("applyLanguage('" + lang + "')");
+    await until(`document.querySelector('#observations-mode-toggle').title===${JSON.stringify(mine)} && document.querySelector('#field-title').textContent===${JSON.stringify(title)}`);
+    assert.deepEqual(await evaluate("[document.querySelector('#field-species').options[0].text,document.querySelectorAll('#field-levels button')[1].textContent]"),
+      {es:['Elige una especie','Muy abundante'],ca:['Tria una espècie','Molt abundant'],en:['Select a species','Very abundant']}[lang]);
+  }
   await until("document.querySelector('#field-point').textContent.includes('±7') && document.querySelectorAll('#field-levels button').length===7");
   assert.match(await evaluate("document.querySelector('#field-point').textContent"),/Altitud 635 m/);
   const species = "document.querySelector('#field-species')";

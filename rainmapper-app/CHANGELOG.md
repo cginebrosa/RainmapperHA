@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.352
+
+- Let users with recording permission view their own map submissions, including pending observations and photos. Filter by the signed-in account. Keep older records identified only by observer name unassigned.
+- Grant **View all observations** and **View mushroom sites** separately. Re-enable site access explicitly for trusted users after updating. Keep coordinates and Google Maps directions available without site names or boundaries.
+- Enable `maplibre_observations_mobile_enabled` to show the observations layer on mobile.
+- Open user management and observation review through Home Assistant Ingress. Restrict direct access from the public map port.
+- Use Spanish, Catalan or English for map capture, permissions and observation review. Set `ui_language` for the Home Assistant app.
+
 ## 0.2.351
 
 - Start recording from **+ Observación** in MapLibre. Enable **Registrar observaciones propias** and optionally **Adjuntar fotos a observaciones propias** for each user. Review incoming records before calibration.

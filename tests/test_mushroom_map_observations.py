@@ -35,6 +35,25 @@ class ObservationOverlayTests(unittest.TestCase):
     def write(self,name,data):
         (self.root/name).write_text(json.dumps(data))
 
+    def test_owner_precedes_pagination_and_never_uses_observer_name(self):
+        for i, row in enumerate(self.rows):
+            row.update(observation_id=f'obs_map_{i}', metadata=dict(created_by='a' if i!=1 else 'b',capture_digest='x'))
+        self.rows.append(dict(self.rows[0],observation_id='obs_20201010_0001'))
+        self.write('mushroom_observations.json',{'observations':self.rows})
+        owner = ('a','')
+        item, = overlay.response('species',{},owner=owner)['species']
+        self.assertEqual((item['count'],item['mapped_count'],item['favorable_count']),(2,2,2))
+        with mock.patch.object(overlay, 'PAGE_SIZE', 1):
+            for i, expected in enumerate(('obs_map_0','obs_map_2')):
+                page = overlay.response('points',{'species_id':'sp','offset':str(i)},owner=owner)
+                self.assertEqual(page['points'][0][0],expected)
+                self.assertEqual(page['next_offset'],None if i else 1)
+        self.assertFalse(overlay.response('species',{},owner=('a','recreated'))['species'])
+        for oid in ('obs_map_1','obs_20201010_0001'):
+            with self.assertRaises(overlay.ObservationError) as err:
+                overlay.response('detail',{'id':oid},owner=owner,include_sites=True)
+            self.assertEqual(err.exception.status,404)
+
     def test_counts_points_and_details_preserve_duplicates_and_dates(self):
         index=overlay.response('species',{})
         self.assertEqual(index['species'],[{'id':'sp','name':'Species name','count':3,'mapped_count':3,'favorable_count':3}])
@@ -42,7 +61,7 @@ class ObservationOverlayTests(unittest.TestCase):
         self.assertEqual(len(points['points']),3)
         self.assertEqual([r[3] for r in points['points']],['2020-01-01','2030-01-01','2030-01-01'])
         self.assertEqual([r[4] for r in points['points']],['abundant']*3)
-        detail=overlay.response('detail',{'id':'o0','lang':'ca'})['observation']
+        detail=overlay.response('detail',{'id':'o0','lang':'ca'},include_sites=True)['observation']
         self.assertEqual((detail['area'],detail['microarea'],detail['forest']),('Area','Micro',['Bosc']))
         self.assertEqual(detail['hosts'],['Pi'])
         for lang,host,forest in (('es','Pino','Bosque'),('ca','Pi','Bosc'),('en','Pinus','Forest')):
@@ -81,7 +100,7 @@ class ObservationOverlayTests(unittest.TestCase):
         self.rows[2].pop('micro_area_id');self.rows[2]['site_context']={}
         self.write('mushroom_observations.json',{'observations':self.rows})
         self.assertEqual(overlay.response('species',{})['species'][0]['mapped_count'],1)
-        row=overlay.response('detail',{'id':'o2'})['observation']
+        row=overlay.response('detail',{'id':'o2'},include_sites=True)['observation']
         self.assertEqual(row['microarea'],'');self.assertEqual(row['hosts'],[])
 
     def test_photo_is_bounded_raster_by_observation_id_without_exposing_path(self):
@@ -188,7 +207,7 @@ class ObservationOverlayTests(unittest.TestCase):
             'values':{'host_ids':['pine','gis_only'],'forest_type_ids':['forest']},
             'sources':{'host_ids':['mfe25'],'forest_type_ids':['mvc50']}}}
         self.write('mushroom_observations.json',{'observations':self.rows})
-        row=overlay.response('detail',{'id':'o0','lang':'ca'})['observation']
+        row=overlay.response('detail',{'id':'o0','lang':'ca'},include_sites=True)['observation']
         self.assertEqual(row['hosts'],['manual','Pi','gis_only'])
         self.assertEqual(row['forest'],['Bosc'])
         self.assertEqual(row['gis'],{'hosts':[2],'forest':[0]})

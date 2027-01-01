@@ -231,11 +231,13 @@ class BoundedReads(unittest.TestCase):
                 queries.monthly_results(totals,dict(base,ausencias_por_mes=bad))
 
     def test_map_permissions_and_ambiguous_names(self):
-        grants = dict(can_use_map_assistant=True, can_use_observations_map=True,
+        grants = dict(can_use_map_assistant=True, can_use_known_sites_map=True, can_use_observations_map=True,
                       can_use_prediction_map=True, can_use_historical_map=True)
         for action, query in [("map-site", "place=Centro"), ("map-forecast", "date=today"),
                               ("map-conditions", "days=7"), ("map-records", "species=ceps")]:
             required = ["can_use_map_assistant", "can_use_observations_map"]
+            if action != "map-records":
+                required.append("can_use_known_sites_map")
             if action == "map-forecast":
                 required.append("can_use_prediction_map")
             if action == "map-conditions":
@@ -250,7 +252,7 @@ class BoundedReads(unittest.TestCase):
             self.assertEqual(api.dispatch("map-site", "place=Centro", grants, False)[0], 400)
 
     def test_map_site_falls_back_to_exact_municipality_only(self):
-        grants = dict(can_use_map_assistant=True, can_use_observations_map=True)
+        grants = dict(can_use_map_assistant=True, can_use_known_sites_map=True, can_use_observations_map=True)
         query = "place=sant+iscle+de+vallalta"
         with patch.object(predictor.sites, "response", return_value='{"features":[]}'), \
                 patch.object(api, "municipality", return_value=dict(ORIGIN, municipio="Sant Iscle de Vallalta")) as lookup:

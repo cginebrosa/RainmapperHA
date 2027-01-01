@@ -83,7 +83,7 @@ await fs.access(chromePath);
 const profile = await fs.mkdtemp(path.join(os.tmpdir(), "prediction-map-browser-"));
 // Preview preferences are isolated from real HA users/devices and scientific data.
 const previewSettingsPath = preview ? path.join(os.tmpdir(), "rainmapper-prediction-map-preview-settings.json") : null;
-let deviceSettings = {};
+let deviceSettings = capture ? {language:'es'} : {};
 if (previewSettingsPath) {
   try {
     if ((await fs.stat(previewSettingsPath)).size > 65536) throw Error("Preview settings too large");
@@ -158,9 +158,9 @@ function unloadWhisper() {
   transcribe?.close();
   transcribe = null;
 }
-let predictionAllowed = true, historyAllowed = false, observationsAllowed = assistant && !preview;
+let sitesAllowed = false, predictionAllowed = !capture, historyAllowed = false, observationsAllowed = assistant && !preview;
 let assistantAllowed = assistant;
-let observationsMobileEnabled=assistant && !preview, observationCalls=0;
+let observationsMobileEnabled=capture || assistant && !preview, observationCalls=0;
 let sitesCalls=0, sitesDelay=0, sitesFailure=false;
 const historyCalls=[];let historyFailure=false, historyWorkerError=null;
 let role = "admin", calls = 0, delay = 0, failure = false, richTerrain = true, lastExecution = null;
@@ -188,14 +188,14 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     const name = url.pathname.split("/").at(-1);
     const send = (data, type = "application/json", status = 200) => { res.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store" }); res.end(typeof data === "string" || Buffer.isBuffer(data) ? data : JSON.stringify(data)); };
-    if (capture && /^capture(-worker|-photo|-queue|-offline)?\.(js|css|html)$/.test(name)) {
+    if (capture && /^capture(-worker|-photo|-queue|-offline|-labels)?\.(js|css|html)$/.test(name)) {
       return send(await fs.readFile(path.join(extension,name)),name.endsWith('.html')?'text/html':name.endsWith('.css')?'text/css':'application/javascript');
     }
     if (capture && url.pathname.includes('/capture/')) {
       assert.equal(req.headers.authorization,'Bearer isolated-test-token');
       if (name === 'catalog') return send({photos:true,species:[['lv','Lactarius vinosus','Vinader'],
         ['ld','Lactarius deliciosus','Rovelló','Níscalo'],['ln','Lepista nuda']],
-        levels:['Excepcional','Muy abundante','Abundante','Normal','Escasa','Muy escasa','Ausencia'].map((v,i)=>[String(i),v])});
+        levels:['Excepcional','Muy abundante','Abundante','Normal','Escasa','Muy escasa','Ausencia'].map((v,i)=>[String(i),{es:v,ca:i===1?"Molt abundant":v,en:i===1?"Very abundant":v}])});
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       const raw = Buffer.concat(chunks);
@@ -291,9 +291,9 @@ const server = createServer(async (req, res) => {
         }
         return send({ ok: true, settings: deviceSettings });
       }
-      return send({ ok: true, user: { username: preview ? "preview" : "test", role, can_record_observations:capture, can_attach_observation_photos:capture, can_use_map_assistant:assistantAllowed, can_use_heatmap: true, can_use_layer_metrics: true, can_use_estimated_field: true, can_use_prediction_map: predictionAllowed, can_use_historical_map:historyAllowed, can_use_observations_map:observationsAllowed } });
+      return send({ ok: true, user: { username: preview ? "preview" : "test", role, can_record_observations:capture, can_attach_observation_photos:capture, can_use_map_assistant:assistantAllowed, can_use_heatmap: true, can_use_layer_metrics: true, can_use_estimated_field: true, can_use_prediction_map: predictionAllowed, can_use_historical_map:historyAllowed, can_use_known_sites_map:sitesAllowed, can_use_observations_map:observationsAllowed } });
     }
-    if (name === "capabilities") return send({ can_use_map_assistant:assistantAllowed, can_use_prediction_map: predictionAllowed, can_use_historical_map:historyAllowed, can_use_observations_map:observationsAllowed, admin_only: false, data_mode:preview ? "simulation" : "prediction", executors:{local:true,worker:!preview} }, "application/json", (assistantAllowed || predictionAllowed || historyAllowed || observationsAllowed) ? 200 : 403);
+    if (name === "capabilities") return send({ can_record_observations:capture, can_use_map_assistant:assistantAllowed, can_use_prediction_map: predictionAllowed, can_use_historical_map:historyAllowed, can_use_known_sites_map:sitesAllowed, can_use_observations_map:observationsAllowed, admin_only: false, data_mode:preview ? "simulation" : "prediction", executors:{local:true,worker:!preview} }, "application/json", (assistantAllowed || predictionAllowed || historyAllowed || observationsAllowed || sitesAllowed || capture) ? 200 : 403);
     if (assistant && !preview && url.pathname.includes('/read/map-')) {
       if (!assistantAllowed || !observationsAllowed) return send({},'application/json',403);
       const point = [1.9,42];
@@ -342,16 +342,16 @@ const server = createServer(async (req, res) => {
         geometry:{type:'Polygon',coordinates:[[[1.88,41.98],[1.96,41.98],[1.96,42.04],[1.88,42.04],[1.88,41.98]]]}},
         {type:'Feature',id:'micro_area:m',properties:{kind:'micro_area',name:'<b>Test microarea</b>',label_point:[1.925,42]},
         geometry:{type:'Polygon',coordinates:[[[1.91,41.99],[1.94,41.99],[1.94,42.01],[1.91,42.01],[1.91,41.99]]]}}];
-      return setTimeout(()=>send({type:'FeatureCollection',features},'application/json',!observationsAllowed?403:sitesFailure?503:200),sitesDelay);
+      return setTimeout(()=>send({type:'FeatureCollection',features},'application/json',!sitesAllowed?403:sitesFailure?503:200),sitesDelay);
     }
     if(url.pathname.includes('/observations/')) {
       observationCalls++;
-      if(!observationsAllowed)return send({error:'forbidden'},'application/json',403);
+      if(!observationsAllowed&&!capture)return send({error:'forbidden'},'application/json',403);
       const revision='observations-test';
       if(name==='species')return send({revision,abundance_favorable:observationFavorableFlags,species:[{id:'obs-sp',name:'Observed species',count:4,mapped_count:4,favorable_count:['normal','absent','unknown','scarce'].filter(key=>observationFavorableFlags[key]===1).length}]});
       if(name==='points')return send({revision,points:[['obs-a',1.9,42,'2020-01-01','normal'],['obs-b',1.9,42,'2030-01-01','absent'],['obs-c',1.9,42,'2030-01-01','unknown'],['obs-d',1.94,42,'2021-02-03','scarce']],next_offset:null});
       if(name==='photo')return send(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAKAAAAB4CAIAAAD6wG44AAACRElEQVR4nO3dsU1DMRRGYSdKg0TnGRiLliEyAEMwER0FJQUT0CHR0lJQRc++v4/P6SOR+3GtQF5eTm+f7824nat/ABubwPAEhicwPIHhCQxPYHgCwxMYnsDwBIYnMDyB4QkM79KIfT0/3fbAfn1prE5Lvx98M+Q+8OsBT0NlYK8BXI66LnY0cKzrQtKJwAu55ksHAS/tGisdAQyjjWIuBgbThjCXAW9CW85c86/KDXVb0bOevcF70hau8tQNVnf+HOYBq1syjRlHtLSFx/XwDVa3dj5jgdUtn9JAYHUTZuUlO/BGAbu+IRMbAqxuztw8ouEdD+z6Rk3PDYZ3MLDrmzZDNxjekcCub+Ak3WB4AsMTGJ7A8ASGJzA8geEJDO9M+hwOpn7cJN1geAcDu8RpM3SD4R0P7BJHTc8NhjcE2CXOmduoDdY4ZGIe0fAGArvECbMau8Eal09p+BGtce185t2jw0vySn71573IcpVLpjH1VbTG8+dQcyO0bY/rPv0d1Zq/g/dc5V7xrL1X5Yx2vFflJid2rz6rIoCRzL2aNg6YId0zXKOBV5TuYa5rAOdL91TXxYCjsHs86trAf/Obz+DA//Zwf/d6fdxhO/cFvu2BH98/DZeX7MATGJ7A8ASGJzA8geEJDE9geALDExiewPAEhicwPIHhCQxPYHgCwxMYnsDwBIYnMDyB4QkMT2B4AsMTGJ7A8ASGJzC8S8OF/JDgzbnB8ASGJzA8geEJDE9geALDExiewPAEhicwPIHhCdzY/QJklcm7NER4tQAAAABJRU5ErkJggg==','base64'),'image/png');
-      if(name==='detail')return send({revision,observation:{id:url.searchParams.get('id'),species:'Observed species',species_id:'lactarius_deliciosus',date:url.searchParams.get('id')==='obs-a'?'2020-01-01':'2030-01-01',area:'Test area',microarea:'Test microarea',abundance:'Abundante',hosts:['Pinus','Quercus'],forest:['Pinar'],gis:{hosts:[1],forest:[0]},has_photo:url.searchParams.get('id')==='obs-b',moon:observationMoon,coordinates:[1.9,42],altitude_m:734,uncertainty:{meters:500,origin:'assumed_unknown_500m'},observer:'<script>Not HTML</script>'}});
+      if(name==='detail')return send({revision,observation:{id:url.searchParams.get('id'),species:'Observed species',species_id:'lactarius_deliciosus',date:url.searchParams.get('id')==='obs-a'?'2020-01-01':'2030-01-01',...(sitesAllowed?{area:'Test area',microarea:'Test microarea'}:{}),abundance:'Abundante',hosts:['Pinus','Quercus'],forest:['Pinar'],gis:{hosts:[1],forest:[0]},has_photo:url.searchParams.get('id')==='obs-b',moon:observationMoon,coordinates:[1.9,42],altitude_m:734,uncertainty:{meters:500,origin:'assumed_unknown_500m'},observer:'<script>Not HTML</script>'}});
     }
     if (name === "demo" || name === "queries") {
       calls++;
@@ -1706,7 +1706,7 @@ try {
   // Historical mode: independent opt-in, spatial requests, explicit execution and rollback.
   await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   assert.equal(await evaluate("!!document.getElementById('historical-mode-toggle')"),false);
-  predictionAllowed=true;historyAllowed=true;observationsAllowed=true;
+  predictionAllowed=true;historyAllowed=true;observationsAllowed=true;sitesAllowed=true;
   await send('Page.navigate',{url:origin+'/protected/prediction-map/index.html'});
   await until("!!document.getElementById('historical-mode-toggle') && !!map.getLayer('station-circles')");
   assert.equal(await evaluate("document.getElementById('prediction-mode-toggle').nextElementSibling.id"),'historical-mode-toggle');
@@ -2034,7 +2034,7 @@ try {
   predictionAllowed=false;
   await evaluate('validateStoredSession()');
   await until("!!document.getElementById('historical-mode-toggle') && !document.getElementById('prediction-mode-toggle')");
-  historyAllowed=false;
+  historyAllowed=false;sitesAllowed=false;
   await evaluate('validateStoredSession()');
   await until("!document.getElementById('historical-mode-toggle')");
   await until("!!document.getElementById('observations-mode-toggle')");
@@ -2045,6 +2045,11 @@ try {
   await evaluate("document.querySelector('.om-cluster').click();document.querySelector('.om-spider[data-observation-id=obs-a]').click()");
   await until("!!document.querySelector('.om-field-id')");
   assert.equal(await evaluate("document.querySelectorAll('.om-check-prediction').length"),0,'Observation access does not grant prediction access');
+  for (const language of ['ca','en','es']) {
+    await evaluate("applyLanguage('" + language + "')");
+    await until("!!document.querySelector('.om-google-maps')");
+    assert.ok(await evaluate("!document.querySelector('.om-field-area,.om-field-microarea,#known-sites-mode-toggle') && document.querySelector('.om-google-maps').href.includes('destination=')"));
+  }
   observationsAllowed=false;
   await evaluate('validateStoredSession()');
   await until("!document.getElementById('observations-mode-toggle')");

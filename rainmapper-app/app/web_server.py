@@ -8868,6 +8868,9 @@ def html_page(title: str, body: str, auto_refresh: bool = True, page_class: str 
       var visibleDevices = 0;
       rows.forEach(function(row) {{
         var userText = row.getAttribute("data-user-search") || "";
+        row.querySelectorAll(".permission-chip").forEach(function(chip) {{
+          userText += " " + chip.textContent;
+        }});
         var rowMatches = tokens.length === 0 || textMatchesTokens(userText, tokens);
         var devices = Array.prototype.slice.call(row.querySelectorAll(".device-row"));
         var anyDeviceMatches = false;
@@ -8898,8 +8901,8 @@ def html_page(title: str, body: str, auto_refresh: bool = True, page_class: str 
       if (status) {{
         var totalUsers = rows.length;
         status.textContent = tokens.length
-          ? visibleUsers + " of " + totalUsers + " users"
-          : totalUsers + " users";
+          ? visibleUsers + " " + status.dataset.of + " " + totalUsers + " " + status.dataset.unit
+          : totalUsers + " " + status.dataset.unit;
       }}
     }}
     async function refreshUsersPage() {{
@@ -8914,7 +8917,7 @@ def html_page(title: str, body: str, auto_refresh: bool = True, page_class: str 
       var status = document.getElementById("users-refresh-status");
       button.disabled = true;
       if (status) {{
-        status.textContent = "Refreshing...";
+        status.textContent = status.dataset.loading;
       }}
       try {{
         var response = await fetch(window.location.pathname, {{ cache: "no-store" }});
@@ -8935,11 +8938,11 @@ def html_page(title: str, body: str, auto_refresh: bool = True, page_class: str 
         collapseUserCards();
         window.scrollTo({{ top: scrollY }});
         if (status) {{
-          status.textContent = "Updated " + new Date().toLocaleTimeString();
+          status.textContent = status.dataset.ok + " " + new Date().toLocaleTimeString();
         }}
       }} catch (error) {{
         if (status) {{
-          status.textContent = "Refresh failed";
+          status.textContent = status.dataset.failed;
         }}
       }} finally {{
         button.disabled = false;
@@ -11081,77 +11084,84 @@ ROLE_DEFAULT_MAX_DEVICES = {
     "pro": 3,
     "admin": 0,
 }
-USER_PERMISSION_FIELDS = ("can_use_heatmap", "can_use_layer_metrics", "can_use_estimated_field", "can_use_prediction_map", "can_use_historical_map", "can_use_observations_map", "can_use_map_assistant", "can_record_observations", "can_attach_observation_photos")
+USER_PERMISSION_FIELDS = ("can_use_heatmap", "can_use_layer_metrics", "can_use_estimated_field", "can_use_prediction_map", "can_use_historical_map", "can_use_observations_map", "can_use_map_assistant", "can_record_observations", "can_attach_observation_photos", "can_use_known_sites_map")
 USER_PERMISSION_UI = (
     {
         "field": "can_record_observations",
-        "label": "Registrar observaciones propias",
-        "description": "Crear hallazgos pendientes de validar sin acceso a registros ajenos.",
-        "chip": "Registro", "chip_class": "permission-metrics",
+        "label": mushroom_profiles_ui.ui_label("ui.permission_can_record_observations_label"),
+        "description": mushroom_profiles_ui.ui_label("ui.permission_can_record_observations_description"),
+        "chip": mushroom_profiles_ui.ui_label("ui.permission_can_record_observations_chip"), "chip_class": "permission-metrics",
         "card_class": "permission-card-metrics", "icon": "＋",
     },
     {
         "field": "can_attach_observation_photos",
-        "label": "Adjuntar fotos a observaciones propias",
-        "description": "Permitir una foto al registrar una observación desde el mapa.",
-        "chip": "Fotos", "chip_class": "permission-metrics",
+        "label": mushroom_profiles_ui.ui_label("ui.permission_can_attach_observation_photos_label"),
+        "description": mushroom_profiles_ui.ui_label("ui.permission_can_attach_observation_photos_description"),
+        "chip": mushroom_profiles_ui.ui_label("ui.permission_can_attach_observation_photos_chip"), "chip_class": "permission-metrics",
         "card_class": "permission-card-metrics", "icon": "FO",
     },
     {
         "field": "can_use_map_assistant",
-        "label": "Map assistant access",
-        "description": "Allow text and voice in the map assistant. Data access still requires the corresponding permissions.",
-        "chip": "Assistant", "chip_class": "permission-metrics",
+        "label": mushroom_profiles_ui.ui_label("ui.permission_can_use_map_assistant_label"),
+        "description": mushroom_profiles_ui.ui_label("ui.permission_can_use_map_assistant_description"),
+        "chip": mushroom_profiles_ui.ui_label("ui.permission_can_use_map_assistant_chip"), "chip_class": "permission-metrics",
         "card_class": "permission-card-metrics", "icon": "AI",
     },
     {
+        "field": "can_use_known_sites_map",
+        "label": mushroom_profiles_ui.ui_label("ui.permission_can_use_known_sites_map_label"),
+        "description": mushroom_profiles_ui.ui_label("ui.permission_can_use_known_sites_map_description"),
+        "chip": mushroom_profiles_ui.ui_label("ui.permission_can_use_known_sites_map_chip"), "chip_class": "permission-metrics",
+        "card_class": "permission-card-metrics", "icon": "SE",
+    },
+    {
         "field": "can_use_observations_map",
-        "label": "Observation map access",
-        "description": "Allow the observation layer. Disabled by default for every role.",
-        "chip": "Observations", "chip_class": "permission-metrics",
+        "label": mushroom_profiles_ui.ui_label("ui.permission_can_use_observations_map_label"),
+        "description": mushroom_profiles_ui.ui_label("ui.permission_can_use_observations_map_description"),
+        "chip": mushroom_profiles_ui.ui_label("ui.permission_can_use_observations_map_chip"), "chip_class": "permission-metrics",
         "card_class": "permission-card-metrics", "icon": "OB",
     },
     {
         "field": "can_use_historical_map",
-        "label": "Historical map access",
-        "description": "Allow historical dates in the map. Disabled by default for every role.",
-        "chip": "History",
+        "label": mushroom_profiles_ui.ui_label("ui.permission_can_use_historical_map_label"),
+        "description": mushroom_profiles_ui.ui_label("ui.permission_can_use_historical_map_description"),
+        "chip": mushroom_profiles_ui.ui_label("ui.permission_can_use_historical_map_chip"),
         "chip_class": "permission-metrics",
         "card_class": "permission-card-metrics",
         "icon": "HI",
     },
     {
         "field": "can_use_prediction_map",
-        "label": "Prediction access",
-        "description": "Allow prediction mode and prediction settings for this user, regardless of role.",
-        "chip": "Prediction",
+        "label": mushroom_profiles_ui.ui_label("ui.permission_can_use_prediction_map_label"),
+        "description": mushroom_profiles_ui.ui_label("ui.permission_can_use_prediction_map_description"),
+        "chip": mushroom_profiles_ui.ui_label("ui.permission_can_use_prediction_map_chip"),
         "chip_class": "permission-metrics",
         "card_class": "permission-card-metrics",
         "icon": "PR",
     },
     {
         "field": "can_use_heatmap",
-        "label": "Heatmap access",
-        "description": "Allow the Heatmap button and Heatmap settings.",
-        "chip": "Heatmap",
+        "label": mushroom_profiles_ui.ui_label("ui.permission_can_use_heatmap_label"),
+        "description": mushroom_profiles_ui.ui_label("ui.permission_can_use_heatmap_description"),
+        "chip": mushroom_profiles_ui.ui_label("ui.permission_can_use_heatmap_chip"),
         "chip_class": "permission-heatmap",
         "card_class": "permission-card-heatmap",
         "icon": "HM",
     },
     {
         "field": "can_use_layer_metrics",
-        "label": "Metric selector access",
-        "description": "Allow the metric selector button and layer metric settings.",
-        "chip": "Metrics",
+        "label": mushroom_profiles_ui.ui_label("ui.permission_can_use_layer_metrics_label"),
+        "description": mushroom_profiles_ui.ui_label("ui.permission_can_use_layer_metrics_description"),
+        "chip": mushroom_profiles_ui.ui_label("ui.permission_can_use_layer_metrics_chip"),
         "chip_class": "permission-metrics",
         "card_class": "permission-card-metrics",
         "icon": "MX",
     },
     {
         "field": "can_use_estimated_field",
-        "label": "Estimated field access",
-        "description": "Allow the IDW button and estimated field settings.",
-        "chip": "IDW",
+        "label": mushroom_profiles_ui.ui_label("ui.permission_can_use_estimated_field_label"),
+        "description": mushroom_profiles_ui.ui_label("ui.permission_can_use_estimated_field_description"),
+        "chip": mushroom_profiles_ui.ui_label("ui.permission_can_use_estimated_field_chip"),
         "chip_class": "permission-estimated",
         "card_class": "permission-card-estimated",
         "icon": "IDW",
@@ -11195,7 +11205,7 @@ def normalize_bool_flag(value: object) -> str:
 
 
 def default_user_permission(role: str, field: str) -> str:
-    if field not in USER_PERMISSION_FIELDS or field in {"can_use_prediction_map", "can_use_historical_map", "can_use_observations_map", "can_use_map_assistant", "can_record_observations", "can_attach_observation_photos"}:
+    if field not in USER_PERMISSION_FIELDS or field in {"can_use_prediction_map", "can_use_historical_map", "can_use_observations_map", "can_use_map_assistant", "can_record_observations", "can_attach_observation_photos", "can_use_known_sites_map"}:
         return "false"
     return "true" if normalize_role(role) == "admin" else "false"
 
@@ -11214,6 +11224,7 @@ def user_auth_payload(user: dict[str, str]) -> dict[str, object]:
     role = normalize_role(user.get("role", "free"))
     return {
         "username": user["username"],
+        "observation_owner": user.get("observation_owner", ""),
         "name": user.get("name", ""),
         "email": user.get("email", ""),
         "role": role,
@@ -11226,6 +11237,7 @@ def user_auth_payload(user: dict[str, str]) -> dict[str, object]:
         "can_use_map_assistant": user_permission_enabled(user, "can_use_map_assistant"),
         "can_record_observations": user_permission_enabled(user, "can_record_observations"),
         "can_attach_observation_photos": user_permission_enabled(user, "can_attach_observation_photos"),
+        "can_use_known_sites_map": user_permission_enabled(user, "can_use_known_sites_map"),
     }
 
 
@@ -11236,6 +11248,7 @@ def normalize_user_record(raw_user: dict[str, object], fallback_username: str = 
     role = normalize_role(str(raw_user.get("role", "free")))
     user = {
         "username": username,
+        "observation_owner": str(raw_user.get("observation_owner") or ""),
         "name": str(raw_user.get("name", "")).strip(),
         "email": normalize_user_id(str(raw_user.get("email", username))),
         "password": str(raw_user.get("password", "")),
@@ -11288,6 +11301,7 @@ def write_users(users: dict[str, dict[str, str]]) -> None:
             {
                 "username": user["username"],
                 "name": user.get("name", ""),
+                "observation_owner": user.get("observation_owner", ""),
                 "email": user.get("email", user["username"]),
                 "password": user["password"],
                 "role": normalize_role(user.get("role", "free")),
@@ -11306,6 +11320,7 @@ def write_users(users: dict[str, dict[str, str]]) -> None:
                 "can_use_map_assistant": user_permission_enabled(user, "can_use_map_assistant"),
                 "can_record_observations": user_permission_enabled(user, "can_record_observations"),
                 "can_attach_observation_photos": user_permission_enabled(user, "can_attach_observation_photos"),
+                "can_use_known_sites_map": user_permission_enabled(user, "can_use_known_sites_map"),
             }
             for _username, user in sorted(users.items())
         ]
@@ -20456,6 +20471,7 @@ def create_user(
     can_use_map_assistant: str = "",
     can_record_observations: str = "",
     can_attach_observation_photos: str = "",
+    can_use_known_sites_map: str = "",
 ) -> str:
     user_id = normalize_user_id(username)
     if not user_id:
@@ -20471,6 +20487,7 @@ def create_user(
     now = utc_now()
     users[user_id] = {
         "username": user_id,
+        "observation_owner": secrets.token_hex(16),
         "name": name.strip(),
         "email": normalize_user_id(email) if email.strip() else "",
         "password": hash_password(password),
@@ -20484,6 +20501,7 @@ def create_user(
         "can_use_map_assistant": normalize_bool_flag(can_use_map_assistant),
         "can_record_observations": normalize_bool_flag(can_record_observations),
         "can_attach_observation_photos": normalize_bool_flag(can_attach_observation_photos),
+        "can_use_known_sites_map": normalize_bool_flag(can_use_known_sites_map),
         "can_use_heatmap": (
             normalize_bool_flag(can_use_heatmap)
             if can_use_heatmap
@@ -20521,6 +20539,7 @@ def update_user(
     can_use_map_assistant: str | None = None,
     can_record_observations: str | None = None,
     can_attach_observation_photos: str | None = None,
+    can_use_known_sites_map: str | None = None,
 ) -> str:
     user_id = normalize_user_id(username)
     users = read_users()
@@ -20549,6 +20568,8 @@ def update_user(
         user["can_record_observations"] = normalize_bool_flag(can_record_observations)
     if can_attach_observation_photos is not None:
         user["can_attach_observation_photos"] = normalize_bool_flag(can_attach_observation_photos)
+    if can_use_known_sites_map is not None:
+        user["can_use_known_sites_map"] = normalize_bool_flag(can_use_known_sites_map)
     if can_use_historical_map is not None:
         user["can_use_historical_map"] = normalize_bool_flag(can_use_historical_map)
     if can_use_prediction_map is not None:
@@ -20647,6 +20668,11 @@ def delete_user_devices(username: str) -> str:
     return f"Deleted {deleted_count} device(s) for {user_id or '-'}."
 
 
+def user_label(key: str, **values: str) -> str:
+    text = mushroom_profiles_ui.ui_label("ui.users_" + key)
+    return html.escape(text.format(**values) if values else text)
+
+
 def role_options(selected_role: str) -> str:
     selected = normalize_role(selected_role)
     options = []
@@ -20659,7 +20685,7 @@ def role_options(selected_role: str) -> str:
 def enabled_options(selected_enabled: str) -> str:
     enabled = normalize_enabled(selected_enabled)
     options = []
-    for value, label in (("true", "Enabled"), ("false", "Disabled")):
+    for value, label in (("true", user_label("enabled")), ("false", user_label("disabled"))):
         selected_attr = " selected" if value == enabled else ""
         options.append(f'<option value="{value}"{selected_attr}>{label}</option>')
     return "".join(options)
@@ -20686,7 +20712,7 @@ def short_text(value: str, limit: int = 24) -> str:
     return text if len(text) <= limit else text[: max(0, limit - 3)] + "..."
 
 
-def permission_chips(can_use_heatmap: bool, can_use_layer_metrics: bool, can_use_estimated_field: bool, can_use_prediction_map: bool = False, can_use_historical_map: bool = False, can_use_observations_map: bool = False, can_use_map_assistant: bool = False, can_record_observations: bool = False, can_attach_observation_photos: bool = False) -> str:
+def permission_chips(can_use_heatmap: bool, can_use_layer_metrics: bool, can_use_estimated_field: bool, can_use_prediction_map: bool = False, can_use_historical_map: bool = False, can_use_observations_map: bool = False, can_use_map_assistant: bool = False, can_record_observations: bool = False, can_attach_observation_photos: bool = False, can_use_known_sites_map: bool = False) -> str:
     states = {
         "can_use_heatmap": can_use_heatmap,
         "can_use_layer_metrics": can_use_layer_metrics,
@@ -20697,6 +20723,7 @@ def permission_chips(can_use_heatmap: bool, can_use_layer_metrics: bool, can_use
         "can_use_map_assistant": can_use_map_assistant,
         "can_record_observations": can_record_observations,
         "can_attach_observation_photos": can_attach_observation_photos,
+        "can_use_known_sites_map": can_use_known_sites_map,
     }
     chips = []
     for permission in USER_PERMISSION_UI:
@@ -20704,7 +20731,7 @@ def permission_chips(can_use_heatmap: bool, can_use_layer_metrics: bool, can_use
             chip_class = html.escape(permission["chip_class"], quote=True)
             chip_label = html.escape(permission["chip"])
             chips.append(f'<span class="permission-chip {chip_class}">{chip_label}</span>')
-    return "".join(chips) or '<span class="meta">No feature access</span>'
+    return "".join(chips) or f'<span class="meta">{html.escape(mushroom_profiles_ui.ui_label("ui.no_feature_access"))}</span>'
 
 
 def latest_seen_for_devices(user_devices: list[tuple[str, dict[str, str]]]) -> str:
@@ -20731,6 +20758,7 @@ def user_search_text(
     can_use_map_assistant: bool = False,
     can_record_observations: bool = False,
     can_attach_observation_photos: bool = False,
+    can_use_known_sites_map: bool = False,
 ) -> str:
     return " ".join(
         [
@@ -20748,6 +20776,7 @@ def user_search_text(
             "assistant" if can_use_map_assistant else "no assistant",
             "Registro" if can_record_observations else "no Registro",
             "Fotos" if can_attach_observation_photos else "no Fotos",
+            "sites" if can_use_known_sites_map else "no sites",
             "change required" if user.get("must_change_password", "false").lower() == "true" else "current",
             max_devices,
             str(len(user_devices)),
@@ -20761,16 +20790,16 @@ def user_search_text(
 def render_user_details_card(username: str, user: dict[str, str], role: str, enabled: str, max_devices: str) -> str:
     return (
         '<section class="user-panel-card user-details-card">'
-        "<h3>User details</h3>"
+        f'<h3>{user_label("details")}</h3>'
         f'<input type="hidden" name="admin_action" value="update_user">'
         f'<input type="hidden" name="username" value="{html.escape(username, quote=True)}">'
         '<div class="user-details-row">'
-        f'<div class="admin-field"><label>Name</label><input name="name" value="{html.escape(user.get("name", ""), quote=True)}"></div>'
-        f'<div class="admin-field"><label>Email</label><input name="email" value="{html.escape(user.get("email", ""), quote=True)}"></div>'
-        f'<div class="admin-field"><label>Role</label><select name="role">{role_options(role)}</select></div>'
-        f'<div class="admin-field"><label>Status</label><select name="enabled">{enabled_options(enabled)}</select></div>'
-        f'<div class="admin-field"><label>Max devices</label><input name="max_devices" type="number" min="0" value="{html.escape(max_devices, quote=True)}"></div>'
-        '<button class="primary">Save user</button>'
+        f'<div class="admin-field"><label>{html.escape(mushroom_profiles_ui.ui_label("ui.name"))}</label><input name="name" value="{html.escape(user.get("name", ""), quote=True)}"></div>'
+        f'<div class="admin-field"><label>{user_label("email")}</label><input name="email" value="{html.escape(user.get("email", ""), quote=True)}"></div>'
+        f'<div class="admin-field"><label>{user_label("role")}</label><select name="role">{role_options(role)}</select></div>'
+        f'<div class="admin-field"><label>{html.escape(mushroom_profiles_ui.ui_label("ui.status"))}</label><select name="enabled">{enabled_options(enabled)}</select></div>'
+        f'<div class="admin-field"><label>{user_label("max")}</label><input name="max_devices" type="number" min="0" value="{html.escape(max_devices, quote=True)}"></div>'
+        f'<button class="primary">{user_label("save")}</button>'
         "</div>"
         "</section>"
     )
@@ -20786,6 +20815,7 @@ def render_permissions_card(
     can_use_map_assistant: bool = False,
     can_record_observations: bool = False,
     can_attach_observation_photos: bool = False,
+    can_use_known_sites_map: bool = False,
 ) -> str:
     states = {
         "can_use_heatmap": can_use_heatmap,
@@ -20797,6 +20827,7 @@ def render_permissions_card(
         "can_use_map_assistant": can_use_map_assistant,
         "can_record_observations": can_record_observations,
         "can_attach_observation_photos": can_attach_observation_photos,
+        "can_use_known_sites_map": can_use_known_sites_map,
     }
     cards = []
     for permission in USER_PERMISSION_UI:
@@ -20818,7 +20849,8 @@ def render_permissions_card(
     return (
         '<section class="user-panel-card permissions-card">'
         '<div class="permissions-card-head">'
-        '<div><h3>Permissions</h3><span class="meta">Toggle feature access for this user.</span></div>'
+        f'<div><h3>{html.escape(mushroom_profiles_ui.ui_label("ui.user_permissions"))}</h3>'
+        f'<span class="meta">{html.escape(mushroom_profiles_ui.ui_label("ui.user_permissions_help"))}</span></div>'
         "</div>"
         f'<div class="permissions-grid">{"".join(cards)}</div>'
         "</section>"
@@ -20830,28 +20862,28 @@ def render_security_card(username: str) -> str:
     password_id = "reset-password-" + "".join(char if char.isalnum() else "-" for char in username)
     return (
         '<section class="user-panel-card security-compact-card">'
-        "<h3>Security</h3>"
+        f'<h3>{user_label("security")}</h3>'
         '<div class="security-actions">'
-        f'<form class="security-password-form" method="post" action="" onsubmit="return confirmUserAdminAction(this)" data-confirm="{html.escape(f"Set a new password for user {username} and delete all registered devices?", quote=True)}">'
+        f'<form class="security-password-form" method="post" action="" onsubmit="return confirmUserAdminAction(this)" data-confirm="{user_label("confirm_set", username=username)}">'
         '<input type="hidden" name="admin_action" value="set_password">'
         f'<input type="hidden" name="username" value="{escaped_username}">'
-        f'<input id="{password_id}" name="password" type="password" placeholder="New password" autocomplete="new-password">'
+        f'<input id="{password_id}" name="password" type="password" placeholder="{user_label("new_password")}" autocomplete="new-password">'
         '<label class="password-tools">'
         f'<input type="checkbox" data-target="{password_id}" onchange="togglePasswordVisibility(this)">'
-        '<span>Show typed password</span>'
+        f'<span>{user_label("show_password")}</span>'
         '</label>'
-        '<button>Set password</button>'
+        f'<button>{user_label("set")}</button>'
         "</form>"
-        f'<form method="post" action="" onsubmit="return confirmUserAdminAction(this)" data-confirm="{html.escape(f"Reset password for user {username}, force password change and delete all registered devices?", quote=True)}">'
+        f'<form method="post" action="" onsubmit="return confirmUserAdminAction(this)" data-confirm="{user_label("confirm_reset", username=username)}">'
         '<input type="hidden" name="admin_action" value="reset_password">'
         f'<input type="hidden" name="username" value="{escaped_username}">'
-        '<button>Reset password</button>'
+        f'<button>{user_label("reset")}</button>'
         "</form>"
         '<div class="danger-zone">'
-        f'<form method="post" action="" onsubmit="return confirmUserAdminAction(this)" data-confirm="{html.escape(f"Delete user {username} and all registered devices?", quote=True)}">'
+        f'<form method="post" action="" onsubmit="return confirmUserAdminAction(this)" data-confirm="{user_label("confirm_delete", username=username)}">'
         '<input type="hidden" name="admin_action" value="delete_user">'
         f'<input type="hidden" name="username" value="{escaped_username}">'
-        '<button class="button-danger">Delete user</button>'
+        f'<button class="button-danger">{user_label("delete")}</button>'
         "</form>"
         "</div>"
         "</div>"
@@ -20861,10 +20893,10 @@ def render_security_card(username: str) -> str:
 
 def render_audit_card(user: dict[str, str]) -> str:
     audit_rows = []
-    for label, field in (("Created", "created_at"), ("Updated", "updated_at"), ("Last change", "last_change")):
+    for label, field in (("created", "created_at"), ("updated", "updated_at"), ("change", "last_change")):
         value = str(user.get(field, "")).strip() or "-"
-        audit_rows.append(f'<span class="meta"><strong>{label}:</strong> {html.escape(value)}</span>')
-    return '<section class="user-panel-card audit-strip"><h3>Audit</h3>' + "".join(audit_rows) + "</section>"
+        audit_rows.append(f'<span class="meta"><strong>{user_label(label)}:</strong> {html.escape(value)}</span>')
+    return f'<section class="user-panel-card audit-strip"><h3>{user_label("audit")}</h3>' + "".join(audit_rows) + "</section>"
 
 
 def render_device_row(username: str, device_id: str, device: dict[str, str]) -> str:
@@ -20886,11 +20918,11 @@ def render_device_row(username: str, device_id: str, device: dict[str, str]) -> 
         f'<div class="device-row" data-device-search="{html.escape(device_search_text, quote=True)}">'
         f'<div><strong title="{html.escape(device_id, quote=True)}">{html.escape(device_label)}</strong></div>'
         f'<div class="truncate" title="{html.escape(user_agent, quote=True)}">{html.escape(short_text(user_agent, 92))}</div>'
-        f'<div><span class="meta">Created {html.escape(created_at)}</span><span class="meta">Last seen {html.escape(last_seen_at)}</span></div>'
-        f'<form method="post" action="" onsubmit="return confirmUserAdminAction(this)" data-confirm="{html.escape(f"Delete device {device_label} for user {username}?", quote=True)}">'
+        f'<div><span class="meta">{user_label("created")} {html.escape(created_at)}</span><span class="meta">{user_label("last")} {html.escape(last_seen_at)}</span></div>'
+        f'<form method="post" action="" onsubmit="return confirmUserAdminAction(this)" data-confirm="{user_label("confirm_device", username=username, device_label=device_label)}">'
         '<input type="hidden" name="admin_action" value="delete_device">'
         f'<input type="hidden" name="device_id" value="{html.escape(device_id, quote=True)}">'
-        '<button class="button-danger">Delete device</button>'
+        f'<button class="button-danger">{user_label("device_delete")}</button>'
         "</form>"
         "</div>"
     )
@@ -20899,16 +20931,16 @@ def render_device_row(username: str, device_id: str, device: dict[str, str]) -> 
 def render_devices_card(username: str, user_devices: list[tuple[str, dict[str, str]]]) -> str:
     devices_html = "".join(render_device_row(username, device_id, device) for device_id, device in user_devices)
     if not devices_html:
-        devices_html = '<span class="meta">No registered devices</span>'
-    note = '<span class="device-filter-note">Showing matching devices only.</span>' if user_devices else ""
+        devices_html = f'<span class="meta">{user_label("devices_none")}</span>'
+    note = f'<span class="device-filter-note">{user_label("filtered")}</span>' if user_devices else ""
     return (
         '<section class="user-panel-card devices-card">'
         '<div class="devices-head">'
-        f"<h3>Devices ({len(user_devices)})</h3>"
-        f'<form method="post" action="" onsubmit="return confirmUserAdminAction(this)" data-confirm="{html.escape(f"Delete all registered devices for user {username}?", quote=True)}">'
+        f'<h3>{user_label("devices")} ({len(user_devices)})</h3>'
+        f'<form method="post" action="" onsubmit="return confirmUserAdminAction(this)" data-confirm="{user_label("confirm_devices", username=username)}">'
         '<input type="hidden" name="admin_action" value="delete_user_devices">'
         f'<input type="hidden" name="username" value="{html.escape(username, quote=True)}">'
-        '<button class="button-danger">Delete all devices</button>'
+        f'<button class="button-danger">{user_label("devices_delete")}</button>'
         "</form>"
         "</div>"
         f'<div class="devices-list">{devices_html}</div>'
@@ -20930,7 +20962,8 @@ def render_user_card(username: str, user: dict[str, str], user_devices: list[tup
     can_use_map_assistant = user_permission_enabled(user, "can_use_map_assistant")
     can_record_observations = user_permission_enabled(user, "can_record_observations")
     can_attach_observation_photos = user_permission_enabled(user, "can_attach_observation_photos")
-    status_label = "Enabled" if enabled == "true" else "Disabled"
+    can_use_known_sites_map = user_permission_enabled(user, "can_use_known_sites_map")
+    status_label = user_label("enabled" if enabled == "true" else "disabled")
     status_class = "status-enabled" if enabled == "true" else "status-disabled"
     search_text = user_search_text(
         username,
@@ -20948,15 +20981,16 @@ def render_user_card(username: str, user: dict[str, str], user_devices: list[tup
         can_use_map_assistant,
         can_record_observations,
         can_attach_observation_photos,
+        can_use_known_sites_map,
     )
     panel_id = "user-panel-" + "".join(char if char.isalnum() else "-" for char in username)
-    chips = permission_chips(can_use_heatmap, can_use_layer_metrics, can_use_estimated_field, can_use_prediction_map, can_use_historical_map, can_use_observations_map, can_use_map_assistant, can_record_observations, can_attach_observation_photos)
+    chips = permission_chips(can_use_heatmap, can_use_layer_metrics, can_use_estimated_field, can_use_prediction_map, can_use_historical_map, can_use_observations_map, can_use_map_assistant, can_record_observations, can_attach_observation_photos, can_use_known_sites_map)
     latest_seen = latest_seen_for_devices(user_devices)
-    password_state = "Change required" if user.get("must_change_password", "false").lower() == "true" else "Current"
+    password_state = user_label("required" if user.get("must_change_password", "false").lower() == "true" else "current")
     update_form = (
-        f'<form class="user-update-form" method="post" action="" onsubmit="return confirmUserAdminAction(this)" data-confirm="{html.escape(f"Save changes for user {username}?", quote=True)}">'
+        f'<form class="user-update-form" method="post" action="" onsubmit="return confirmUserAdminAction(this)" data-confirm="{user_label("confirm_save", username=username)}">'
         + render_user_details_card(username, user, role, enabled, max_devices)
-        + render_permissions_card(can_use_heatmap, can_use_layer_metrics, can_use_estimated_field, can_use_prediction_map, can_use_historical_map, can_use_observations_map, can_use_map_assistant, can_record_observations, can_attach_observation_photos)
+        + render_permissions_card(can_use_heatmap, can_use_layer_metrics, can_use_estimated_field, can_use_prediction_map, can_use_historical_map, can_use_observations_map, can_use_map_assistant, can_record_observations, can_attach_observation_photos, can_use_known_sites_map)
         + render_audit_card(user)
         + "</form>"
     )
@@ -20978,11 +21012,11 @@ def render_user_card(username: str, user: dict[str, str], user_devices: list[tup
         f'<span class="meta">{html.escape(username)}</span>'
         '</span>'
         '</span>'
-        f'<span><span class="summary-label">Role</span><span class="badge role-{html.escape(role)}">{html.escape(role)}</span></span>'
-        f'<span><span class="summary-label">Status</span><span class="badge {status_class}"><span class="status-dot"></span>{status_label}</span></span>'
-        f'<span><span class="summary-label">Devices</span>{len(user_devices)}/{html.escape(max_devices)}</span>'
-        f'<span><span class="summary-label">Permissions</span><span class="permission-chips">{chips}</span></span>'
-        f'<span><span class="summary-label">Last seen</span><span class="truncate" title="{html.escape(latest_seen, quote=True)}">{html.escape(short_text(latest_seen, 20))}</span><span class="meta">{html.escape(password_state)}</span></span>'
+        f'<span><span class="summary-label">{user_label("role")}</span><span class="badge role-{html.escape(role)}">{html.escape(role)}</span></span>'
+        f'<span><span class="summary-label">{html.escape(mushroom_profiles_ui.ui_label("ui.status"))}</span><span class="badge {status_class}"><span class="status-dot"></span>{status_label}</span></span>'
+        f'<span><span class="summary-label">{user_label("devices")}</span>{len(user_devices)}/{html.escape(max_devices)}</span>'
+        f'<span><span class="summary-label">{html.escape(mushroom_profiles_ui.ui_label("ui.user_permissions"))}</span><span class="permission-chips">{chips}</span></span>'
+        f'<span><span class="summary-label">{user_label("last")}</span><span class="truncate" title="{html.escape(latest_seen, quote=True)}">{html.escape(short_text(latest_seen, 20))}</span><span class="meta">{password_state}</span></span>'
         '<span class="user-chevron" aria-hidden="true">⌄</span>'
         "</button>"
         f"{expanded_html}"
@@ -20991,39 +21025,35 @@ def render_user_card(username: str, user: dict[str, str], user_devices: list[tup
 
 
 def render_create_user_modal() -> str:
+    creation_permissions = "".join(
+        f'<div class="admin-field"><label><input name="{item["field"]}" type="checkbox" value="true"> '
+        f'{html.escape(item["label"])}</label></div>' for item in USER_PERMISSION_UI
+    )
     return f"""
     <div id="create-user-modal" class="modal-backdrop" hidden>
       <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="create-user-title">
         <div class="modal-head">
-          <h2 id="create-user-title">Create user</h2>
-          <button type="button" data-create-user-close>Close</button>
+          <h2 id="create-user-title">{user_label("create")}</h2>
+          <button type="button" data-create-user-close>{html.escape(mushroom_profiles_ui.ui_label("ui.close"))}</button>
         </div>
-        <p class="help-text">Create a protected MapLibre user. Prediction access must be enabled explicitly for any role, including administrators.</p>
+        <p class="help-text">{user_label("create_help")}</p>
         <form method="post" action="">
           <input type="hidden" name="admin_action" value="create_user">
           <div class="admin-form-grid">
-            <div class="admin-field"><label>Username</label><input name="username" required autocomplete="username"></div>
-            <div class="admin-field"><label>Name</label><input name="name"></div>
-            <div class="admin-field"><label>Email</label><input name="email" type="email"></div>
+            <div class="admin-field"><label>{user_label("username")}</label><input name="username" required autocomplete="username"></div>
+            <div class="admin-field"><label>{html.escape(mushroom_profiles_ui.ui_label("ui.name"))}</label><input name="name"></div>
+            <div class="admin-field"><label>{user_label("email")}</label><input name="email" type="email"></div>
             <div class="admin-field">
-              <label>Password</label>
+              <label>{user_label("password")}</label>
               <input id="create-password" name="password" type="password" required autocomplete="new-password">
-              <label class="password-tools"><input type="checkbox" data-target="create-password" onchange="togglePasswordVisibility(this)"><span>Show typed password</span></label>
+              <label class="password-tools"><input type="checkbox" data-target="create-password" onchange="togglePasswordVisibility(this)"><span>{user_label("show_password")}</span></label>
             </div>
-            <div class="admin-field"><label>Role</label><select name="role">{role_options("free")}</select></div>
-            <div class="admin-field"><label>Status</label><select name="enabled">{enabled_options("true")}</select></div>
-            <div class="admin-field"><label>Max devices</label><input name="max_devices" type="number" min="0" value="1"></div>
-            <div class="admin-field"><label><input name="can_use_heatmap" type="checkbox" value="true"> Heatmap access</label></div>
-            <div class="admin-field"><label><input name="can_use_layer_metrics" type="checkbox" value="true"> Metric selector access</label></div>
-            <div class="admin-field"><label><input name="can_use_estimated_field" type="checkbox" value="true"> Estimated field access</label></div>
-            <div class="admin-field"><label><input name="can_use_prediction_map" type="checkbox" value="true"> Prediction access</label></div>
-            <div class="admin-field"><label><input name="can_use_historical_map" type="checkbox" value="true"> Historical map access</label></div>
-            <div class="admin-field"><label><input name="can_use_observations_map" type="checkbox" value="true"> Observation map access</label></div>
-            <div class="admin-field"><label><input name="can_use_map_assistant" type="checkbox" value="true"> Map assistant access</label></div>
-            <div class="admin-field"><label><input name="can_record_observations" type="checkbox" value="true"> Registrar observaciones propias</label></div>
-            <div class="admin-field"><label><input name="can_attach_observation_photos" type="checkbox" value="true"> Adjuntar fotos a observaciones propias</label></div>
+            <div class="admin-field"><label>{user_label("role")}</label><select name="role">{role_options("free")}</select></div>
+            <div class="admin-field"><label>{html.escape(mushroom_profiles_ui.ui_label("ui.status"))}</label><select name="enabled">{enabled_options("true")}</select></div>
+            <div class="admin-field"><label>{user_label("max")}</label><input name="max_devices" type="number" min="0" value="1"></div>
+            {creation_permissions}
           </div>
-          <button class="primary">Create user</button>
+          <button class="primary">{user_label("create")}</button>
         </form>
       </div>
     </div>
@@ -21231,12 +21261,22 @@ class RainmapperHandler(BaseHTTPRequestHandler):
             )
         else:
             allowed = not worker_protocol_path
+            # The public map and HA administration share a listener. A map
+            # session must not grant access to users, raw media or the editor.
+            if allowed and bool_env("RAINMAPPER_ADMIN_INGRESS_ONLY"):
+                management = (normalized == "/users" or normalized.startswith("/mushrooms/")
+                              or normalized.startswith("/api/mushrooms/"))
+                if management and not normalized.startswith(mushroom_prediction_map.API_PATH + "/"):
+                    allowed = self.trusted_ingress_request()
         if allowed:
             return True
         self.send_json(404, {"ok": False, "error": "Not found."})
         return False
 
     def trusted_worker_control_request(self) -> bool:
+        return self.trusted_ingress_request()
+
+    def trusted_ingress_request(self) -> bool:
         if bool_env("RAINMAPPER_WORKER_WEB_CONTROL_TRUST_LOCAL"):
             return True
         client_address = getattr(self, "client_address", ("", 0))
@@ -21645,26 +21685,26 @@ class RainmapperHandler(BaseHTTPRequestHandler):
             user_devices = devices_for_user(devices, username)
             cards.append(render_user_card(username, user, user_devices))
 
-        users_list = "".join(cards) if cards else '<div class="users-empty-filter visible">No users configured.</div>'
+        users_list = "".join(cards) if cards else f'<div class="users-empty-filter visible">{user_label("none")}</div>'
         users_flash_script = ""
         if users_flash:
             users_flash_script = f"<script>window.alert({json.dumps(users_flash)});</script>"
         body = f"""
         <div class="users-toolbar">
-          <a class="button-link" href="./">Back</a>
-          <button id="users-refresh" type="button" onclick="refreshUsersPage()">Refresh</button>
-          <input id="users-filter" class="users-filter" type="search" placeholder="Search users or devices">
-          <button type="button" class="primary" data-create-user-open>Create user</button>
-          <span class="users-toolbar-status"><span id="users-filter-status">{len(users)} users</span> · <span id="users-refresh-status">Manual refresh</span></span>
+          <a class="button-link" href="./">{html.escape(mushroom_profiles_ui.ui_label("ui.back"))}</a>
+          <button id="users-refresh" type="button" onclick="refreshUsersPage()">{user_label("refresh")}</button>
+          <input id="users-filter" class="users-filter" type="search" placeholder="{user_label("search")}">
+          <button type="button" class="primary" data-create-user-open>{user_label("create")}</button>
+          <span class="users-toolbar-status"><span id="users-filter-status" data-unit="{user_label("count")}" data-of="{user_label("of")}">{len(users)} {user_label("count")}</span> · <span id="users-refresh-status" data-loading="{user_label("refreshing")}" data-ok="{user_label("updated")}" data-failed="{user_label("failed")}">{user_label("manual")}</span></span>
         </div>
         <div class="users-page-head">
           <div>
-            <h1>Users</h1>
-            <p>Manage MapLibre protected viewer users, roles, permissions and devices.</p>
+            <h1>{user_label("title")}</h1>
+            <p>{user_label("help")}</p>
           </div>
         </div>
         <div id="users-content">
-          <div id="users-empty-filter" class="users-empty-filter">No users or devices match the current search.</div>
+          <div id="users-empty-filter" class="users-empty-filter">{user_label("empty")}</div>
           <div id="users-list" class="users-list">
             {users_list}
           </div>
@@ -21672,7 +21712,7 @@ class RainmapperHandler(BaseHTTPRequestHandler):
         </div>
         {users_flash_script}
         """
-        self.send_bytes(200, html_page("Users", body, auto_refresh=False), "text/html; charset=utf-8")
+        self.send_bytes(200, html_page(user_label("title"), body, auto_refresh=False), "text/html; charset=utf-8")
 
     def render_mushroom_known_sites(self, query: dict[str, list[str]] | None = None) -> None:
         query = query or {}
@@ -23950,11 +23990,12 @@ class RainmapperHandler(BaseHTTPRequestHandler):
                 self.form_value(form, "can_use_map_assistant") or "false",
                 self.form_value(form, "can_record_observations") or "false",
                 self.form_value(form, "can_attach_observation_photos") or "false",
+                self.form_value(form, "can_use_known_sites_map") or "false",
             )
             if message.startswith("Created user "):
                 created_username = normalize_user_id(username)
                 with RUN_LOCK:
-                    RUN_STATE["users_flash"] = f"Created user: {created_username}"
+                    RUN_STATE["users_flash"] = f'{user_label("created_notice")}: {created_username}'
         elif admin_action == "update_user":
             message = update_user(
                 self.form_value(form, "username"),
@@ -23972,6 +24013,7 @@ class RainmapperHandler(BaseHTTPRequestHandler):
                 self.form_value(form, "can_use_map_assistant") or "false",
                 self.form_value(form, "can_record_observations") or "false",
                 self.form_value(form, "can_attach_observation_photos") or "false",
+                self.form_value(form, "can_use_known_sites_map") or "false",
             )
         elif admin_action == "set_password":
             message = set_admin_user_password(

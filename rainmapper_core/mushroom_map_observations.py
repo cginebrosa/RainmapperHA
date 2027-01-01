@@ -1,6 +1,7 @@
 """Read-only, bounded observation overlay with on-demand photo previews."""
 from __future__ import annotations
 
+from itertools import islice
 import hashlib
 import io
 import json
@@ -85,14 +86,34 @@ def _photo_path(value):
     return candidate if root in candidate.parents else None
 
 
-def photo(params):
+def account_owner(user):
+    # Pre-existing accounts and map captures both lack the account generation.
+    return user["username"], user.get("observation_owner", "")
+
+
+def capture_owner(row):
+    meta = row.get("metadata") or {}
+    if (row["observation_id"].startswith("obs_map_") and meta.get("capture_digest")
+            and meta.get("created_by")):
+        return meta["created_by"], meta.get("observation_owner", "")
+    return None
+
+
+def visible_record(data, oid, owner):
+    row = data["records"].get(oid)
+    if not row or (owner is not None and row.get("owner") != owner):
+        raise ObservationError("not_found", 404)
+    return row
+
+
+def photo(params, *, owner=None):
     """Bounded raster preview; the API adapter authenticates before calling."""
     from PIL import Image, ImageOps, UnidentifiedImageError
     data = snapshot()
     if params.get('revision') != data['revision']:
         raise ObservationError('observations_changed', 409)
-    row = data['records'].get(params.get('id'))
-    path = _photo_path(row.get('photo_path')) if row else None
+    row = visible_record(data, params.get('id'), owner)
+    path = _photo_path(row.get('photo_path'))
     if not path or not path.is_file():
         raise ObservationError('not_found', 404)
     size = params.get('size', 'thumb')
@@ -215,6 +236,8 @@ def snapshot():
                 record['pending_validation'] = True
             record['photo_path'] = next((m.get('path') for m in (row.get('media') or [])
                 if isinstance(m, dict) and m.get('kind') == 'photo' and _photo_path(m.get('path'))), None)
+            if owner := capture_owner(row):
+                record['owner'] = owner
             records[oid] = record
             favorable_counts[sid] = favorable_counts.get(sid, 0) + abundance_favorable.get(record['abundance'], 0)
             if record['coordinates']:
@@ -228,7 +251,7 @@ def snapshot():
         return _cache
 
 
-def response(action, params):
+def response(action, params, *, owner=None, include_sites=False):
     data = snapshot()
     lang = params.get('lang', 'es')
     if lang not in ('es', 'ca', 'en'):
@@ -239,11 +262,23 @@ def response(action, params):
         value = data['labels'][group].get(key, key)
         return value.get(lang) or value.get('en') or key if isinstance(value, dict) else value
     if action == 'species':
+        counts, favorable = data['counts'], data['favorable_counts']
+        if owner is None:
+            mapped = {sid: len(points) for sid, points in data['points'].items()}
+        else:
+            counts, favorable, mapped = {}, {}, {}
+            for row in data['records'].values():
+                if row.get('owner') != owner:
+                    continue
+                sid = row['species_id']
+                counts[sid] = counts.get(sid, 0) + 1
+                favorable[sid] = favorable.get(sid, 0) + data['abundance_favorable'].get(row['abundance'], 0)
+                mapped[sid] = mapped.get(sid, 0) + bool(row['coordinates'])
         return {'revision': data['revision'], 'abundance_favorable': data['abundance_favorable'], 'species': [
             {'id': sid, 'name': data['names'].get(sid, sid), 'count': count,
-             'favorable_count': data['favorable_counts'][sid],
-             'mapped_count': len(data['points'].get(sid, []))}
-            for sid, count in sorted(data['counts'].items(), key=lambda item: data['names'].get(item[0], item[0]).casefold())]}
+             'favorable_count': favorable[sid],
+             'mapped_count': mapped.get(sid, 0)}
+            for sid, count in sorted(counts.items(), key=lambda item: data['names'].get(item[0], item[0]).casefold())]}
     if action == 'points':
         sid = params.get('species_id', '')
         if sid not in data['counts']:
@@ -253,21 +288,32 @@ def response(action, params):
         except ValueError:
             raise ObservationError('invalid_offset') from None
         points = data['points'].get(sid, [])
-        if offset < 0 or offset > len(points):
+        if offset < 0 or offset > MAX_RECORDS:
             raise ObservationError('invalid_offset')
+        if owner is None:
+            if offset > len(points):
+                raise ObservationError('invalid_offset')
+            page = points[offset:offset + PAGE_SIZE + 1]
+        else:
+            visible = (r for r in points if r.get('owner') == owner)
+            page = list(islice(visible, offset, offset + PAGE_SIZE + 1))
+            if not page:
+                if not any(r['species_id'] == sid and r.get('owner') == owner for r in data['records'].values()):
+                    raise ObservationError('not_found', 404)
+                if offset > sum(r.get('owner') == owner for r in points):
+                    raise ObservationError('invalid_offset')
         return {'revision': data['revision'], 'points': [
-            [r['id'], *r['coordinates'], r['date'], r['abundance']] for r in points[offset:offset + PAGE_SIZE]],
-            'next_offset': offset + PAGE_SIZE if offset + PAGE_SIZE < len(points) else None}
+            [r['id'], *r['coordinates'], r['date'], r['abundance']] for r in page[:PAGE_SIZE]],
+            'next_offset': offset + PAGE_SIZE if len(page) > PAGE_SIZE else None}
     if action == 'detail':
-        row = data['records'].get(params.get('id'))
-        if not row:
-            raise ObservationError('not_found', 404)
+        row = visible_record(data, params.get('id'), owner)
         try:
             moon = lunar_phase(row['date'])
         except (ValueError, TypeError, OverflowError):
             moon = None  # A missing/invalid date must not hide the other fields.
         return {'revision': data['revision'], 'observation': {
-            **{k: row[k] for k in ('id', 'date', 'area', 'microarea', 'observer', 'coordinates', 'uncertainty')},
+            **{k: row[k] for k in ('id', 'date', 'observer', 'coordinates', 'uncertainty')},
+            **({'area': row['area'], 'microarea': row['microarea']} if include_sites else {}),
             **({'pending_validation': True} if row.get('pending_validation') else {}),
             'species_id': row['species_id'],
             'altitude_m': row['altitude_m'],

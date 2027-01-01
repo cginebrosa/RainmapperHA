@@ -2,11 +2,13 @@
 
 Leer con [codex-start-here.md](codex-start-here.md) y [todo.md](todo.md).
 
-**[HA 0.2.351](reports/release-ha-0.2.351-2027-01-01.md)** publicada y verificada
-en GHCR. Incluye la 350 que Carlos dejó sin instalar. Instalación pendiente en HA.
-Habilitar por usuario el registro y, cuando proceda, la foto. La consulta general
-da acceso a setales. Reservarla para personas autorizadas. La vista personal
-sin áreas ni microáreas sigue pendiente. El worker queda fuera de esta entrega.
+**[HA 0.2.352](reports/release-ha-0.2.352-2027-01-01.md)** publicada y verificada
+en GHCR. Carlos se encarga de instalarla y probar el GPS en el iPhone desde el
+icono de inicio y Safari. El registro permite consultar las capturas propias.
+El permiso de setales es independiente, incluso con acceso general. Revisar
+`maplibre_observations_mobile_enabled` para ver la capa en móvil. Gestionar
+usuarios y revisar observaciones a través de Ingress. Sigue pendiente asociar
+observaciones históricas con cuentas confirmadas. El worker queda fuera.
 
 El asistente se deja en pausa por decisión de Carlos tras las pruebas de
 [0.2.349](reports/release-ha-0.2.349-2027-01-01.md). La ficha es independiente de Qwen.

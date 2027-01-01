@@ -6,7 +6,7 @@ from pathlib import Path
 from rainmapper_core.mushroom_gis_recovery import valid_recovery
 
 
-def controls(row):
+def controls(row, ui_label):
     location = row.get('location') or {}
     try:
         recovery = valid_recovery((row.get('site_context') or {}).get('gis_recovery'), location)
@@ -14,13 +14,17 @@ def controls(row):
         recovery = {}
     encoded = html.escape(json.dumps(recovery, ensure_ascii=False), quote=True)
     return f'''
-      <button type="button" class="secondary" data-observation-gis-recover>Recuperar GIS / DEM</button>
+      <button type="button" class="secondary" data-observation-gis-recover>{html.escape(ui_label("ui.obs_gis_recover"))}</button>
       <input type="hidden" name="gis_recovery_json" value="{encoded}">
       <span data-observation-gis-status role="status" aria-live="polite"></span>'''
 
 
-def script():
-    return '''<style>
+def script(labels, ui_label):
+    messages = {key.removeprefix('ui.obs_gis_'): ui_label(key)
+                for key in labels if key.startswith('ui.obs_gis_')}
+    messages.update(close=ui_label('ui.close'), altitude=ui_label('altitude.meters'))
+    encoded = json.dumps(messages, ensure_ascii=False).replace("<", "\\u003c")
+    return f'<script type="application/json" id="observation-gis-labels">{encoded}</script>' + '''<style>
       .observation-gis-dialog {background:var(--card,#fff);color:var(--fg,#18232c);border:1px solid var(--line,#ccd5dd);border-radius:12px;padding:20px;width:min(960px,calc(100vw - 40px));max-height:calc(100dvh - 40px);box-sizing:border-box;overflow:auto;}
       .observation-gis-dialog::backdrop {background:rgba(0,0,0,.6);}
       .observation-gis-dialog header {display:flex;align-items:center;justify-content:space-between;gap:16px;}
@@ -39,7 +43,7 @@ def script():
     </style><script>''' + Path(__file__).with_name('observation-gis.js').read_text(encoding='utf-8') + '</script>'
 
 
-def summary(row, catalogs, names):
+def summary(row, catalogs, names, ui_label):
     try:
         recovery = valid_recovery((row.get('site_context') or {}).get('gis_recovery'), row.get('location') or {})
     except (ValueError, TypeError):
@@ -47,8 +51,8 @@ def summary(row, catalogs, names):
     if not recovery:
         return ''
     from rainmapper_core.mushroom_gis_recovery import FIELDS
-    labels = {'host_ids':'Hosts', 'forest_type_ids':'Bosque',
-              'soil_tendency_ids':'Suelo', 'habitat_feature_ids':'Hábitat'}
+    labels = {'host_ids':ui_label('ui.obs_gis_hosts'), 'forest_type_ids':ui_label('ui.obs_gis_forest'),
+              'soil_tendency_ids':ui_label('ui.obs_gis_soil'), 'habitat_feature_ids':ui_label('ui.obs_gis_habitat')}
     rows = []
     for key, ids in recovery['values'].items():
         text = names(catalogs, FIELDS[key], ids)

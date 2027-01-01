@@ -9,7 +9,9 @@ Los datos y medidas antiguos son evidencia fechada, que se revalida al retomar.
 
 - [x] Publicar la primera ficha de [HA 0.2.350](reports/release-ha-0.2.350-2027-01-01.md).
 - [x] Publicar [HA 0.2.351](reports/release-ha-0.2.351-2027-01-01.md) con selector cerrado, datos GPS y previsualización del archivo.
-- [ ] Valorar **Mis observaciones** con el permiso de registro. Filtrar por autor autenticado en el servidor. Mantener privadas las áreas y microáreas. Probar con dos cuentas, incluidos los accesos directos a fotos y detalles.
+- [x] Publicar [HA 0.2.352](reports/release-ha-0.2.352-2027-01-01.md) con Mis observaciones, permiso independiente para setales y traducciones en el mapa y la app. Probar dos cuentas homónimas, incluida la consulta directa de fotos y detalles.
+- [ ] Probar GPS del móvil desde el icono de inicio y Safari con la misma cuenta en el iPhone.
+- [ ] Revisar con Carlos las correspondencias históricas entre observadores y cuentas antes de vincular registros.
 - [ ] Instalar desde HA y comprobar los permisos con las cuentas de campo.
 - [ ] Cronometrar la [captura rápida](map-assistant/captura-rapida.md) y probar fotos y modo avión en iOS.
 

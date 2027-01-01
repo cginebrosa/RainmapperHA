@@ -191,8 +191,11 @@ def serve_api(handler, path: str, *, post: bool = False) -> None:
         except (OSError, ValueError, TypeError, KeyError):
             send_json(handler, 503, {'error': 'known_sites_unavailable'})
         return
+    site_access = user.get(known_sites.PERMISSION) is True
+    record_access = user.get("can_record_observations") is True and bool(user.get("username"))
+    observation_access = user.get(observations.PERMISSION) is True
     if action.startswith('/observations/'):
-        if user.get(observations.PERMISSION) is not True:
+        if not (observation_access or record_access):
             send_json(handler, 403, {'error': 'forbidden'})
             return
         try:
@@ -205,12 +208,14 @@ def serve_api(handler, path: str, *, post: bool = False) -> None:
             if any(len(v) != 1 for v in values.values()):
                 raise observations.ObservationError('invalid_parameters')
             params = {k: v[0] for k, v in values.items()}
+            owner = None if observation_access else observations.account_owner(user)
             if action == '/observations/photo':
-                handler.send_bytes(200, observations.photo(params), 'image/jpeg',
+                handler.send_bytes(200, observations.photo(params, owner=owner), 'image/jpeg',
                                    {'Cache-Control': 'private, no-store, max-age=0',
                                     'X-Content-Type-Options': 'nosniff'})
                 return
-            payload = observations.response(action.removeprefix('/observations/'), params)
+            payload = observations.response(action.removeprefix('/observations/'), params,
+                                            owner=owner, include_sites=site_access)
             handler.send_bytes(200, observations.encode(payload), 'application/json; charset=utf-8',
                                {'Cache-Control': 'private, no-store, max-age=0'})
         except observations.ObservationError as exc:
@@ -219,16 +224,17 @@ def serve_api(handler, path: str, *, post: bool = False) -> None:
             send_json(handler, 503, {'error': 'observations_unavailable'})
         return
     assistant_access = user.get("can_use_map_assistant") is True
-    observation_access = user.get(observations.PERMISSION) is True
     if not contract.can_access(user) and user.get(history.PERMISSION) is not True and not observation_access and not (
-        assistant_access and not post and action == "/capabilities"
+        (assistant_access or site_access or record_access) and not post and action == "/capabilities"
     ):
         send_json(handler, 403, {"ok": False, "error": "forbidden"})
         return
     if not post and action == "/capabilities":
+        map_access = {observations.PERMISSION: observation_access, known_sites.PERMISSION: site_access,
+                      "can_record_observations": record_access, "can_use_map_assistant": assistant_access}
         if not contract.can_access(user) and user.get(history.PERMISSION) is not True:
             send_json(handler, 200, {contract.PERMISSION: False, history.PERMISSION: False,
-                                   observations.PERMISSION: observation_access, "can_use_map_assistant": assistant_access,
+                                   **map_access,
                                    'executors': {'local': False, 'worker': False}})
             return
         current = broker()
@@ -238,7 +244,7 @@ def serve_api(handler, path: str, *, post: bool = False) -> None:
         send_json(handler, 200, {
             "contract": contract.CONTRACT_ID, contract.PERMISSION: contract.can_access(user),
             history.PERMISSION: user.get(history.PERMISSION) is True,
-            observations.PERMISSION: observation_access, "can_use_map_assistant": assistant_access,
+            **map_access,
             "history_contract": history.CONTRACT,
             "admin_only": False, "data_mode": data_mode, "worker_ready": available["worker"],
             "executors": available,
@@ -357,7 +363,7 @@ def serve_viewer(handler, requested_path: str, *, assets: Path, config_js: str, 
         handler.send_bytes(404, b"Not found", "text/plain; charset=utf-8")
         return
     capture_assets = {"capture.js", "capture.css", "capture-photo.js", "capture-queue.js",
-                      "capture-worker.js", "capture-offline.html"}
+                      "capture-worker.js", "capture-labels.js", "capture-offline.html"}
     if relative in capture_assets or relative in assistant_assets or relative in {"prediction-bootstrap.js", "prediction-mode.js", "prediction-mode.css", "prediction-weather.js", "historical-mode.js", "historical-mode.css", "observations-mode.js", "observations-mode.css", "known-sites-mode.js", "known-sites-mode.css", "measurement-mode.js", "measurement-mode.css", "measurement-terrain.js"}:
         content_type = {".css": "text/css", ".html": "text/html; charset=utf-8"}.get(
             "." + relative.rsplit(".", 1)[-1], "application/javascript")

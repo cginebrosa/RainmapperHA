@@ -13,7 +13,7 @@
   let modeLoading = null;
   let predictionCapability = null;
   let observations = null;
-  let knownSites = null;
+  let knownSites = null, observationAccess = null;
   let observationsRevision = 0;
   const mobileScreen = matchMedia('(max-width: 767px), (pointer: coarse) and (max-height: 600px)');
   let loading = false;
@@ -127,7 +127,7 @@
     mapMeasurement?.destroy(); mapMeasurement = null;
     observationsRevision++;
     observations?.destroy(); observations = null;
-    knownSites?.destroy(); knownSites = null;
+    knownSites?.destroy(); knownSites = observationAccess = null;
     historicalMap?.destroy(); historicalMap = null;
     mode?.cancelQuery();mode?.closePopup();mode?.setEnabled(false);
     mode=null;modeLoading=null;predictionCapability=null;
@@ -151,9 +151,11 @@
     return mode;
   }
 
-  async function installObservations(next, allowed) {
+  async function installObservations(next, access) {
+    const general = access?.can_use_observations_map === true;
+    const ownOnly = !general && access?.can_record_observations === true;
     const own=++observationsRevision;
-    if (!allowed || (mobileScreen.matches && config.observationsMobileEnabled !== true)) {
+    if ((!general && !ownOnly) || (mobileScreen.matches && config.observationsMobileEnabled !== true)) {
       observations?.destroy();observations=null;return;
     }
     if(observations)return;
@@ -161,8 +163,8 @@
     if(!style){style=document.createElement('link');style.id='observations-mode-style';style.rel='stylesheet';style.href=new URL('observations-mode.css',assetBase);document.head.append(style);}
     const module=await import(new URL('observations-mode.js',assetBase));
     if(session!==next || own!==observationsRevision)return;
-    observations=module.createObservationsMode({...bridge,
-      checkPrediction:predictionCapability ? async(observation,onReturn,isCurrent,closeDetail)=>{
+    observations=module.createObservationsMode({...bridge, ownOnly,
+      checkPrediction:general && predictionCapability ? async(observation,onReturn,isCurrent,closeDetail)=>{
         const predictor=await ensurePredictionMode(next);
         if(!isCurrent() || session!==next)return;
         closeDetail();
@@ -353,7 +355,7 @@
 
   async function refresh() {
     const next = !document.body.classList.contains("auth-open") && authState?.sessionToken
-      ? `${authState.sessionToken}:${authState.canUsePredictionMap === true}:${authState.canUseHistoricalMap === true}:${authState.canUseObservationsMap === true}:${authState.canUseMapAssistant === true}:${authState.canRecordObservations === true}:${authState.canAttachObservationPhotos === true}` : "";
+      ? `${authState.sessionToken}:${authState.canUsePredictionMap === true}:${authState.canUseHistoricalMap === true}:${authState.canUseObservationsMap === true}:${authState.canUseKnownSitesMap === true}:${authState.canUseMapAssistant === true}:${authState.canRecordObservations === true}:${authState.canAttachObservationPhotos === true}` : "";
     if (next === session) {
       if (button) button.title = button.ariaLabel = text("mode");
       mode?.refreshLanguage();
@@ -361,6 +363,7 @@
       historicalMap?.refreshLanguage();
       observations?.refreshLanguage();
       knownSites?.refreshLanguage();
+      capture?.refreshLanguage();
       mapMeasurement?.refreshLanguage();
       mapAssistant?.refreshLanguage();
       return;
@@ -400,7 +403,10 @@
       if (authState.canUseMapAssistant === true && capability.can_use_map_assistant === true) {
         installAssistant(next).catch(() => console.warn("Assistant unavailable"));
       }
-      if (capability.can_use_prediction_map !== true && capability.can_use_historical_map !== true && capability.can_use_observations_map !== true) return;
+      observationAccess = capability;
+      if (capability.can_use_prediction_map !== true && capability.can_use_historical_map !== true &&
+          capability.can_use_observations_map !== true && capability.can_record_observations !== true &&
+          capability.can_use_known_sites_map !== true) return;
       const deviceResponse = await authFetch(`${AUTH_BASE}/device-settings`, { cache: "no-store" });
       if (!deviceResponse.ok || session !== next) return;
       const devicePayload = await deviceResponse.json();
@@ -462,8 +468,8 @@
           },
         });
       }
-      await installObservations(next,capability.can_use_observations_map === true);
-      if (capability.can_use_observations_map === true) {
+      await installObservations(next,capability);
+      if (capability.can_use_known_sites_map === true) {
         let style = document.getElementById('known-sites-mode-style');
         if (!style) {
           style = document.createElement('link'); style.id = 'known-sites-mode-style'; style.rel = 'stylesheet';
@@ -487,7 +493,7 @@
   window.addEventListener("pagehide", () => { session = ""; reset(); });
   window.addEventListener("pageshow", refresh);
   mobileScreen.addEventListener('change',()=>{
-    if(session)installObservations(session,authState.canUseObservationsMap === true).catch(()=>{});
+    if(session)installObservations(session,observationAccess).catch(()=>{});
   });
   refresh();
 })();

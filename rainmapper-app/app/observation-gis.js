@@ -2,7 +2,8 @@
 (() => {
   if (window.rainmapperObservationGIS) {window.rainmapperObservationGIS.refresh?.();return;}
   window.rainmapperObservationGIS = true;
-  const fields = {host_ids:'Hosts', forest_type_ids:'Tipo de bosque', soil_tendency_ids:'Suelo', habitat_feature_ids:'Hábitat'};
+  const msg = JSON.parse(document.getElementById('observation-gis-labels').textContent);
+  const fields = {host_ids:msg.hosts, forest_type_ids:msg.forest, soil_tendency_ids:msg.soil, habitat_feature_ids:msg.habitat};
   const node = (tag, text) => { const el=document.createElement(tag); if(text!=null)el.textContent=text; return el; };
   const input = (form,name) => form.elements.namedItem(name);
   const saved = form => JSON.parse(input(form,'gis_recovery_json').value || '{}');
@@ -20,13 +21,13 @@
         el.indeterminate=gis&&!el.checked;
         el.dataset.gisSelected=String(gis);
         label?.classList.toggle('gis-selected',gis);
-        if(gis)label.title=el.checked?'Campo y GIS. Pulsa para quitar del borrador.':'Recuperado de GIS. Pulsa para quitar del borrador.';
+        if(gis)label.title=el.checked?msg.mixed:msg.sourced;
         else label?.removeAttribute('title');
       });
     }
     const panel=form.querySelector('.observation-evidence-panel');
     if(panel&&!panel.querySelector('[data-gis-selection-legend]')) {
-      const legend=node('p','Azul: evidencia de campo. Verde con GIS: datos cartográficos aceptados. Puedes pulsar un valor GIS para quitarlo del borrador.');
+      const legend=node('p',msg.legend);
       legend.dataset.gisSelectionLegend='';legend.className='gis-selection-legend';
       panel.querySelector('h3')?.after(legend);
     }
@@ -47,16 +48,16 @@
     if(same)return;
     input(form,'gis_recovery_json').value='{}';sync(form);
     if(active?.form===form)dialog.close();
-    form.querySelector('[data-observation-gis-status]').textContent='La ubicación ha cambiado. Los datos GIS aceptados correspondían al punto anterior: recupera GIS / DEM para la nueva ubicación antes de guardar.';
+    form.querySelector('[data-observation-gis-status]').textContent=msg.changed;
   }
   let dialog, active;
   function modal() {
     if(dialog)return dialog;
     dialog=node('dialog');dialog.className='observation-gis-dialog';
     dialog.setAttribute('aria-labelledby','observation-gis-title');
-    const header=node('header'),title=node('h2','Recuperar GIS / DEM'),close=node('button','Cerrar');
+    const header=node('header'),title=node('h2',msg.recover),close=node('button',msg.close);
     title.id='observation-gis-title';close.type='button';close.onclick=()=>dialog.close();header.append(title,close);
-    dialog.append(header,node('p','Revisa los datos GIS antes de aplicarlos a la ficha. Se conservan separados de la evidencia de campo. El suelo es una tendencia cartográfica, no una medida de pH.'));
+    dialog.append(header,node('p',msg.intro));
     const status=node('p');status.dataset.gisDialogStatus='';status.setAttribute('role','status');
     const currentBox=node('div');currentBox.dataset.observationGisCurrent='';
     const reviewBox=node('div');reviewBox.dataset.observationGisReview='';
@@ -73,8 +74,8 @@
     const box=modal().querySelector('[data-observation-gis-review]');box.replaceChildren();box.hidden=false;
     const stored=saved(form), old=JSON.stringify(stored.location)===JSON.stringify(report.location)?stored:{}, decisions={};
     const table=node('table');table.className='gis-review-table';
-    const head=node('tr');['Campo','Actual (campo + GIS)','Recuperado','Decisión'].forEach(t=>head.append(node('th',t)));table.append(head);
-    for(const [key,title] of Object.entries({...fields,altitude_m:'Altitud'})) {
+    const head=node('tr');[msg.field,msg.current,msg.found,msg.decision].forEach(t=>head.append(node('th',t)));table.append(head);
+    for(const [key,title] of Object.entries({...fields,altitude_m:msg.altitude})) {
       const scalar=key==='altitude_m', proposed=scalar?report.altitude_m:report.values[key];
       if(proposed==null || Array.isArray(proposed)&&!proposed.length)continue;
       const existing=scalar?input(form,'altitude_m').value:[...new Set([...manual(form,key),...(old.values?.[key]||[])])];
@@ -83,7 +84,7 @@
       const proposal=node('td',scalar?`${proposed} m`:labels(form,key,proposed));
       proposal.append(node('small',scalar?report.altitude_source:(report.sources[key]||[]).join(', ')));tr.append(proposal);
       const td=node('td'),select=node('select');select.setAttribute('aria-label',title);
-      for(const [mode,label] of [['keep','Mantener'],...(!scalar?[['merge','Fusionar']]:[]),['replace','Reemplazar']]) {
+      for(const [mode,label] of [['keep',msg.keep],...(!scalar?[['merge',msg.merge]]:[]),['replace',msg.replace]]) {
         const option=node('option',label);option.value=mode;select.append(option);
       }
       const proposedIds=scalar?null:new Set(proposed);
@@ -91,13 +92,13 @@
       select.value=equal?'keep':'replace';td.append(select);tr.append(td);table.append(tr);decisions[key]=select;
     }
     const scroll=node('div');scroll.className='gis-review-scroll';scroll.append(table);
-    const forestStatus={available:'Árboles registrados en el polígono consultado',no_trees_recorded:'Sin árboles registrados en este polígono MFE25; no confirma ausencia de árboles',not_covered:'Punto fuera de la cobertura MFE25',unavailable:'MFE25 no disponible',not_connected:'MFE25 no configurado',ambiguous:'Punto en un límite o solapamiento cartográfico',resource_limit:'Consulta MFE25 fuera del límite de recursos',busy:'MFE25 ocupado; vuelve a intentarlo'};
-    box.append(scroll,node('p',`MFE25: ${forestStatus[report.forest.status]||'Sin resultado disponible'}. Capas pendientes: ${(report.gaps||[]).join(', ')||'ninguna'}.`));
-    box.append(node('p','Fusionar conserva los datos actuales y añade GIS. Reemplazar sustituye los valores del campo seleccionado. No se guarda hasta pulsar Guardar.'));
-    const apply=node('button','Aplicar al borrador');apply.type='button';apply.className='primary';apply.autofocus=true;
+    const forestStatus={available:msg.trees,no_trees_recorded:msg.noTrees,not_covered:msg.outside,unavailable:msg.unavailable,not_connected:msg.unconfigured,ambiguous:msg.ambiguous,resource_limit:msg.limit,busy:msg.busy};
+    box.append(scroll,node('p',`MFE25: ${forestStatus[report.forest.status]||msg.empty}. ${msg.layers}: ${(report.gaps||[]).join(', ')||msg.none}.`));
+    box.append(node('p',msg.hint));
+    const apply=node('button',msg.apply);apply.type='button';apply.className='primary';apply.autofocus=true;
     apply.onclick=()=>{
       if(query!==coordinateQuery(form).toString()) {
-        modal().querySelector('[data-gis-dialog-status]').textContent='Las coordenadas han cambiado. Recupera GIS / DEM de nuevo.';return;
+        modal().querySelector('[data-gis-dialog-status]').textContent=msg.moved;return;
       }
       const next=structuredClone(old);let changed=false;
       next.values=next.values||{};next.sources=next.sources||{};
@@ -116,10 +117,10 @@
       }
       sync(form);
       dialog.close();
-      form.querySelector('[data-observation-gis-status]').textContent='Datos aplicados al borrador. Revisa la ficha y pulsa Guardar para conservarlos.';
+      form.querySelector('[data-observation-gis-status]').textContent=msg.applied;
       form.dispatchEvent(new Event('change',{bubbles:true}));
     };
-    const cancel=node('button','Cancelar recuperación');cancel.type='button';cancel.onclick=()=>dialog.close();
+    const cancel=node('button',msg.cancel);cancel.type='button';cancel.onclick=()=>dialog.close();
     const actions=node('div');actions.className='gis-review-actions';actions.append(apply,cancel);box.append(actions);
     apply.focus({preventScroll:true});
   }
@@ -133,21 +134,21 @@
     const request={form,controller:new AbortController()};active=request;
     view.querySelector('[data-observation-gis-review]').replaceChildren();
     view.querySelector('[data-observation-gis-review]').hidden=true;current(form);
-    const query=coordinateQuery(form).toString();button.disabled=true;status.textContent='Consultando GIS / DEM…';
+    const query=coordinateQuery(form).toString();button.disabled=true;status.textContent=msg.loading;
     if(!view.open)view.showModal();
     try {
       const url=new URL(location.href);url.pathname=url.pathname.replace(/\/mushrooms\/.*$/,'/api/mushrooms/observation-gis-preview');url.search=query;url.hash='';
       const response=await fetch(url,{credentials:'same-origin',cache:'no-store',signal:request.controller.signal}),data=await response.json();
       if(active!==request||!view.open)return;
-      if(!response.ok||!data.ok)throw new Error(data.error||'No se han podido recuperar los datos.');
-      review(form,data.report,query);status.textContent='Recuperación lista para revisar.';
+      if(!response.ok||!data.ok)throw new Error(data.error||msg.failed);
+      review(form,data.report,query);status.textContent=msg.ready;
     } catch(error) {if(active===request&&error.name!=='AbortError')status.textContent=error.message;} finally {button.disabled=false;}
   });
   document.addEventListener('input',event=>{
     if(!['location_lat','location_lon','location_input'].includes(event.target.name))return;
     const form=event.target.closest('form');if(!form?.querySelector('[name=gis_recovery_json]'))return;
     input(form,'gis_recovery_json').value='{}';sync(form);if(active?.form===form)dialog.close();
-    form.querySelector('[data-observation-gis-status]').textContent='Coordenadas modificadas: recupera GIS / DEM para la nueva ubicación.';
+    form.querySelector('[data-observation-gis-status]').textContent=msg.newPoint;
   });
   document.addEventListener('change',event=>{
     const el=event.target,form=el.closest('form');

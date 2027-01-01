@@ -215,6 +215,7 @@ export function createObservationsMode(bridge) {
       const altitudeText=Number.isFinite(data.observation.altitude_m)
         ?`${data.observation.altitude_m.toLocaleString(bridge.language(),{maximumFractionDigits:1})} m`:'';
       for(const [key,value] of Object.entries({date:date(data.observation.date),altitude:altitudeText,area:data.observation.area,microarea:data.observation.microarea,coordinates:coordinateText,uncertainty:uncertaintyText,abundance:data.observation.abundance,hosts:contextValues('hosts'),forest:contextValues('forest'),observer:data.observation.observer,id:data.observation.id})){
+        if ((key==='area' || key==='microarea') && !Object.hasOwn(data.observation,key)) continue;
         const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=text(`obs_${key}`);dd.textContent=value||text('obs_unknown');
         const group=document.createElement('div');group.className=`om-field om-field-${key}`;group.append(dt,dd);fields.append(group);
       }
@@ -279,7 +280,7 @@ export function createObservationsMode(bridge) {
   }
   function collapse(){if(expanded){expanded=null;render();}}
   function moving(){expanded=null;clear();}
-  function refreshLanguage(){button.title=button.ariaLabel=text('obs_show');legend.textContent=text('obs_outcome');for(const row of filterInputs)row.caption.textContent=text(`obs_outcome_${row.value}`);heading.textContent=text('obs_species');select.ariaLabel=text('obs_species');options();if(enabled){summary();render();if(currentDetail&&!assistantDetail)detail(currentDetail);}}
+  function refreshLanguage(){button.title=button.ariaLabel=text(bridge.ownOnly?'obs_mine':'obs_show');legend.textContent=text('obs_outcome');for(const row of filterInputs)row.caption.textContent=text(`obs_outcome_${row.value}`);heading.textContent=text(bridge.ownOnly?'obs_mine':'obs_species');select.ariaLabel=text('obs_species');options();if(enabled){summary();render();if(currentDetail&&!assistantDetail)detail(currentDetail);}}
   for(const row of filterInputs)row.input.addEventListener('change',()=>{if(row.input.checked)filterChanged(row.value);});
   button.onclick=()=>enabled?deactivate():activate();select.onchange=choose;
   map.on('click',collapse);map.on('movestart',moving);map.on('moveend',render);map.on('resize',render);

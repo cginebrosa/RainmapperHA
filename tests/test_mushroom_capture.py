@@ -61,6 +61,17 @@ class CaptureTest(unittest.TestCase):
     def rows(self):
         return self.store.load('observations')['observations']
 
+    def test_recreated_account_cannot_inherit_observations(self):
+        from rainmapper_core import mushroom_map_observations as overlay
+        self.assertEqual(self.request()[0],201)
+        first = overlay.account_owner(self.user)
+        self.assertTrue(overlay.response('species',{},owner=first)['species'])
+        self.web.delete_user('field')
+        self.create('field','Mar',True,True)
+        self.assertNotEqual(first,overlay.account_owner(self.user))
+        self.assertFalse(overlay.response('species',{},owner=overlay.account_owner(self.user))['species'])
+        self.assertEqual(self.request()[0],409)
+
     def test_auth_permissions_and_validation(self):
         self.assertEqual(self.request(auth=False)[0],401)
         self.assertFalse(self.web.user_auth_payload(dict(username='test',role='admin'))[capture.RECORD])
@@ -135,7 +146,7 @@ class CaptureTest(unittest.TestCase):
         self.assertIsNone(row['micro_area_id'])
         self.assertEqual(self.web.eligible_model_species_ids([row]), [])
         table = self.web.mushroom_profiles_ui.render_observation_table([row],self.store.load('catalogs')['catalogs'],{},site_names={})
-        self.assertIn('Pendiente de validar',table)
+        self.assertIn(self.web.mushroom_profiles_ui.ui_label('ui.pending_validation'),table)
         from rainmapper_core import mushroom_map_observations as overlay
         detail = overlay.response('detail', {'id':receipt['observation']})['observation']
         self.assertTrue(detail['pending_validation'])
@@ -145,10 +156,10 @@ class CaptureTest(unittest.TestCase):
         self.assertNotIn(b'private',path.read_bytes())
         self.assertEqual(path.name,row['media'][0]['stored_filename'])
         modal = self.web.mushroom_profiles_ui.render_observation_photo_modal(row,row['media'][0],0)
-        self.assertIn('Copia del mapa',modal)
-        self.assertIn('Esta copia no contiene',modal)
-        self.assertIn('Coordenadas de la ficha (foto)',modal)
-        self.assertNotIn('Archivo original',modal)
+        self.assertIn(self.web.mushroom_profiles_ui.ui_label('ui.capture_copy'),modal)
+        self.assertIn(self.web.mushroom_profiles_ui.ui_label('ui.capture_missing_exif'),modal)
+        self.assertIn(self.web.mushroom_profiles_ui.ui_label('ui.capture_coords'),modal)
+        self.assertNotIn(self.web.mushroom_profiles_ui.ui_label('ui.photo_original'),modal)
         self.create('other','',True,False)
         self.assertEqual(self.request(image=self.image)[0],403)
         self.assertEqual(self.request(level='absent')[0],201)

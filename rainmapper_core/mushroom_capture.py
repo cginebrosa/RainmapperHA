@@ -29,7 +29,7 @@ def catalog(store):
     return {
         "species": [[row["species_id"], row["scientific_name"], *(row.get("common_names") or [])[:12]]
                     for row in profiles],
-        "levels": [[row["id"], row["label"]["es"]] for row in sorted(levels, key=lambda x: x["sort_order"])
+        "levels": [[row["id"], {lang: row["label"][lang] for lang in ("es", "ca", "en")}] for row in sorted(levels, key=lambda x: x["sort_order"])
                    if row["id"] != "pending"],
     }
 
@@ -94,6 +94,8 @@ def observation(user, data, oid, digest):
                      "created_at": now[:10], "updated_at": now[:10], "received_at": now,
                      "date_source": data["dateSource"], "capture_digest": digest},
     }
+    if user.get("observation_owner"):
+        row["metadata"]["observation_owner"] = user["observation_owner"]
     try:
         row["micro_area_id"] = mushroom_map_known_sites.unique_micro_area(lon, lat)
     except (OSError, ValueError, TypeError, OverflowError, RecursionError):
@@ -162,7 +164,8 @@ def save(store, user, raw, data, photo, archive):
         source = archive(store)["observations"] if archived else rows
         for row in source:
             if row["observation_id"] == oid:
-                if row["metadata"].get("capture_digest") != digest:
+                if (row["metadata"].get("capture_digest") != digest or
+                        overlay.capture_owner(row) != overlay.account_owner(user)):
                     return 409, {"error": "capture_conflict"}
                 return 200, receipt
     options = catalog(store)
@@ -212,7 +215,7 @@ def serve(handler, action, store, lock, archive):
         validate(data, bool(photo))
         with lock:
             current = handler.assistant_session()
-            if not current or current.get("username") != user["username"] or current.get(RECORD) is not True:
+            if not current or overlay.account_owner(current) != overlay.account_owner(user) or current.get(RECORD) is not True:
                 return send(403, {"error": "capture_permission"})
             if photo and current.get(PHOTO) is not True:
                 return send(403, {"error": "photo_permission"})

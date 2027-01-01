@@ -8,7 +8,12 @@
 <button onclick="location.reload()">Volver al mapa</button></main>
 <script type="module">
 import {createCapture, account} from './capture.js';
+import {t} from './capture-labels.js';
 const auth = account();
+document.documentElement.lang = localStorage.getItem('rainmapper.field.language') || navigator.language.slice(0,2);
+document.title = 'Rainmapper · ' + t('title');
+document.querySelector('button').textContent = t('reload');
+document.querySelector('#offline-state').textContent = t('offline');
 if (auth.sessionToken && auth.canRecordObservations) createCapture(auth, null, '/api/mushrooms/prediction-map').open();
-else document.querySelector('#offline-state').textContent = 'Abre el mapa con conexión e inicia sesión para preparar la ficha.';
+else document.querySelector('#offline-state').textContent = t('prepare');
 </script></body></html>

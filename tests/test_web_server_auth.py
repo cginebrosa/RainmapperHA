@@ -7887,7 +7887,7 @@ class AuthDeviceLimitTests(unittest.TestCase):
         self.assertNotIn(self.web_server.mushroom_profiles_ui.ui_label("source_quality"), detail_html)
         self.assertNotIn(self.web_server.mushroom_profiles_ui.ui_label("ui.calibration_weight"), detail_html)
         self.assertNotIn(self.web_server.mushroom_profiles_ui.ui_label("ui.micro_area"), detail_html)
-        self.assertIn(">Setal<", detail_html)
+        self.assertIn(f'>{self.web_server.mushroom_profiles_ui.ui_label("ui.obs_site")}<', detail_html)
         self.assertIn("grid-template-columns:minmax(82px,.45fr) minmax(0,1fr)", page)
         for field_key in (
             "site_context.observed_host_ids",
@@ -7916,9 +7916,9 @@ class AuthDeviceLimitTests(unittest.TestCase):
         self.assertIn('data-observation-href=', html)
         self.assertIn('onclick="selectObservationRow(this, event)"', html)
         self.assertIn('class="observation-pagination"', html)
-        self.assertIn('class="observation-page-range">1–1 de 1', html)
-        self.assertIn('title="Primera página"', html)
-        self.assertIn('title="Última página"', html)
+        self.assertIn(f'class="observation-page-range">1–1 {self.web_server.mushroom_profiles_ui.ui_label("ui.obs_of")} 1', html)
+        self.assertIn(f'title="{self.web_server.mushroom_profiles_ui.ui_label("ui.obs_first")}"', html)
+        self.assertIn(f'title="{self.web_server.mushroom_profiles_ui.ui_label("ui.obs_last")}"', html)
         self.assertIn('class="observation-map-link" href="#observation-map-obs-20260629-0001"', html)
         self.assertIn('id="observation-map-obs-20260629-0001"', html)
         self.assertIn('data-modal-history-close', html)
@@ -7935,7 +7935,7 @@ class AuthDeviceLimitTests(unittest.TestCase):
         self.assertIn('id="observation-photo-raw-exif-obs-20260629-0001-', html)
         self.assertIn('href="#observation-photo-raw-exif-obs-20260629-0001-', html)
         self.assertIn("Raw EXIF metadata", html)
-        self.assertIn("Imagen no encontrada en disco", html)
+        self.assertIn(self.web_server.mushroom_profiles_ui.ui_label("ui.photo_missing"), html)
         self.assertIn("Scots pine", html)
         self.assertNotIn("missing label:", html)
         self.assertIn("obs_20260629_0001", html)
@@ -8033,12 +8033,12 @@ class AuthDeviceLimitTests(unittest.TestCase):
             {"sort": "observed_at", "dir": "desc", "page_size": "25"},
         )
 
-        self.assertIn("1–25 de 126", pager_html)
+        self.assertIn(f'1–25 {self.web_server.mushroom_profiles_ui.ui_label("ui.obs_of")} 126', pager_html)
         self.assertEqual(pager_html.count('<svg aria-hidden="true"'), 4)
         self.assertIn("page=2", pager_html)
         self.assertIn("page=6", pager_html)
-        self.assertIn('title="Primera página"', pager_html)
-        self.assertIn('title="Página anterior"', pager_html)
+        self.assertIn(f'title="{self.web_server.mushroom_profiles_ui.ui_label("ui.obs_first")}"', pager_html)
+        self.assertIn(f'title="{self.web_server.mushroom_profiles_ui.ui_label("ui.obs_prev")}"', pager_html)
         self.assertIn('aria-disabled="true"', pager_html)
 
     def test_observation_workspace_only_renders_the_requested_page_rows(self) -> None:
@@ -8079,9 +8079,9 @@ class AuthDeviceLimitTests(unittest.TestCase):
             )
 
         self.assertEqual(first_page.count("data-observation-select"), 25)
-        self.assertIn("1–25 de 30", first_page)
+        self.assertIn(f'1–25 {self.web_server.mushroom_profiles_ui.ui_label("ui.obs_of")} 30', first_page)
         self.assertEqual(second_page.count("data-observation-select"), 5)
-        self.assertIn("26–30 de 30", second_page)
+        self.assertIn(f'26–30 {self.web_server.mushroom_profiles_ui.ui_label("ui.obs_of")} 30', second_page)
 
     def test_observation_search_filters_all_rows_before_pagination(self) -> None:
         profile = {"species_id": "boletus_pinophilus", "scientific_name": "Boletus pinophilus"}
@@ -8134,7 +8134,7 @@ class AuthDeviceLimitTests(unittest.TestCase):
         self.assertEqual(filtered.count("data-observation-select"), 1)
         self.assertIn("obs_search_0030", filtered)
         self.assertNotIn("obs_search_0001", filtered)
-        self.assertIn("1–1 de 1", filtered)
+        self.assertIn(f'1–1 {self.web_server.mushroom_profiles_ui.ui_label("ui.obs_of")} 1', filtered)
 
     def test_observation_detail_endpoint_returns_only_selected_fragment(self) -> None:
         store = mock.Mock()
@@ -14129,6 +14129,14 @@ class AuthDeviceLimitTests(unittest.TestCase):
             self.web_server.update_user(username,'Test','',role,'true','2','true','false','true',can_use_observations_map='false')
             ok,current=self.web_server.authenticate_session(token,device)
             self.assertTrue(ok);self.assertFalse(current['can_use_observations_map'])
+            self.assertFalse(payload['can_use_known_sites_map'])
+            for enabled in (True, False):
+                self.web_server.update_user(username,'Test','',role,'true','2','true','false','true',
+                                            can_use_known_sites_map=str(enabled))
+                ok,current=self.web_server.authenticate_session(token,device)
+                self.assertTrue(ok)
+                self.assertIs(current['can_use_known_sites_map'], enabled)
+                self.assertFalse(current['can_use_observations_map'])
 
     def test_update_user_controls_maplibre_feature_permissions(self) -> None:
         self.write_users_json(
@@ -14342,7 +14350,7 @@ class AuthDeviceLimitTests(unittest.TestCase):
         self.assertIn('id="users-list"', page)
         self.assertIn('class="user-card"', page)
         self.assertIn('data-username="diego"', page)
-        self.assertIn('data-user-search="diego Diego Mobile diego@example.com free enabled no heatmap no metrics no estimated field no prediction no history no observations no assistant no Registro no Fotos current 1 1', page)
+        self.assertIn('data-user-search="diego Diego Mobile diego@example.com free enabled no heatmap no metrics no estimated field no prediction no history no observations no assistant no Registro no Fotos no sites current 1 1', page)
         self.assertIn('data-device-search="device-mobile diego diego@example.com Mobile Safari Test Agent', page)
         self.assertIn("data-user-toggle", page)
         self.assertIn('aria-expanded="false"', page)

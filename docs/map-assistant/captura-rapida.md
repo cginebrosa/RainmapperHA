@@ -28,11 +28,11 @@ Proponer permisos independientes, desactivados de partida, para **registrar obse
 
 Aceptar una ficha válida sin área conocida. Enriquecer en lotes acotados con área, altitud y GIS tras la recepción. Si no hay área, hay varias posibles o faltan datos, marcar **Pendiente de revisión** sin pedir al usuario que resuelva la cartografía. Guardar la procedencia de los datos y respetar los cambios del revisor. Separar recepción, revisión e incorporación al Predictor.
 
-## Privacidad de la consulta personal propuesta
+## Privacidad de la consulta en HA 0.2.352
 
-En la 351 el registro no incluye consulta personal. Para **Mis observaciones**, la propuesta es usar el permiso de registro y limitar en el servidor cada listado, recuento, punto, ficha y foto a la cuenta autora. El nombre visible del observador se puede editar. Comprobar la autoría antes de devolver datos.
+Con **Registrar observaciones propias**, el servidor limita listas, recuentos, puntos, fichas y fotos a las capturas de la cuenta autenticada. El nombre del observador se puede editar y no determina la autoría. El permiso **Ver todas las observaciones** amplía la consulta. Para ver la capa en móvil, activar `maplibre_observations_mobile_enabled`.
 
-El registro debe mantener privadas las áreas y microáreas incluso cuando la revisión haya asignado una. Omitir nombres, identificadores, geometrías, enlaces y datos derivados que permitan reconocerlas. Mostrar únicamente el punto propio y los datos del hallazgo. Conservar separado el acceso al mapa general.
+**Ver setales** controla por separado el acceso a nombres y límites de áreas y microáreas. La asignación interna se mantiene. Las coordenadas y la navegación con Google Maps siguen disponibles para las observaciones autorizadas. Gestionar usuarios y revisar las capturas desde la app en Home Assistant mediante Ingress.
 
 ## Prueba de campo
 

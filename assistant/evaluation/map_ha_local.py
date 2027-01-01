@@ -118,7 +118,7 @@ def verify():
         current = read(recent)
         assert current["hasta"] == (today - timedelta(days=1)).isoformat()
         print("Reciente", current["estado"], current["hasta"])
-        user.update(can_use_prediction_map="true", can_use_observations_map="true", can_use_historical_map="true")
+        user.update(can_use_prediction_map="true", can_use_observations_map="true", can_use_known_sites_map="true", can_use_historical_map="true")
         web.write_users({"tester": user})
         destinations = ["read/map-site?place=Alinya", "read/map-records?species=Lactarius+deliciosus",
                         "read/map-conditions?days=15&place=Berga&radius=30&species=Cantharellus+lutescens&end=2026-12-30",

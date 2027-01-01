@@ -26,7 +26,7 @@ os.environ['RAINMAPPER_MAP_ASSISTANT_TOKEN'] = secrets.token_urlsafe(32)
 web.USERS_JSON_PATH, web.DEVICES_PATH = Path('/tmp/users.json'), Path('/tmp/devices.json')
 password = secrets.token_urlsafe()
 users = {name:dict(username=name,role='free',password=web.hash_password(password),
-    can_use_map_assistant='true',can_use_observations_map=access,can_use_historical_map=access,
+    can_use_map_assistant='true',can_use_observations_map=access,can_use_known_sites_map=access,can_use_historical_map=access,
     can_use_prediction_map=access) for name,access in [('full','true'),('limited','false')]}
 web.write_users(users)
 server = ThreadingHTTPServer(('0.0.0.0',8099),web.RainmapperHandler)

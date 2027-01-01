@@ -1799,11 +1799,11 @@ def observation_photo_exif_rows(media: dict[str, object]) -> list[tuple[str, str
     rows: list[tuple[str, str]] = []
     filename = str(media.get("original_filename", "") or media.get("stored_filename", "") or "")
     if filename:
-        rows.append(("Archivo original", filename))
+        rows.append((ui_label("ui.photo_original"), filename))
     if media.get("size_bytes") not in (None, ""):
-        rows.append(("Tamano guardado", f"{media.get('size_bytes')} bytes"))
+        rows.append((ui_label("ui.photo_size"), f"{media.get('size_bytes')} bytes"))
     if media.get("content_type"):
-        rows.append(("Tipo", str(media.get("content_type"))))
+        rows.append((ui_label("ui.photo_type"), str(media.get("content_type"))))
     if str(media.get("kind", "")) == "video":
         capture_metadata = media.get("capture_metadata") if isinstance(media.get("capture_metadata"), dict) else {}
         labels = {
@@ -1822,17 +1822,17 @@ def observation_photo_exif_rows(media: dict[str, object]) -> list[tuple[str, str
         return rows
     path = observation_media_file_path(str(media.get("path", "") or ""))
     if path is None or not path.exists():
-        rows.append(("EXIF", "Imagen no encontrada en disco"))
+        rows.append(("EXIF", ui_label("ui.photo_missing")))
         return rows
     try:
         from PIL import Image
         from PIL.ExifTags import GPSTAGS, TAGS
 
         with Image.open(path) as image:
-            rows.append(("Dimensiones", f"{image.width} x {image.height} px"))
+            rows.append((ui_label("ui.photo_dimensions"), f"{image.width} x {image.height} px"))
             exif = image.getexif()
             if not exif:
-                rows.append(("EXIF", "Sin metadatos EXIF"))
+                rows.append(("EXIF", ui_label("ui.photo_no_exif")))
                 return rows
             for tag, value in sorted(exif.items(), key=lambda item: str(TAGS.get(item[0], item[0]))):
                 label = str(TAGS.get(tag, tag))
@@ -1847,8 +1847,8 @@ def observation_photo_exif_rows(media: dict[str, object]) -> list[tuple[str, str
                 for tag, value in sorted(gps_ifd.items(), key=lambda item: str(GPSTAGS.get(item[0], item[0]))):
                     label = "GPS " + str(GPSTAGS.get(tag, tag))
                     rows.append((label, exif_value_text(value)))
-    except Exception as exc:
-        rows.append(("EXIF", f"No se pudo leer EXIF: {exc}"))
+    except Exception:
+        rows.append(("EXIF", ui_label("ui.photo_read_error")))
     return rows
 
 
@@ -1925,15 +1925,15 @@ def render_observation_photo_modal(
         )
     rows = observation_photo_exif_rows(media)
     if media.get("variant") == "display" and str(media.get("stored_filename", "")).startswith("obs_map_"):
-        rows = [("Copia del mapa" if key == "Archivo original" else key, value) for key, value in rows]
+        rows = [(ui_label("ui.capture_copy") if key == ui_label("ui.photo_original") else key, value) for key, value in rows]
         if media.get("exif_preserved") is False:
-            rows = [(key, "Esta copia no contiene los EXIF del original." if (key, value) == ("EXIF", "Sin metadatos EXIF")
+            rows = [(key, ui_label("ui.capture_missing_exif") if (key, value) == ("EXIF", ui_label("ui.photo_no_exif"))
                      else value) for key, value in rows]
             if (row.get("metadata") or {}).get("date_source") == "photo_exif":
-                rows.append(("Fecha de la ficha (foto)", str(row.get("observed_at", ""))))
+                rows.append((ui_label("ui.capture_date"), str(row.get("observed_at", ""))))
             location = row.get("location") or {}
             if location.get("source") == "photo_exif":
-                rows.append(("Coordenadas de la ficha (foto)", f"{location.get('lat')}, {location.get('lon')}"))
+                rows.append((ui_label("ui.capture_coords"), f"{location.get('lat')}, {location.get('lon')}"))
     exif_rows = "".join(
         f"<tr><th>{html.escape(key)}</th><td>{html.escape(value)}</td></tr>"
         for key, value in rows
@@ -5186,21 +5186,21 @@ def render_observation_pager(
         if value:
             hidden.append(f'<input type="hidden" name="{html.escape(key, quote=True)}" value="{html.escape(value, quote=True)}">')
     size_options = "".join(
-        f'<option value="{size}"{" selected" if size == page_size else ""}>{size} filas</option>'
+        f'<option value="{size}"{" selected" if size == page_size else ""}>{size} {ui_label("ui.obs_rows")}</option>'
         for size in OBSERVATION_PAGE_SIZES
     )
     return f"""
-    <div class="observation-pagination" aria-label="Paginación de observaciones">
+    <div class="observation-pagination" aria-label="{html.escape(ui_label("ui.obs_pager"))}">
       <form method="get" action="" class="observation-page-size-form">
         {''.join(hidden)}
-        <select name="page_size" aria-label="Filas por página" onchange="this.form.submit()">{size_options}</select>
+        <select name="page_size" aria-label="{html.escape(ui_label("ui.obs_per_page"))}" onchange="this.form.submit()">{size_options}</select>
       </form>
-      <span class="observation-page-range">{start}–{end} de {total}</span>
+      <span class="observation-page-range">{start}–{end} {ui_label("ui.obs_of")} {total}</span>
       <span class="observation-page-controls">
-        {control("first", 1, "Primera página", page > 1)}
-        {control("previous", page - 1, "Página anterior", page > 1)}
-        {control("next", page + 1, "Página siguiente", page < page_count)}
-        {control("last", page_count, "Última página", page < page_count)}
+        {control("first", 1, ui_label("ui.obs_first"), page > 1)}
+        {control("previous", page - 1, ui_label("ui.obs_prev"), page > 1)}
+        {control("next", page + 1, ui_label("ui.obs_next"), page < page_count)}
+        {control("last", page_count, ui_label("ui.obs_last"), page < page_count)}
       </span>
     </div>
     """
@@ -5240,11 +5240,11 @@ def render_observation_table(
         abundance = observation_catalog_label(catalogs, "observation_flush_abundance", row.get("flush_abundance"))
         validation = observation_catalog_label(catalogs, "observation_validation_statuses", row.get("validation_status"))
         if row.get("validation_status") == "draft" and (row.get("metadata") or {}).get("capture_digest"):
-            validation = "Pendiente de validar"
+            validation = ui_label("ui.pending_validation")
         calibration_use = {
-            "include": "Calibración",
-            "review": "Revisar",
-            "exclude": "Excluir",
+            "include": ui_label("ui.calibration"),
+            "review": ui_label("ui.use_review"),
+            "exclude": ui_label("ui.use_exclude"),
         }.get(str(row.get("calibration_use", "")), observation_catalog_label(catalogs, "observation_calibration_uses", row.get("calibration_use")))
         validation_tone = "ok" if row.get("validation_status") == "valid" else "warn" if row.get("validation_status") in {"draft", "doubtful"} else "danger"
         use_tone = "ok" if row.get("calibration_use") == "include" else "danger" if row.get("calibration_use") == "exclude" else "warn"
@@ -5344,12 +5344,31 @@ def render_observation_detail(
         context_inputs = observation_context_inputs(filters, selected_species_id=selected_species_id, override_obs_id=observation_id)
         delete_class = " disabled" if reference_count > 1 else ""
         delete_href = "#" if reference_count > 1 else f"#{delete_modal_id}"
-        delete_title = f' title="La imagen está asociada a {reference_count} observaciones"' if reference_count > 1 else ""
-        media_actions = f'<div class="observation-detail-media-actions"><a class="button-link" href="#{html.escape(unlink_modal_id, quote=True)}">Desasociar</a><a class="button-link danger{delete_class}" href="{html.escape(delete_href, quote=True)}"{delete_title}>Desasociar y borrar</a></div>'
-        media_modals = f"""
-        <div id="{html.escape(unlink_modal_id, quote=True)}" class="modal-layer"><a class="modal-backdrop" href="#"></a><div class="modal-card observation-media-confirm"><h2>Desasociar imagen</h2><p>Vas a quitar <strong>{html.escape(media_name)}</strong> de la observación <strong>{html.escape(observation_id)}</strong>.</p><p>El fichero se conservará. Esta operación no se puede deshacer automáticamente.</p><div class="profile-action-bar"><a class="button-link" href="#">Cancelar</a><form method="post"><input type="hidden" name="profile_action" value="unlink_observation_media">{context_inputs}<input type="hidden" name="observation_id" value="{html.escape(observation_id, quote=True)}"><input type="hidden" name="media_path" value="{html.escape(media_path, quote=True)}"><button class="danger">Confirmar desasociación</button></form></div></div></div>
-        {f'<div id="{html.escape(delete_modal_id, quote=True)}" class="modal-layer"><a class="modal-backdrop" href="#"></a><div class="modal-card observation-media-confirm"><h2>Desasociar y borrar imagen</h2><p>Vas a quitar <strong>{html.escape(media_name)}</strong> de la observación <strong>{html.escape(observation_id)}</strong> y borrar definitivamente el fichero de la carpeta media.</p><p><strong>Esta operación no se puede deshacer.</strong></p><div class="profile-action-bar"><a class="button-link" href="#">Cancelar</a><form method="post"><input type="hidden" name="profile_action" value="delete_observation_media">{context_inputs}<input type="hidden" name="observation_id" value="{html.escape(observation_id, quote=True)}"><input type="hidden" name="media_path" value="{html.escape(media_path, quote=True)}"><button class="danger">Confirmar y borrar fichero</button></form></div></div></div>' if reference_count == 1 else ''}
-        """
+        shared = ui_label("ui.obs_shared").replace("{count}", str(reference_count))
+        delete_title = f' title="{html.escape(shared, quote=True)}"' if reference_count > 1 else ""
+        unlink = html.escape(ui_label("ui.obs_unlink"))
+        delete = html.escape(ui_label("ui.obs_delete"))
+        media_actions = (
+            f'<div class="observation-detail-media-actions"><a class="button-link" href="#{html.escape(unlink_modal_id, quote=True)}">{unlink}</a>'
+            f'<a class="button-link danger{delete_class}" href="{html.escape(delete_href, quote=True)}"{delete_title}>{delete}</a></div>'
+        )
+
+        def confirm_media(modal_id, action, title, warning):
+            return f"""
+            <div id="{html.escape(modal_id, quote=True)}" class="modal-layer">
+              <a class="modal-backdrop" href="#"></a><div class="modal-card observation-media-confirm">
+              <h2>{title}</h2><p><strong>{html.escape(media_name)}</strong> · {html.escape(observation_id)}</p>
+              <p>{html.escape(ui_label(warning))}</p>
+              <div class="profile-action-bar"><a class="button-link" href="#">{html.escape(ui_label("ui.cancel"))}</a>
+              <form method="post"><input type="hidden" name="profile_action" value="{action}">{context_inputs}
+                <input type="hidden" name="observation_id" value="{html.escape(observation_id, quote=True)}">
+                <input type="hidden" name="media_path" value="{html.escape(media_path, quote=True)}">
+                <button class="danger">{title}</button>
+              </form></div></div></div>"""
+
+        media_modals = confirm_media(unlink_modal_id, "unlink_observation_media", unlink, "ui.obs_keep_file")
+        if reference_count == 1:
+            media_modals += confirm_media(delete_modal_id, "delete_observation_media", delete, "ui.obs_delete_file")
     species_text = species_labels.get(species_id, species_id)
     flush_text = observation_catalog_label(catalogs, "observation_flush_abundance", row.get("flush_abundance"))
     summary_html = f"""
@@ -5359,8 +5378,8 @@ def render_observation_detail(
         <div><strong>{html.escape(species_text)}</strong></div>
         <div><span>ID:</span> <strong>{html.escape(str(row.get("observation_id", "-")))}</strong></div>
         <div class="observation-detail-coordinate">{coords}</div>
-        <div><span>Altitud:</span> <strong>{html.escape(altitude_text)}</strong></div>
-        <div><span>Florada:</span> <strong>{html.escape(flush_text)}</strong></div>
+        <div><span>{html.escape(ui_label("altitude.meters"))}:</span> <strong>{html.escape(altitude_text)}</strong></div>
+        <div><span>{html.escape(ui_label("ui.flush_short"))}:</span> <strong>{html.escape(flush_text)}</strong></div>
       </div>
     </div>
     """
@@ -5371,8 +5390,8 @@ def render_observation_detail(
     {value_row(ui_label("location.precision_m"), str((row.get("location") or {}).get("precision_m") or 0) + " m")}
     <p class="meta">{mushroom_gbif_ui.precision_help(row, ui_label)}</p>
     {mushroom_gbif_ui.provenance(row, ui_label)}
-    {value_row("Setal", known_site_name(row.get("micro_area_id")))}
-    {mushroom_observation_gis_ui.summary(row, catalogs, observation_catalog_names)}
+    {value_row(ui_label("ui.obs_site"), known_site_name(row.get("micro_area_id")))}
+    {mushroom_observation_gis_ui.summary(row, catalogs, observation_catalog_names, ui_label)}
     {value_row(compact_observation_detail_label("site_context.observed_host_ids"), observed_host_names(catalogs, site_context))}
     {value_row(compact_observation_detail_label("site_context.observed_forest_type_ids"), observation_catalog_names(catalogs, "forest_types", site_context.get("observed_forest_type_ids") if isinstance(site_context, dict) else []))}
     {value_row(compact_observation_detail_label("site_context.observed_soil_tendency_ids"), observation_catalog_names(catalogs, "soil_types", site_context.get("observed_soil_tendency_ids") if isinstance(site_context, dict) else []))}
@@ -5484,7 +5503,7 @@ def render_observation_form_modal(
               <div class="admin-field location-input"><label>{html.escape(ui_label("location.input"))}</label><input name="location_input" value="{html.escape(location_input, quote=True)}" placeholder="41.38740, 2.16860 or Google Maps URL"></div>
               <div class="admin-field location-lat"><label>{html.escape(ui_label("location.lat"))}</label><input name="location_lat" type="number" step="any" value="{html.escape(lat_value, quote=True)}"></div>
               <div class="admin-field location-lon"><label>{html.escape(ui_label("location.lon"))}</label><input name="location_lon" type="number" step="any" value="{html.escape(lon_value, quote=True)}"></div>
-              <button class="observation-copy-coordinates" type="button" data-copy-observation-coordinates title="Copiar coordenadas" aria-label="Copiar coordenadas">⧉</button>
+              <button class="observation-copy-coordinates" type="button" data-copy-observation-coordinates title="{html.escape(ui_label("ui.obs_copy_coords"))}" aria-label="{html.escape(ui_label("ui.obs_copy_coords"))}">⧉</button>
               <div class="admin-field location-micro-area"><label>{html.escape(ui_label("ui.micro_area"))}</label><select name="micro_area_id">{known_site_select_options(row.get("micro_area_id"))}</select></div>
               <a class="observation-manage-sites-link" target="_blank" rel="noopener" onclick="const f=this.closest('form'),u=new window.URL(this.href); for(const [q,n] of [['observation_lat','location_lat'],['observation_lon','location_lon']]) u.searchParams.set(q,f.elements[n]?.value||''); const m=f.elements['micro_area_id']?.value; if(m){{u.searchParams.set('kind','micro_area');u.searchParams.set('id',m);}}else{{u.searchParams.delete('kind');u.searchParams.delete('id');}} this.href=u.href;" href="{html.escape(known_sites_url, quote=True)}">{html.escape(ui_label("ui.manage_known_sites"))} ↗</a>
               <div class="admin-field compact location-altitude"><label>{html.escape(ui_label("altitude.meters"))}</label><div class="observation-altitude-input"><input name="altitude_m" type="number" step="1" value="{html.escape(altitude_value, quote=True)}"><span>m</span></div></div>
@@ -5513,7 +5532,7 @@ def render_observation_form_modal(
           </section>
           </div>
           <section class="observation-evidence-panel">
-            <h3><span class="observation-section-icon">⌘</span>Evidencia de campo<span class="evidence-clipboard-actions"><button type="button" class="secondary compact" data-copy-field-evidence>{html.escape(ui_label("ui.copy_field_evidence"))}</button><button type="button" class="secondary compact" data-paste-field-evidence hidden>{html.escape(ui_label("ui.paste_field_evidence"))}</button></span></h3>
+            <h3><span class="observation-section-icon">⌘</span>{html.escape(ui_label("ui.obs_evidence"))}<span class="evidence-clipboard-actions"><button type="button" class="secondary compact" data-copy-field-evidence>{html.escape(ui_label("ui.copy_field_evidence"))}</button><button type="button" class="secondary compact" data-paste-field-evidence hidden>{html.escape(ui_label("ui.paste_field_evidence"))}</button></span></h3>
         <div class="profile-grid full observation-hosts-grid">
           <div class="admin-field wide">
             <label>{html.escape(ui_label("site_context.observed_host_ids"))}</label>
@@ -5549,7 +5568,7 @@ def render_observation_form_modal(
           <div class="profile-action-bar">
           <button class="primary profile-primary-action">{html.escape(ui_label("ui.save_observation"))}</button>
           {map_action}
-          {mushroom_observation_gis_ui.controls(row)}
+          {mushroom_observation_gis_ui.controls(row, ui_label)}
           <button class="secondary planned-action import-csv-action" type="button" disabled>{html.escape(ui_label("ui.import_csv"))}</button>
           </div>
         </div>
@@ -5689,7 +5708,7 @@ def render_observation_exif_import_form(
             </section>
           </div>
           <section class="observation-evidence-panel">
-            <h3><span class="observation-section-icon">⌘</span>Evidencia de campo<span class="evidence-clipboard-actions"><button type="button" class="secondary compact" data-copy-field-evidence>{html.escape(ui_label("ui.copy_field_evidence"))}</button><button type="button" class="secondary compact" data-paste-field-evidence hidden>{html.escape(ui_label("ui.paste_field_evidence"))}</button></span></h3>
+            <h3><span class="observation-section-icon">⌘</span>{html.escape(ui_label("ui.obs_evidence"))}<span class="evidence-clipboard-actions"><button type="button" class="secondary compact" data-copy-field-evidence>{html.escape(ui_label("ui.copy_field_evidence"))}</button><button type="button" class="secondary compact" data-paste-field-evidence hidden>{html.escape(ui_label("ui.paste_field_evidence"))}</button></span></h3>
             <div class="profile-grid full observation-hosts-grid">
               <div class="admin-field wide">
                 <label>{html.escape(ui_label("site_context.observed_host_ids"))}</label>
@@ -6460,11 +6479,11 @@ def render_observations_section(
         <input type="hidden" name="sort" value="{html.escape(sort_key, quote=True)}">
         <input type="hidden" name="dir" value="{html.escape(sort_dir, quote=True)}">
         <input type="hidden" name="page_size" value="{page_size}">
-        {render_observation_date_filter("Desde", "date_from", date_from)}
-        {render_observation_date_filter("Hasta", "date_to", date_to)}
+        {render_observation_date_filter(ui_label("ui.obs_from"), "date_from", date_from)}
+        {render_observation_date_filter(ui_label("ui.obs_to"), "date_to", date_to)}
         <div class="admin-field"><label>{html.escape(ui_label("species_id"))}</label><select name="obs_species" onchange="this.form.submit()">{species_filter_options}</select></div>
-        <div class="admin-field"><label>Florada</label><select name="result" onchange="this.form.submit()">{catalog_select_options(catalogs, "observation_flush_abundance", result_filter, ui_label("ui.all"))}</select></div>
-        <div class="admin-field"><label>Estado</label><select name="validation" onchange="this.form.submit()">{catalog_select_options(catalogs, "observation_validation_statuses", validation_filter, ui_label("ui.all"))}</select></div>
+        <div class="admin-field"><label>{html.escape(ui_label("ui.flush_short"))}</label><select name="result" onchange="this.form.submit()">{catalog_select_options(catalogs, "observation_flush_abundance", result_filter, ui_label("ui.all"))}</select></div>
+        <div class="admin-field"><label>{html.escape(ui_label("ui.status"))}</label><select name="validation" onchange="this.form.submit()">{catalog_select_options(catalogs, "observation_validation_statuses", validation_filter, ui_label("ui.all"))}</select></div>
         <div class="admin-field"><label>{html.escape(ui_label("ui.search"))}</label><input name="obs_q" type="search" value="{html.escape(observation_search, quote=True)}" data-observation-search autocomplete="off"></div>
       </form>
       <div class="observations-layout">
@@ -6497,7 +6516,7 @@ def render_observations_section(
       {render_observation_editor_placeholders(page_rows, selected_species_id, filters)}
       {render_observation_map_modals(page_rows, selected_species_id, search, filters)}
       {render_observation_photo_modals(page_rows)}
-      {mushroom_observation_gis_ui.script()}
+      {mushroom_observation_gis_ui.script(PARAMETER_LABELS, ui_label)}
     </section>
     """
 

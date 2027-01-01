@@ -165,6 +165,10 @@ def authorize(handler, user, action=""):
         raise Failure(403)
     if action and current.get(reads.observations.PERMISSION) is not True:
         raise Failure(403)
+    if (action in ("forecast", "conditions", "site", "findings")
+            or (action == "records" and user.get(reads.sites.PERMISSION) is True)):
+        if current.get(reads.sites.PERMISSION) is not True:
+            raise Failure(403)
     if action == "conditions" and current.get(reads.history.PERMISSION) is not True:
         raise Failure(403)
     if action == "forecast" and not reads.contract.can_access(current):
@@ -314,11 +318,11 @@ def serve(handler, action):
         if user.get(PERMISSION) is not True:
             raise Failure(403)
         if action == "findings":
-            authorize(handler, user, "records")
+            authorize(handler, user, "findings")
             if not channel.online():
                 raise Failure()
             code, result = reads.findings(handler.read_request_body(), user)
-            authorize(handler, user, "records")
+            authorize(handler, user, "findings")
             return send(handler, code, result)
         if action == "warmup":
             online = channel.online()
