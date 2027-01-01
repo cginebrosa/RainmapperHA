@@ -64,6 +64,8 @@ def _coordinates(row):
 def _uncertainty(row):
     location = row.get('location') or {}
     value = location.get('precision_m')
+    if value is None and (row.get('metadata') or {}).get('capture_digest'):
+        return {'meters': None, 'origin': 'unknown'}
     if value is None:
         return {'meters': 0, 'origin': 'legacy_default_zero'}
     if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
@@ -209,6 +211,8 @@ def snapshot():
                       'abundance': _string(row.get('flush_abundance'), 128),
                       **fields, 'gis': gis,
                       'observer': _string((row.get('observer') or {}).get('name'))}
+            if row.get('validation_status') == 'draft' and (row.get('metadata') or {}).get('capture_digest'):
+                record['pending_validation'] = True
             record['photo_path'] = next((m.get('path') for m in (row.get('media') or [])
                 if isinstance(m, dict) and m.get('kind') == 'photo' and _photo_path(m.get('path'))), None)
             records[oid] = record
@@ -264,6 +268,7 @@ def response(action, params):
             moon = None  # A missing/invalid date must not hide the other fields.
         return {'revision': data['revision'], 'observation': {
             **{k: row[k] for k in ('id', 'date', 'area', 'microarea', 'observer', 'coordinates', 'uncertainty')},
+            **({'pending_validation': True} if row.get('pending_validation') else {}),
             'species_id': row['species_id'],
             'altitude_m': row['altitude_m'],
             'species': data['names'].get(row['species_id'], row['species_id']),

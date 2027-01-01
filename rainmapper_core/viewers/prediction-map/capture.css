@@ -1,0 +1,58 @@
+.field-sheet, #capture-launch, #field-picker, .field-offline {
+  --ink:#143532; --accent:#00685b; --line:#cbdcd7;
+  font: 16px/1.35 system-ui,sans-serif;
+  color:var(--ink);
+  color-scheme:light;
+}
+.field-sheet, .field-sheet *, #field-picker * { box-sizing:border-box }
+.field-sheet [hidden], #field-picker[hidden], #capture-launch[hidden], .auth-open #capture-launch {display:none!important}
+.field-sheet button, .field-offline button, #field-picker button, #capture-launch {
+  background:white; border:1px solid var(--line); border-radius:12px; color:var(--ink);
+  cursor:pointer; padding:8px 10px; min-height:44px; font:600 14px/1.2 system-ui,sans-serif;
+  touch-action:manipulation;
+}
+#capture-launch {
+  position:absolute; top:12px; left:12px; z-index:4; box-shadow:0 2px 9px #0e2e3244;
+  border:1px solid #fff9; padding:8px 15px; border-radius:25px;
+}
+.field-sheet {padding:0 18px 18px; width:min(440px,100%); max-width:100vw; background:#f7faf8;
+  border:0; border-radius:22px; box-shadow:0 14px 60px #062e3144; overscroll-behavior:contain;
+  max-height:94vh; max-height:96dvh; margin:auto}
+.field-sheet::backdrop {background:#072f3466}
+.field-sheet .field-head {display:flex; align-items:center; gap:8px; margin:0 -18px 8px; padding:10px 12px 10px 18px; color:#fff; background:#123e40}
+.field-head div {flex:1; min-width:0}
+.field-head strong {font-size:18px}
+.field-head #field-close {font-size:26px; background:transparent; color:white; border:0; width:44px}
+.field-sheet #field-user {color:#b4e3d6; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.field-sheet label {display:block; font-size:14px; font-weight:700; margin:12px 0 6px}
+.field-sheet input {font:inherit; min-width:0; padding:10px; width:100%; min-height:44px; border:1px solid #aec5bf; border-radius:11px; background:white; color:var(--ink)}
+.field-sheet small {display:block; font-size:13px; color:#45645e; margin-top:6px}
+.field-sheet small:empty, #field-options:empty {display:none}
+.field-sheet #field-error, .field-sheet #field-notice, .field-sheet #field-offline {color:#874218; font-weight:600}
+#field-options {overflow:auto; max-height:132px; margin-top:4px; font-size:14px; color:#40605c}
+#field-options button, #field-rows button {display:block; width:100%; text-align:left; color:var(--accent); margin:0; border:none; border-bottom:1px solid var(--line); border-radius:0}
+#field-levels {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px}
+#field-levels button {padding:5px 3px}
+#field-levels [data-level=absent] {grid-column:1 / -1}
+.field-line {display:flex; align-items:center; gap:6px; margin-top:10px}
+.field-line button {flex:1; padding-inline:5px}
+.field-line label {margin:0 auto 0 0}
+#field-day {width:168px}
+#field-photo-day {min-height:36px; width:100%; margin-top:4px}
+#field-preview {object-fit:cover; width:48px; height:48px; border-radius:9px}
+.field-sheet button[aria-pressed=true], #capture-launch, .field-sheet .field-primary, #field-picker button:last-child {
+  background:var(--accent); color:#fff;
+}
+.field-sheet button[aria-pressed=true] {border-color:var(--accent); box-shadow:inset 0 0 0 2px #fff6}
+.field-sheet button:disabled {opacity:.55}
+.field-sheet .field-primary, #field-finish, #field-back {width:100%; margin-top:12px; min-height:48px; font-size:16px}
+#field-result {display:block; margin:18px 0; font-size:17px}
+#field-picker {position:absolute; inset:0; z-index:12; pointer-events:none; display:flex; align-items:end; justify-content:center; gap:10px; padding-bottom:85px}
+#field-picker button {pointer-events:auto; box-shadow:0 3px 14px #071b2499}
+#field-picker::before {content:'＋'; font:700 40px/1 system-ui; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); color:white; text-shadow:0 1px 3px black; background:#103d4099; border-radius:50%}
+.field-offline {padding:20px; background:#edf6f1}
+.field-offline #capture-launch {position:static; margin:12px}
+@media (max-width:560px) {
+  .field-sheet {margin:auto auto 0; border-radius:22px 22px 0 0; padding-bottom:max(16px,env(safe-area-inset-bottom))}
+  .field-sheet #field-pending {font-size:12px}
+}

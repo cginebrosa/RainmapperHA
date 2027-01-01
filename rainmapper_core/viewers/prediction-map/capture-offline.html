@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rainmapper · Registro en campo</title>
+<link rel="stylesheet" href="capture.css" id="capture-style">
+</head><body class="field-offline">
+<main><h1>Rainmapper</h1><p id="offline-state">Mapa sin conexión</p>
+<button onclick="location.reload()">Volver al mapa</button></main>
+<script type="module">
+import {createCapture, account} from './capture.js';
+const auth = account();
+if (auth.sessionToken && auth.canRecordObservations) createCapture(auth, null, '/api/mushrooms/prediction-map').open();
+else document.querySelector('#offline-state').textContent = 'Abre el mapa con conexión e inicia sesión para preparar la ficha.';
+</script></body></html>

@@ -5229,6 +5229,8 @@ def render_observation_table(
         species_id = str(row.get("species_id", ""))
         abundance = observation_catalog_label(catalogs, "observation_flush_abundance", row.get("flush_abundance"))
         validation = observation_catalog_label(catalogs, "observation_validation_statuses", row.get("validation_status"))
+        if row.get("validation_status") == "draft" and (row.get("metadata") or {}).get("capture_digest"):
+            validation = "Pendiente de validar"
         calibration_use = {
             "include": "Calibración",
             "review": "Revisar",

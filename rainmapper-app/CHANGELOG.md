@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.350
+
+- Grant **Registrar observaciones propias** and, optionally, **Adjuntar fotos a observaciones propias** in Users. Both start off, including for administrators.
+- Add a field observation from the signed-in MapLibre map. Pick a species and abundance, then use phone GPS, JPEG location or a point on the map. Keep the date and point with **Añadir otra aquí**.
+- Open the map online before going offline. Save drafts without a location and retry queued submissions from the same browser and account. Keep browser data until Rainmapper confirms receipt.
+- Mark incoming observations as pending validation. Keep them out of calibration until reviewed.
+
 ## 0.2.349
 
 - Ask for a missing search radius or starting town and keep the original question for the reply. Accept a number in kilometres and let users start over with **Nueva consulta**.

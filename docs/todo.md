@@ -1,19 +1,23 @@
-# TODO — revisión 31/12/2026
+# TODO — revisión 01/01/2027
 
 Arranque: [codex-start-here](codex-start-here.md) y [active-context](active-context.md).
 Las prioridades ordenan posibles próximos encargos; **no autorizan ejecutarlos**.
 Los datos y medidas antiguos son evidencia fechada, que se revalida al retomar.
 [Contexto y TODO anteriores](reports/session-context-before-close-2026-11-07.md).
 
-## Asistente del mapa
+## Registro en el mapa
+
+- [x] Publicar la primera ficha de [HA 0.2.350](reports/release-ha-0.2.350-2027-01-01.md).
+- [ ] Instalar desde HA y comprobar los permisos con las cuentas de campo.
+- [ ] Cronometrar la [captura rápida](map-assistant/captura-rapida.md) y probar fotos y modo avión en iOS.
+
+## Asistente del mapa · en pausa
 
 - [x] Validar localmente y publicar [HA 0.2.347](reports/release-ha-0.2.347-2026-12-31.md).
 - [x] Instalar 0.2.347, vincular el Mac y comprobar Qwen, micrófono y ubicación en Safari.
 - [x] Validar localmente y publicar [HA 0.2.348](reports/release-ha-0.2.348-2026-12-31.md).
-- [ ] Instalar 0.2.348, [reiniciar el enlace](map-assistant/conexion-ha.md) y probar desde el iPhone
-  consultas sin especie, confirmaciones, permisos, manos libres y desconexión real.
+- [x] Publicar [HA 0.2.349](reports/release-ha-0.2.349-2027-01-01.md).
 - [ ] Diagnosticar el permiso de ubicación desde el icono de la pantalla de inicio en iOS.
-- [ ] Tras validar el asistente, abordar la [captura rápida sin cobertura](map-assistant/captura-rapida.md).
 
 ## P1 · Caché de modelos de selección histórica
 

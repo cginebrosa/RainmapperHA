@@ -1,12 +1,14 @@
-# Contexto activo — actualización del 31/12/2026
+# Contexto activo — actualización del 01/01/2027
 
 Leer con [codex-start-here.md](codex-start-here.md) y [todo.md](todo.md).
 
-**[HA 0.2.348](reports/release-ha-0.2.348-2026-12-31.md)** permite a Qwen interpretar
-consultas sin especie concreta y proponer nombres del catálogo para confirmar.
-Validación local aceptada e imagen verificada en GHCR. Queda instalar en la Pi,
-[reiniciar el enlace del Mac](map-assistant/conexion-ha.md) y probar en el iPhone.
-La [captura rápida](map-assistant/captura-rapida.md) queda para la siguiente etapa.
+**[HA 0.2.350](reports/release-ha-0.2.350-2027-01-01.md)** publicada y verificada
+en GHCR tras las pruebas locales. Carlos instalará desde HA. Habilitar por usuario
+el registro y, cuando proceda, la foto. Probar la captura desde el móvil y
+la reapertura sin conexión. El worker sigue fuera del alcance de este cambio.
+
+El asistente se deja en pausa por decisión de Carlos tras las pruebas de
+[0.2.349](reports/release-ha-0.2.349-2027-01-01.md). La ficha es independiente de Qwen.
 
 ## Última instalación documentada
 

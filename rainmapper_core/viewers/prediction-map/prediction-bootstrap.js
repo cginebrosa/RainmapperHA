@@ -7,6 +7,7 @@
   const assetBase = new URL(".", document.currentScript.src);
   const text = (key) => config.labels[key]?.[currentLanguage] || config.labels[key]?.en || key;
   let session = "";
+  let capture = null;
   let button = null;
   let mode = null;
   let modeLoading = null;
@@ -121,6 +122,7 @@
   };
 
   function reset() {
+    capture?.destroy(); capture = null;
     mapAssistant?.destroy(); mapAssistant = null;
     mapMeasurement?.destroy(); mapMeasurement = null;
     observationsRevision++;
@@ -351,7 +353,7 @@
 
   async function refresh() {
     const next = !document.body.classList.contains("auth-open") && authState?.sessionToken
-      ? `${authState.sessionToken}:${authState.canUsePredictionMap === true}:${authState.canUseHistoricalMap === true}:${authState.canUseObservationsMap === true}:${authState.canUseMapAssistant === true}` : "";
+      ? `${authState.sessionToken}:${authState.canUsePredictionMap === true}:${authState.canUseHistoricalMap === true}:${authState.canUseObservationsMap === true}:${authState.canUseMapAssistant === true}:${authState.canRecordObservations === true}:${authState.canAttachObservationPhotos === true}` : "";
     if (next === session) {
       if (button) button.title = button.ariaLabel = text("mode");
       mode?.refreshLanguage();
@@ -366,6 +368,11 @@
     session = next;
     reset();
     if (!next) return;
+    if (AUTH_REQUIRED && authState.canRecordObservations === true) {
+      import(new URL("capture.js", assetBase)).then(({createCapture}) => {
+        if (session === next) capture = createCapture({...authState}, map, config.apiBase, () => observations?.refreshRecords());
+      }).catch(() => console.warn("Capture unavailable"));
+    }
     try {
       // A basic map tool: no prediction, history or observations permission.
       let measurementStyle = document.getElementById('measurement-mode-style');

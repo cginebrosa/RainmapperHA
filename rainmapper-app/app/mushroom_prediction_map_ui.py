@@ -356,8 +356,11 @@ def serve_viewer(handler, requested_path: str, *, assets: Path, config_js: str, 
     if relative in assistant_assets and not (assistant_demo_enabled() or assistant.token()):
         handler.send_bytes(404, b"Not found", "text/plain; charset=utf-8")
         return
-    if relative in assistant_assets or relative in {"prediction-bootstrap.js", "prediction-mode.js", "prediction-mode.css", "prediction-weather.js", "historical-mode.js", "historical-mode.css", "observations-mode.js", "observations-mode.css", "known-sites-mode.js", "known-sites-mode.css", "measurement-mode.js", "measurement-mode.css", "measurement-terrain.js"}:
-        content_type = "text/css" if relative.endswith(".css") else "application/javascript"
+    capture_assets = {"capture.js", "capture.css", "capture-photo.js", "capture-queue.js",
+                      "capture-worker.js", "capture-offline.html"}
+    if relative in capture_assets or relative in assistant_assets or relative in {"prediction-bootstrap.js", "prediction-mode.js", "prediction-mode.css", "prediction-weather.js", "historical-mode.js", "historical-mode.css", "observations-mode.js", "observations-mode.css", "known-sites-mode.js", "known-sites-mode.css", "measurement-mode.js", "measurement-mode.css", "measurement-terrain.js"}:
+        content_type = {".css": "text/css", ".html": "text/html; charset=utf-8"}.get(
+            "." + relative.rsplit(".", 1)[-1], "application/javascript")
         try:
             source = (extension_assets / relative).read_bytes()
         except OSError:

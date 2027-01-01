@@ -809,6 +809,8 @@ async function validateStoredSession() {
         canUseHistoricalMap: payload.user.can_use_historical_map === true,
         canUseObservationsMap: payload.user.can_use_observations_map === true,
         canUseMapAssistant: payload.user.can_use_map_assistant === true,
+        canRecordObservations: payload.user.can_record_observations === true,
+        canAttachObservationPhotos: payload.user.can_attach_observation_photos === true,
       });
     }
   } else {
@@ -879,6 +881,8 @@ function saveAuthenticatedPayload(payload) {
     canUseHistoricalMap: payload.can_use_historical_map === true,
     canUseObservationsMap: payload.can_use_observations_map === true,
     canUseMapAssistant: payload.can_use_map_assistant === true,
+    canRecordObservations: payload.can_record_observations === true,
+    canAttachObservationPhotos: payload.can_attach_observation_photos === true,
   });
 }
 

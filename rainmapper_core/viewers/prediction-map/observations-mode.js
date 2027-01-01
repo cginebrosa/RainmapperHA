@@ -196,6 +196,11 @@ export function createObservationsMode(bridge) {
         throw Error('observations_changed');
       body.replaceChildren();
       const title=document.createElement('h3');title.textContent=data.observation.species;body.append(title);
+      if (data.observation.pending_validation) {
+        const pending = document.createElement('strong');
+        pending.textContent = {ca:'Pendent de validar',en:'Pending validation'}[bridge.language()] || 'Pendiente de validar';
+        body.append(pending);
+      }
       const fields=document.createElement('dl'),moon=moonBadge(data.observation.moon);
       if(moon)fields.classList.add('om-fields-with-moon');
       const contextValues=key=>data.observation[key].map((value,index)=>
@@ -285,5 +290,14 @@ export function createObservationsMode(bridge) {
     detail(row,snapshot,true);
     return ()=>{if(currentDetail===row)closeDetail();};
   }
-  return {refreshLanguage,showRecord,destroy(){destroyed=true;deactivate();map.off('click',collapse);map.off('movestart',moving);map.off('moveend',render);map.off('resize',render);document.removeEventListener('keydown',escape);button.remove();panel.remove();layer.remove();}};
+  async function refreshRecords() {
+    if (!enabled) return;
+    const previous = outcome;
+    await activate();
+    if (enabled && abundanceFlags) {
+      setOutcome(previous); options();
+      await choose();
+    }
+  }
+  return {refreshLanguage,refreshRecords,showRecord,destroy(){destroyed=true;deactivate();map.off('click',collapse);map.off('movestart',moving);map.off('moveend',render);map.off('resize',render);document.removeEventListener('keydown',escape);button.remove();panel.remove();layer.remove();}};
 }

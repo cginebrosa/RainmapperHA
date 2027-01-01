@@ -1,6 +1,8 @@
-# Siguiente funcionalidad · Registrar un hallazgo en el monte
+# Registrar un hallazgo en el monte
 
-**Propuesta para después del asistente.** Debe funcionar desde el mapa aunque el Mac esté apagado, sin abrir el chat y sin conocimientos de GIS. Objetivo de 10 segundos para una observación habitual con GPS disponible. La prueba de aceptación requiere que los dos compañeros consigan guardarla sin ayuda en menos de un minuto cada uno.
+La [primera versión y sus límites](../reports/release-ha-0.2.350-2027-01-01.md) están documentados por separado. Lo que sigue describe el objetivo de campo.
+
+**Propuesta.** Debe funcionar desde el mapa aunque el Mac esté apagado, sin abrir el chat y sin conocimientos de GIS. Objetivo de 10 segundos para una observación habitual con GPS disponible. La prueba de aceptación requiere que los dos compañeros consigan guardarla sin ayuda en menos de un minuto cada uno.
 
 ## Una pantalla, un botón para guardar
 

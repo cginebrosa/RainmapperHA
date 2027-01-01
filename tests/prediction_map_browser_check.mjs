@@ -16,6 +16,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const chromePath = process.env.RAINMAPPER_TEST_CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const [library, libraryCSS] = process.argv.slice(2);
 const preview = process.argv.includes("--preview");
+const capture = process.argv.includes("--capture");
+const captures = [];
+let loseReply = true, disconnected = false;
 const assistant = process.argv.includes("--assistant");
 const whisper = process.argv.includes("--whisper");
 const qwen = process.argv.includes("--qwen");
@@ -178,12 +181,28 @@ const station = { type: "Feature", geometry: { type: "Point", coordinates: [1.9,
     rain_mm: 20, Total: 20, Rain: 20, Name_Original: "TEST STATION", temp_max_c: 20, temp_min_c: 10 } };
 const server = createServer(async (req, res) => {
   try {
+    if (disconnected) return req.socket.destroy();
     if ((preview || assistant) && req.headers.host !== `127.0.0.1:${server.address().port}`) {
       res.writeHead(403); res.end(); return;
     }
     const url = new URL(req.url, "http://localhost");
     const name = url.pathname.split("/").at(-1);
     const send = (data, type = "application/json", status = 200) => { res.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store" }); res.end(typeof data === "string" || Buffer.isBuffer(data) ? data : JSON.stringify(data)); };
+    if (capture && /^capture(-worker|-photo|-queue|-offline)?\.(js|css|html)$/.test(name)) {
+      return send(await fs.readFile(path.join(extension,name)),name.endsWith('.html')?'text/html':name.endsWith('.css')?'text/css':'application/javascript');
+    }
+    if (capture && url.pathname.includes('/capture/')) {
+      assert.equal(req.headers.authorization,'Bearer isolated-test-token');
+      if (name === 'catalog') return send({photos:true,species:[['ld','Lactarius deliciosus','Rovelló','Níscalo']],
+        levels:['Excepcional','Muy abundante','Abundante','Normal','Escasa','Muy escasa','Ausencia'].map((v,i)=>[String(i),v])});
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const raw = Buffer.concat(chunks);
+      const data = JSON.parse(raw.subarray(0, raw.indexOf(10)).toString());
+      captures.push({data,raw});
+      if (loseReply) { loseReply=false; return send({},'application/json',503); }
+      return send({id:data.id,observation:'obs_map_test',photo:data.photo});
+    }
     const queryPath = url.pathname.match(/\/queries\/(browser_async_\d+)(\/cancel)?$/);
     if (qwen && url.pathname === '/assistant-preview/warmup') {
       if (req.method !== 'POST' || req.headers.origin !== origin || !assistantAllowed ||
@@ -271,7 +290,7 @@ const server = createServer(async (req, res) => {
         }
         return send({ ok: true, settings: deviceSettings });
       }
-      return send({ ok: true, user: { username: preview ? "preview" : "test", role, can_use_map_assistant:assistantAllowed, can_use_heatmap: true, can_use_layer_metrics: true, can_use_estimated_field: true, can_use_prediction_map: predictionAllowed, can_use_historical_map:historyAllowed, can_use_observations_map:observationsAllowed } });
+      return send({ ok: true, user: { username: preview ? "preview" : "test", role, can_record_observations:capture, can_attach_observation_photos:capture, can_use_map_assistant:assistantAllowed, can_use_heatmap: true, can_use_layer_metrics: true, can_use_estimated_field: true, can_use_prediction_map: predictionAllowed, can_use_historical_map:historyAllowed, can_use_observations_map:observationsAllowed } });
     }
     if (name === "capabilities") return send({ can_use_map_assistant:assistantAllowed, can_use_prediction_map: predictionAllowed, can_use_historical_map:historyAllowed, can_use_observations_map:observationsAllowed, admin_only: false, data_mode:preview ? "simulation" : "prediction", executors:{local:true,worker:!preview} }, "application/json", (assistantAllowed || predictionAllowed || historyAllowed || observationsAllowed) ? 200 : 403);
     if (assistant && !preview && url.pathname.includes('/read/map-')) {
@@ -547,7 +566,12 @@ try {
   ws.addEventListener("message", event => { const message = JSON.parse(event.data); if (message.id) { const task = waiting.get(message.id); waiting.delete(message.id); message.error ? task.reject(message.error) : task.resolve(message.result); } else if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails); });
   await send("Page.enable"); await send("Runtime.enable"); await send("Network.enable");
   await send("Network.setBlockedURLs", { urls: ["https://*"] });
-  if (assistant) {
+  if (capture) {
+    const {checkCapture} = await import('./map_capture_browser.mjs');
+    await checkCapture({send,evaluate,until,origin,captures,profile,disconnect:value=>{disconnected=value;}});
+    assert.deepEqual(errors,[]);
+    console.log(JSON.stringify({ok:true,capture:true,profile}));
+  } else if (assistant) {
     const {checkAssistant} = await import('./map_assistant_browser.mjs');
     await checkAssistant({send, evaluate, until, clickAt, pause, profile, assistantURL, origin, whisper, qwen, fieldKey,
       waitWarm:async () => {
