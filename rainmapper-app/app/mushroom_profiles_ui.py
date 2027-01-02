@@ -2088,6 +2088,7 @@ def render_observation_map_modal(
         </div>
         <div class="observation-site-map-shell">
           <div class="observation-site-map" data-observation-site-map="{html.escape(modal_id, quote=True)}"></div>
+          <span class="observation-map-loading" role="status">{html.escape(ui_label('ui.observation_map_loading'))}</span>
           {observation_map_controls_html(gis=True)}
           {observation_map_search_html(modal_id)}
           <aside class="observation-map-gis-panel" hidden aria-live="polite"></aside>
@@ -2142,7 +2143,7 @@ def render_observation_map_modal(
             <button type="button" data-site-mode="edit_micro_area">{html.escape(ui_label('ui.observation_map_site_edit_micro'))}</button>
           </div>
           <div class="observation-site-context">
-            <p data-site-proposal>{html.escape(ui_label('ui.observation_map_site_hint'))}</p>
+            <p data-site-proposal role="status">{html.escape(ui_label('ui.observation_map_site_hint'))}</p>
             <button class="primary" type="submit" data-site-assign hidden>{html.escape(ui_label('ui.observation_map_site_assign'))}</button>
           </div>
           <div class="observation-new-site-fields" hidden>
@@ -5870,7 +5871,7 @@ def observation_map_search_html(modal_id: str) -> str:
 
 
 def observation_map_workspace_assets() -> str:
-    keys = ["search", "online", "point_start", "point_apply", "point_cancel", "point_hint", "point_loading", "point_failed", "point_ready", "point_applied", "point_draft_hint", "micro_none", "micro_multiple", "micro_label", "altitude", "hosts", "forest", "soil", "habitat", "missing", "gis_gaps", "site_assigned", "draft", "search_empty", "search_error", "search_choose", "site_failed", "site_contains_point", "site_saving", "site_saved", "site_refresh_failed", "point_missing", "point_set"]
+    keys = ["search", "online", "point_start", "point_apply", "point_cancel", "point_hint", "point_loading", "point_failed", "point_ready", "point_applied", "point_draft_hint", "micro_none", "micro_multiple", "micro_label", "altitude", "hosts", "forest", "soil", "habitat", "missing", "gis_gaps", "site_assigned", "draft", "search_empty", "search_error", "search_choose", "site_failed", "site_contains_point", "site_saving", "site_saved", "site_hint", "point_saving", "point_saved", "point_save_failed", "site_pick_area", "site_pick_micro", "site_pick_parent", "site_draw_area", "site_draw_micro", "site_adjust", "site_uneditable", "site_parent", "site_selected", "site_area_selected", "site_area_name", "site_micro_name", "loading", "unavailable", "site_hide", "site_wait", "site_processing", "site_confirmed", "site_area_saved", "site_unknown", "site_view", "site_map", "site_conflict", "site_create_assign", "site_edit_assign", "site_create_area", "site_save_area", "site_refresh_failed", "point_missing", "point_set"]
     labels = {key: ui_label("ui.observation_map_" + key) for key in keys}
     for key in ["observation_map_search_label", "sites_search_loading", "sites_search_timeout", "sites_coordinates_invalid"]:
         labels[key] = ui_label("ui." + key)
@@ -5900,26 +5901,123 @@ def observation_site_map_assets() -> str:
     <script>
     (()=>{
       const initialize=()=>document.querySelectorAll('.modal-layer:target .observation-site-map:not([data-ready])').forEach(node=>{
-        node.dataset.ready='1';const data=JSON.parse(node.parentElement.querySelector('.observation-site-map-data').textContent);if(!Array.isArray(data.known_sites)){const shared=document.getElementById('observation-known-sites-data');data.known_sites=shared?JSON.parse(shared.textContent):[];}
+        const data=JSON.parse(node.parentElement.querySelector('.observation-site-map-data').textContent);if(!Array.isArray(data.known_sites)){const shared=document.getElementById('observation-known-sites-data');data.known_sites=shared?JSON.parse(shared.textContent):[];}
         const observations=data.observations||[{observation_id:data.observation_id,species_id:data.species_id,observed_at:data.observed_at,flush_abundance:data.flush_abundance,lat:data.lat,lon:data.lon}];const first=observations[0];if(!first)return;const initialView=window.rainmapperObservationMapWorkspace?.initialView(data,first)||{center:[first.lon,first.lat],zoom:15};
         const satelliteLayers=['imagery','sat-road-outline','sat-road','sat-place'];const hybridLayers=['hybrid-roads','hybrid-labels'];
         const style={version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',sources:{imagery:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Tiles &copy; Esri'},openmaptiles:{type:'vector',url:'https://tiles.openfreemap.org/planet'},hybridRoads:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19},hybridLabels:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19},topo:{type:'raster',tiles:['https://a.tile.opentopomap.org/{z}/{x}/{y}.png','https://b.tile.opentopomap.org/{z}/{x}/{y}.png','https://c.tile.opentopomap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:17},terrainDem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,maxzoom:15,encoding:'terrarium'}},layers:[{id:'imagery',type:'raster',source:'imagery'},{id:'sat-road-outline',type:'line',source:'openmaptiles','source-layer':'transportation',filter:['match',['get','class'],['motorway','trunk','primary','secondary','tertiary'],true,false],paint:{'line-color':'rgba(0,0,0,.75)','line-width':['interpolate',['linear'],['zoom'],6,1.4,15,8]}},{id:'sat-road',type:'line',source:'openmaptiles','source-layer':'transportation',filter:['match',['get','class'],['motorway','trunk','primary','secondary','tertiary'],true,false],paint:{'line-color':'#fff','line-width':['interpolate',['linear'],['zoom'],6,.8,15,5]}},{id:'sat-place',type:'symbol',source:'openmaptiles','source-layer':'place',layout:{'text-field':['coalesce',['get','name_en'],['get','name']],'text-font':['Noto Sans Bold'],'text-size':13},paint:{'text-color':'#fff','text-halo-color':'#000','text-halo-width':1.6}},{id:'hybrid-roads',type:'raster',source:'hybridRoads',layout:{visibility:'none'}},{id:'hybrid-labels',type:'raster',source:'hybridLabels',layout:{visibility:'none'}},{id:'topo',type:'raster',source:'topo',layout:{visibility:'none'}}]};
-        const map=new maplibregl.Map({container:node,style,center:initialView.center,zoom:initialView.zoom,maxPitch:85});map.addControl(new maplibregl.NavigationControl({showCompass:false}),'bottom-right');window.rainmapperObservationMaps=window.rainmapperObservationMaps||new Map();window.rainmapperObservationMaps.set(node.dataset.observationSiteMap,map);
+        const t=window.rainmapperObservationMapWorkspace.t;
+        const loading=node.parentElement.querySelector('.observation-map-loading');
+        let map;
+        try {
+          map=new maplibregl.Map({container:node,style,center:initialView.center,zoom:initialView.zoom,maxPitch:85});
+        } catch(error) {
+          if(loading)loading.textContent=t('unavailable');
+          console.error(error);
+          return;
+        }
+        if(loading){
+          loading.hidden=false;
+          loading.textContent=t('loading');
+          map.once('load',()=>{loading.hidden=true;});
+        }
+        node.dataset.ready='1';
+        map.addControl(new maplibregl.NavigationControl({showCompass:false}),'bottom-right');window.rainmapperObservationMaps=window.rainmapperObservationMaps||new Map();window.rainmapperObservationMaps.set(node.dataset.observationSiteMap,map);
         const shell=node.parentElement,toggle=shell.querySelector('.observation-layer-toggle'),panel=shell.querySelector('.observation-layer-panel'),terrain=shell.querySelector('.observation-terrain-toggle'),assignment=shell.parentElement.querySelector('.observation-site-assignment');let terrainEnabled=false,draw=null;
         toggle.addEventListener('click',()=>{const open=panel.hidden;panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));});panel.querySelectorAll('[data-basemap]').forEach(button=>button.addEventListener('click',()=>{const value=button.dataset.basemap,isTopo=value==='topographic',isHybrid=value==='hybrid';satelliteLayers.forEach((id,index)=>map.setLayoutProperty(id,'visibility',isTopo||(isHybrid&&index>0)?'none':'visible'));hybridLayers.forEach(id=>map.setLayoutProperty(id,'visibility',isHybrid?'visible':'none'));map.setLayoutProperty('topo','visibility',isTopo?'visible':'none');panel.querySelectorAll('button').forEach(item=>item.classList.toggle('active',item===button));panel.hidden=true;}));
         terrain.addEventListener('click',()=>{terrainEnabled=!terrainEnabled;map.setTerrain(terrainEnabled?{source:'terrainDem',exaggeration:1}:null);map.easeTo({pitch:terrainEnabled?48:0,bearing:terrainEnabled?-8:0,duration:650});terrain.textContent=terrainEnabled?'2D':'3D';terrain.setAttribute('aria-pressed',String(terrainEnabled));});shell.querySelector('.observation-north-toggle').addEventListener('click',()=>map.easeTo({bearing:0,duration:500}));
         map.on('load',()=>{const bounds=new maplibregl.LngLatBounds();const features=(data.known_sites||[]).map(site=>({type:'Feature',properties:{kind:site.kind,id:site.id,name:site.name,area_id:site.area_id,assigned:site.id===data.assigned_micro_area_id},geometry:site.geometry}));map.addSource('known-sites',{type:'geojson',data:{type:'FeatureCollection',features}});map.addLayer({id:'known-areas-fill',type:'fill',source:'known-sites',filter:['==',['get','kind'],'area'],paint:{'fill-color':'#e9aa3b','fill-opacity':.10}});map.addLayer({id:'known-areas-line',type:'line',source:'known-sites',filter:['==',['get','kind'],'area'],paint:{'line-color':'#e9aa3b','line-width':2,'line-dasharray':[3,2]}});map.addLayer({id:'known-micro-fill',type:'fill',source:'known-sites',filter:['==',['get','kind'],'micro_area'],paint:{'fill-color':['case',['get','assigned'],'#35dcff','#16b8f4'],'fill-opacity':['case',['get','assigned'],.34,.18]}});map.addLayer({id:'known-micro-line',type:'line',source:'known-sites',filter:['==',['get','kind'],'micro_area'],paint:{'line-color':['case',['get','assigned'],'#9af1ff','#16b8f4'],'line-width':['case',['get','assigned'],4,2]}});
           const popup=new maplibregl.Popup({offset:18});const escape=value=>String(value||'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
           const sitesAt=point=>{const rendered=map.queryRenderedFeatures(point,{layers:['known-micro-fill','known-areas-fill']});let micro=rendered.find(feature=>feature.properties.kind==='micro_area');let area=rendered.find(feature=>feature.properties.kind==='area');if(micro)micro=features.find(feature=>feature.properties.kind==='micro_area'&&feature.properties.id===micro.properties.id)||micro;if(area)area=features.find(feature=>feature.properties.kind==='area'&&feature.properties.id===area.properties.id)||area;if(micro&&!area)area=features.find(feature=>feature.properties.kind==='area'&&feature.properties.id===micro.properties.area_id);return {area,micro};};
-          let siteMode='select',selectedArea=null,coordinateEditing=false;
+          let siteMode='select',coordinateEditing=false;
           const gisInspector=window.rainmapperObservationMapGIS?.attach(map,node,first,()=>!data.location_missing&&!coordinateEditing&&siteMode==='select'&&!draw);
-          const chooseSites=({area,micro})=>{if(!assignment)return;const proposal=assignment.querySelector('[data-site-proposal]'),assign=assignment.querySelector('[data-site-assign]');if(siteMode==='select'&&micro){assignment.querySelector('[name=micro_area_id]').value=micro.properties.id;proposal.textContent=`Microárea seleccionada: ${micro.properties.name}`;assign.hidden=false;}else if(siteMode==='micro_area'&&area&&!draw){selectedArea=area;assignment.querySelector('[name=new_site_area_id]').value=area.properties.id;assignment.querySelector('[data-new-site-parent]').textContent=`Área superior: ${area.properties.name}`;beginDraw('micro_area');}else if(siteMode==='edit_area'&&area&&!draw){selectedArea=area;beginEditArea(area);}else if(siteMode==='edit_micro_area'&&micro&&!draw){selectedArea=area;beginEditMicroArea(micro,area);}};
+          const chooseSites=({area,micro})=>{
+            if(!assignment||draw||coordinateEditing||assignment.closest('[inert]'))return;
+            const proposal=assignment.querySelector('[data-site-proposal]'),assign=assignment.querySelector('[data-site-assign]');
+            if(siteMode==='select'){
+              assignment.elements.micro_area_id.value=micro?.properties.id||'';
+              proposal.textContent=micro?t('site_selected')+' · '+micro.properties.name:t('site_hint');
+              assign.hidden=!micro;
+            }else if(siteMode==='micro_area'&&area)beginDraw(area);
+            else if(siteMode==='edit_area'&&area)beginDraw(area,null,true);
+            else if(siteMode==='edit_micro_area'&&micro)beginDraw(area,micro,true);
+          };
           const showPopup=(lngLat,point,observation=null)=>{const sites=sitesAt(point),{area,micro}=sites;chooseSites(sites);if(siteMode!=='select'){popup.remove();return;}if(!observation&&!area&&!micro){popup.remove();return;}const parts=[];if(observation){const details=[observation.species_id,observation.observed_at,observation.flush_abundance].filter(Boolean).map(escape).join(' · ');parts.push(`<div class="map-popup-section"><strong>Observación</strong><span>${escape(observation.observation_id)}</span>${details?`<span>${details}</span>`:''}</div>`);}if(area)parts.push(`<div class="map-popup-section"><strong>Área</strong><span>${escape(area.properties.name)} · ${escape(area.properties.id)}</span></div>`);if(micro)parts.push(`<div class="map-popup-section"><strong>Microárea</strong><span>${escape(micro.properties.name)} · ${escape(micro.properties.id)}</span></div>`);popup.setLngLat(lngLat).setHTML(parts.join('')).addTo(map);};
-          const beginDraw=kind=>{if(!assignment)return;const proposal=assignment.querySelector('[data-site-proposal]');assignment.querySelector('[name=new_site_kind]').value=kind;if(!draw){draw=new MaplibreTerradrawControl.MaplibreTerradrawControl({modes:['render','polygon','select','delete-selection','delete'],open:true});map.addControl(draw,'top-left');}const instance=draw.getTerraDrawInstance();instance.clear();instance.setMode('polygon');proposal.textContent=kind==='area'?'Dibuja el límite de la nueva área.':'Dibuja la microárea dentro del área seleccionada y alrededor de la observación.';};
-          const beginEditArea=area=>{if(!assignment||!area)return;assignment.querySelector('[name=new_site_kind]').value='edit_area';assignment.querySelector('[name=new_site_area_id]').value=area.properties.id;assignment.querySelector('[data-new-site-parent]').textContent=`Área seleccionada: ${area.properties.name}`;if(!draw){draw=new MaplibreTerradrawControl.MaplibreTerradrawControl({modes:['render','polygon','select','delete-selection','delete'],open:true});map.addControl(draw,'top-left');}const instance=draw.getTerraDrawInstance();instance.clear();instance.addFeatures([{type:'Feature',geometry:area.geometry,properties:{mode:'polygon'}}]);instance.setMode('select');assignment.querySelector('[data-site-proposal]').textContent='Edita los vértices del área hasta incluir correctamente la observación.';};
-          const beginEditMicroArea=(micro,area)=>{if(!assignment||!micro)return;assignment.querySelector('[name=new_site_kind]').value='edit_micro_area';assignment.querySelector('[name=edit_site_id]').value=micro.properties.id;assignment.querySelector('[name=new_site_area_id]').value=micro.properties.area_id||'';assignment.querySelector('[data-new-site-parent]').textContent=`Microárea seleccionada: ${area?`${area.properties.name} · `:''}${micro.properties.name}`;if(!draw){draw=new MaplibreTerradrawControl.MaplibreTerradrawControl({modes:['render','polygon','select','delete-selection','delete'],open:true});map.addControl(draw,'top-left');}const instance=draw.getTerraDrawInstance();instance.clear();instance.addFeatures([{type:'Feature',geometry:micro.geometry,properties:{mode:'polygon'}}]);instance.setMode('select');assignment.querySelector('[data-site-proposal]').textContent='Edita los vértices de la microárea. Debe seguir conteniendo la observación.';};
+          const finishedPolygons=new Set();
+          const syncDrawing=()=>{
+            if(!draw||assignment.closest('[inert]'))return;
+            const polygons=draw.getFeatures().features
+              .filter(f=>finishedPolygons.has(f.id)&&f.geometry?.type==='Polygon')
+              .map(f=>f.geometry.coordinates);
+            assignment.querySelector('.observation-new-site-fields').hidden=!polygons.length;
+            assignment.elements.new_site_name.disabled=!polygons.length||siteMode.startsWith('edit_');
+            assignment.elements.new_site_geometry_json.value=!polygons.length?'':JSON.stringify(polygons.length===1?
+              {type:'Polygon',coordinates:polygons[0]}:{type:'MultiPolygon',coordinates:polygons});
+          };
+          const beginDraw=(area=null,micro=null,editing=false)=>{
+            const proposal=assignment.querySelector('[data-site-proposal]');
+            const parent=assignment.querySelector('[data-new-site-parent]');
+            const geometry=editing?(micro||area).geometry:null;
+            if(!window.MaplibreTerradrawControl||editing&&!['Polygon','MultiPolygon'].includes(geometry?.type)){
+              proposal.textContent=t('site_uneditable');
+              return;
+            }
+            assignment.elements.new_site_kind.value=siteMode;
+            assignment.elements.new_site_area_id.value=micro?.properties.area_id||area?.properties.id||'';
+            assignment.elements.edit_site_id.value=micro?.properties.id||'';
+            if(micro)parent.textContent=t('site_selected')+' · '+micro.properties.name;
+            else if(area)parent.textContent=t(editing?'site_area_selected':'site_parent')+' · '+area.properties.name;
+            finishedPolygons.clear();
+            draw=new MaplibreTerradrawControl.MaplibreTerradrawControl({modes:['render','polygon','select','delete-selection','delete'],adapterOptions:{coordinatePrecision:16},open:true});
+            map.addControl(draw,'top-left');
+            const instance=draw.getTerraDrawInstance();
+            if(editing){
+              const parts=geometry.type==='Polygon'?[geometry.coordinates]:geometry.coordinates;
+              const added=instance.addFeatures(parts.map(coordinates=>({type:'Feature',geometry:{type:'Polygon',coordinates},properties:{mode:'polygon'}})));
+              if(added.some(result=>!result.valid)){
+                map.removeControl(draw);draw=null;
+                proposal.textContent=t('site_uneditable');
+                return;
+              }
+              draw.getFeatures().features.forEach(f=>finishedPolygons.add(f.id));
+            }
+            instance.on('change',syncDrawing);
+            instance.on('finish',id=>{finishedPolygons.add(id);syncDrawing();});
+            instance.setMode(editing?'select':'polygon');
+            syncDrawing();
+            proposal.textContent=t(editing?'site_adjust':area?'site_draw_micro':'site_draw_area');
+          };
           const applyContextStyle=mode=>{const editing=mode==='edit_area'||mode==='edit_micro_area';map.setPaintProperty('known-areas-fill','fill-opacity',editing?.05:.10);map.setPaintProperty('known-micro-fill','fill-opacity',editing?.06:['case',['get','assigned'],.34,.18]);map.setPaintProperty('known-micro-line','line-dasharray',editing?[2,2]:[1,0]);map.setPaintProperty('known-micro-line','line-width',editing?2:['case',['get','assigned'],4,2]);};
-          if(assignment){const fields=assignment.querySelector('.observation-new-site-fields'),nameField=assignment.querySelector('[data-new-site-name-field]'),nameInput=assignment.querySelector('[name=new_site_name]'),geometryInput=assignment.querySelector('[name=new_site_geometry_json]'),proposal=assignment.querySelector('[data-site-proposal]'),assign=assignment.querySelector('[data-site-assign]'),parentLabel=assignment.querySelector('[data-new-site-parent]'),nameLabel=assignment.querySelector('[data-new-site-name-label]'),createButton=assignment.querySelector('[data-new-site-submit]');const reset=()=>{siteMode='select';selectedArea=null;fields.hidden=true;nameField.hidden=false;nameInput.disabled=true;nameInput.value='';geometryInput.value='';parentLabel.textContent='';assign.hidden=true;assignment.querySelector('[name=new_site_kind]').value='';assignment.querySelector('[name=edit_site_id]').value='';assignment.querySelectorAll('[data-site-mode]').forEach(button=>button.classList.toggle('active',button.dataset.siteMode==='select'));if(draw){map.removeControl(draw);draw=null;}applyContextStyle(siteMode);popup.remove();proposal.textContent='Haz clic sobre una microárea para seleccionarla.';};assignment.querySelectorAll('[data-site-mode]').forEach(button=>button.addEventListener('click',()=>{siteMode=button.dataset.siteMode;popup.remove();applyContextStyle(siteMode);assignment.querySelectorAll('[data-site-mode]').forEach(item=>item.classList.toggle('active',item===button));assign.hidden=true;fields.hidden=true;nameField.hidden=false;nameInput.disabled=true;geometryInput.value='';parentLabel.textContent='';assignment.querySelector('[name=edit_site_id]').value='';if(draw){map.removeControl(draw);draw=null;}if(siteMode==='select'){proposal.textContent='Haz clic sobre una microárea para seleccionarla.';return;}if(siteMode==='area'){selectedArea=null;beginDraw('area');return;}if(siteMode==='edit_area'){proposal.textContent='Haz clic sobre el área que quieres ampliar o corregir.';return;}if(siteMode==='edit_micro_area'){proposal.textContent='Haz clic sobre la microárea que quieres ampliar o corregir.';return;}const underPoint=data.location_missing?{}:sitesAt(map.project([first.lon,first.lat]));if(underPoint.area){selectedArea=underPoint.area;assignment.querySelector('[name=new_site_area_id]').value=selectedArea.properties.id;parentLabel.textContent=`Área superior: ${selectedArea.properties.name}`;beginDraw('micro_area');}else proposal.textContent='Haz clic sobre el área que contendrá la nueva microárea.';}));assignment.querySelector('[data-new-site-cancel]').addEventListener('click',reset);const drawTimer=window.setInterval(()=>{if(!draw||siteMode==='select')return;const collection=draw.getFeatures(),polygons=(collection.features||[]).filter(feature=>['Polygon','MultiPolygon'].includes(feature.geometry&&feature.geometry.type));if(!polygons.length)return;geometryInput.value=JSON.stringify(polygons[polygons.length-1].geometry);fields.hidden=false;const editingArea=siteMode==='edit_area',editingMicro=siteMode==='edit_micro_area',editing=editingArea||editingMicro;nameField.hidden=editing;nameInput.disabled=editing;if(!editing)nameLabel.textContent=siteMode==='area'?'Nombre de la nueva área':'Nombre de la nueva microárea';createButton.textContent=editingArea?'Guardar cambios en el área':editingMicro?'Guardar y asignar microárea':siteMode==='area'?'Crear área':'Crear y asignar';},400);map.on('remove',()=>clearInterval(drawTimer));map.once('idle',()=>{if(!data.location_missing)chooseSites(sitesAt(map.project([first.lon,first.lat])));});}
+          if(assignment){
+            const fields=assignment.querySelector('.observation-new-site-fields'),nameField=assignment.querySelector('[data-new-site-name-field]');
+            const nameInput=assignment.elements.new_site_name,geometryInput=assignment.elements.new_site_geometry_json;
+            const proposal=assignment.querySelector('[data-site-proposal]'),assign=assignment.querySelector('[data-site-assign]');
+            const nameLabel=assignment.querySelector('[data-new-site-name-label]'),createButton=assignment.querySelector('[data-new-site-submit]');
+            const modes=assignment.querySelectorAll('[data-site-mode]');
+            function changeMode(mode){
+              siteMode=mode;
+              if(draw){map.removeControl(draw);draw=null;}
+              popup.remove();
+              applyContextStyle(mode);
+              modes.forEach(item=>item.classList.toggle('active',item.dataset.siteMode===mode));
+              assign.hidden=fields.hidden=nameInput.disabled=true;
+              nameInput.value=geometryInput.value='';
+              assignment.elements.new_site_kind.value=assignment.elements.new_site_area_id.value=assignment.elements.edit_site_id.value='';
+              assignment.querySelector('[data-new-site-parent]').textContent='';
+              if(mode==='select'){chooseSites({});return;}
+              nameField.hidden=mode.startsWith('edit_');
+              nameLabel.textContent=t(mode==='area'?'site_area_name':'site_micro_name');
+              createButton.textContent=t({area:'site_create_area',edit_area:'site_save_area',micro_area:'site_create_assign',edit_micro_area:'site_edit_assign'}[mode]);
+              if(mode==='area'){beginDraw();return;}
+              proposal.textContent=t(mode==='edit_area'?'site_pick_area':mode==='edit_micro_area'?'site_pick_micro':'site_pick_parent');
+              if(mode==='micro_area'&&!data.location_missing)chooseSites(sitesAt(map.project([first.lon,first.lat])));
+            }
+            modes.forEach(button=>button.addEventListener('click',()=>changeMode(button.dataset.siteMode)));
+            assignment.querySelector('[data-new-site-cancel]').addEventListener('click',()=>changeMode('select'));
+            // Snapshot the final vertex even when Save follows a drag immediately.
+            assignment.addEventListener('submit',syncDrawing,true);
+            map.on('remove',()=>assignment.removeEventListener('submit',syncDrawing,true));
+            map.once('idle',()=>{if(!data.location_missing&&siteMode==='select')chooseSites(sitesAt(map.project([first.lon,first.lat])));});
+          }
           const markers=new Map();map.rainmapperObservationMarkers=markers;
           map.rainmapperPlaceObservationMarker=item=>{
             const existing=markers.get(item.observation_id);if(existing){existing.setLngLat([item.lon,item.lat]);return;}
@@ -5934,7 +6032,18 @@ def observation_site_map_assets() -> str:
           ['known-micro-fill','known-areas-fill'].forEach(layer=>{map.on('mouseenter',layer,()=>{if(!coordinateEditing)map.getCanvas().style.cursor='pointer';});map.on('mouseleave',layer,()=>{if(!coordinateEditing)map.getCanvas().style.cursor='';});});map.on('click',event=>{if(gisInspector?.enabled){popup.remove();gisInspector.select(event.lngLat);return;}if(coordinateEditing&&coordinateForm&&coordinateForm.rainmapperSelectCoordinate){popup.remove();coordinateForm.rainmapperSelectCoordinate(event.lngLat);return;}showPopup(event.lngLat,event.point);});});
       });
       const selectMappedObservation=(target,id)=>{const modal=document.getElementById(target),map=window.rainmapperObservationMaps&&window.rainmapperObservationMaps.get(target);if(modal){modal.querySelectorAll('[data-observation-map-row]').forEach(row=>{const selected=row.dataset.observationMapRow===id;row.classList.toggle('selected',selected);if(selected)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');});}if(map&&map.rainmapperObservationMarkers)map.rainmapperObservationMarkers.forEach((marker,markerId)=>marker.getElement().classList.toggle('selected',markerId===id));};
-      document.addEventListener('click',event=>{const button=event.target.closest('[data-observation-map-target]');if(button){const target=button.dataset.observationMapTarget,id=button.dataset.observationMapId,map=window.rainmapperObservationMaps&&window.rainmapperObservationMaps.get(target);selectMappedObservation(target,id);if(map)map.flyTo({center:[Number(button.dataset.observationMapLon),Number(button.dataset.observationMapLat)],zoom:16,duration:600});return;}const row=event.target.closest('[data-observation-map-row]');if(row&&!event.target.closest('a,button'))row.querySelector('[data-observation-map-target]')?.click();});window.addEventListener('hashchange',()=>window.setTimeout(initialize,30));window.setTimeout(initialize,30);
+      document.addEventListener('click',event=>{const button=event.target.closest('[data-observation-map-target]');if(button){const target=button.dataset.observationMapTarget,id=button.dataset.observationMapId,map=window.rainmapperObservationMaps&&window.rainmapperObservationMaps.get(target);selectMappedObservation(target,id);if(map)map.flyTo({center:[Number(button.dataset.observationMapLon),Number(button.dataset.observationMapLat)],zoom:16,duration:600});return;}const row=event.target.closest('[data-observation-map-row]');if(row&&!event.target.closest('a,button'))row.querySelector('[data-observation-map-target]')?.click();});
+      // A direct link can target a modal further down the HTTP response.
+      // Wait until its DOM and workspace scripts exist, including on slow Ingress.
+      const showMap=()=>requestAnimationFrame(()=>{
+        initialize();
+        const active=document.querySelector('.modal-layer:target .observation-site-map');
+        if(active)window.rainmapperObservationMaps?.get(active.dataset.observationSiteMap)?.resize();
+      });
+      window.addEventListener('hashchange',showMap);
+      window.addEventListener('pageshow',showMap);
+      if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',showMap,{once:true});
+      else showMap();
       const EVIDENCE_CLIPBOARD_KEY='rainmapper_field_evidence_clipboard';const EVIDENCE_CHECKBOX_NAMES=['observed_host_ids','observed_forest_type_ids','observed_soil_tendency_ids','observed_habitat_feature_ids','observed_aspect_ids'];const EVIDENCE_TEXT_NAMES=['habitat_notes','host_notes'];const updatePasteButtonVisibility=()=>{const hasCopied=!!localStorage.getItem(EVIDENCE_CLIPBOARD_KEY);document.querySelectorAll('[data-paste-field-evidence]').forEach(btn=>btn.hidden=!hasCopied);};updatePasteButtonVisibility();document.addEventListener('click',event=>{const copyBtn=event.target.closest('[data-copy-field-evidence]');if(copyBtn){const form=copyBtn.closest('form');if(!form)return;const data={};EVIDENCE_CHECKBOX_NAMES.forEach(name=>{data[name]=Array.from(form.querySelectorAll(`input[name="${name}"]:checked`)).map(el=>el.value);});EVIDENCE_TEXT_NAMES.forEach(name=>{const el=form.querySelector(`textarea[name="${name}"],input[name="${name}"]`);data[name]=el?el.value:'';});localStorage.setItem(EVIDENCE_CLIPBOARD_KEY,JSON.stringify(data));updatePasteButtonVisibility();const orig=copyBtn.textContent;copyBtn.textContent='✓';setTimeout(()=>copyBtn.textContent=orig,1400);return;}const pasteBtn=event.target.closest('[data-paste-field-evidence]');if(pasteBtn){const raw=localStorage.getItem(EVIDENCE_CLIPBOARD_KEY);if(!raw)return;let data;try{data=JSON.parse(raw);}catch(e){return;}const form=pasteBtn.closest('form');if(!form)return;EVIDENCE_CHECKBOX_NAMES.forEach(name=>{const values=new Set(data[name]||[]);form.querySelectorAll(`input[name="${name}"]`).forEach(el=>{el.checked=values.has(el.value);});});EVIDENCE_TEXT_NAMES.forEach(name=>{const el=form.querySelector(`textarea[name="${name}"],input[name="${name}"]`);if(el)el.value=data[name]||'';});return;}});
     })();
     </script>

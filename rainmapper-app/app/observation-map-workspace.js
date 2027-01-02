@@ -103,6 +103,85 @@
     },{signal:lifetime.signal});
     return {close,dispose(){close();marker?.remove();toggle.remove();}};
   }
+  // Hiding the dialog never cancels a write already in progress on HA.
+  function siteProgress(card, name, calculate, moving) {
+    const dialog=element('dialog'),title=element('h2',t(moving?'point_saving':'site_saving')),detail=element('p'),
+          meter=element('progress'),clock=element('span'),action=element('button',t('site_hide')),
+          indicator=element('button');
+    dialog.className='site-save-dialog';
+    dialog.setAttribute('aria-label',title.textContent);
+    title.setAttribute('role','status');
+    action.type=indicator.type='button';
+    action.className='primary';
+    indicator.className='site-save-indicator';
+    indicator.hidden=true;
+    detail.textContent=(calculate?t('site_processing')+' ':'')+t('site_wait');
+    dialog.append(title,element('strong',name),detail,meter,clock,action);
+    document.body.append(dialog,indicator);
+    const started=Date.now();
+    function tick(){
+      const seconds=Math.floor((Date.now()-started)/1000);
+      clock.textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+      indicator.textContent=title.textContent+' '+clock.textContent+' · '+name;
+    }
+    tick();
+    const timer=setInterval(tick,1000);
+    const locked=card.querySelectorAll('.observation-map-footer,.observation-site-map-shell');
+    locked.forEach(node=>node.inert=true);
+    function open(){indicator.hidden=true;dialog.showModal();}
+    function hide(){dialog.close();indicator.hidden=false;}
+    function remove(){dialog.close();dialog.remove();indicator.remove();}
+    indicator.onclick=open;
+    action.onclick=hide;
+    dialog.oncancel=e=>{e.preventDefault();action.click();};
+    open();
+    return (message,reason='',destination=null)=>{
+      clearInterval(timer);
+      if(!destination)locked.forEach(node=>node.inert=false);
+      title.textContent=message;
+      dialog.setAttribute('aria-label',message);
+      detail.textContent=reason;
+      meter.remove();clock.remove();
+      indicator.textContent=message+' · '+name;
+      action.textContent=t(destination&&!destination.hash?'site_view':'site_map');
+      action.onclick=()=>{
+        remove();
+        if(!destination)return;
+        // A fragment change alone would leave the list and site catalogue stale.
+        history.replaceState(history.state,'',destination);
+        location.reload();
+      };
+      if(dialog.open)action.focus();
+    };
+  }
+  async function saveMapChanges(card, form, mode, features) {
+    const body=new URLSearchParams(new FormData(form));
+    const moving=mode==='point';
+    const area=mode==='area'||mode==='edit_area';
+    const id=area?body.get('new_site_area_id'):body.get('edit_site_id')||body.get('micro_area_id');
+    const name=moving?body.get('location_lat')+', '+body.get('location_lon'):
+      body.get('new_site_name')||features.find(f=>f.properties.id===id&&
+      f.properties.kind===(area?'area':'micro_area'))?.properties.name||id;
+    const destination=new URL(card.querySelector('[data-modal-history-close]').href,location.href);
+    if(area)destination.hash=card.closest('.modal-layer').id;
+    const finish=siteProgress(card,name,mode.includes('micro_area'),moving);
+    try {
+      const response=await fetch(location.pathname+location.search,{
+        method:'POST',headers:{'X-Rainmapper-Async':'1'},body
+      });
+      const result=await response.json();
+      if(result.ok===false){
+        finish(t(moving?'point_save_failed':'site_failed'),result.site_conflict?t('site_conflict'):result.error);
+        return;
+      }
+      if(!response.ok||result.ok!==true||result.observation_id!==body.get('observation_id')||
+          (!moving&&!(area?result.area_id:result.micro_area_id))){
+        finish(t('site_unknown'));
+        return;
+      }
+      finish(t(moving?'point_saved':area?'site_area_saved':'site_confirmed'),'',destination);
+    } catch {finish(t('site_unknown'));}
+  }
   function attach(map,node,data,first,features,assignment,setEditing) {
     const card=node.closest('.evidence-map-modal'),modal=node.closest('.modal-layer'),form=card.querySelector('[data-coordinate-form]');
     if(!form)return;
@@ -182,12 +261,25 @@
       stop();value.hidden=false;value.textContent=t('point_applied');assignment.querySelector('[data-site-assign]').hidden=true;
       assignment.querySelector('[data-site-proposal]').textContent=t('micro_label')+': '+(features.find(f=>f.properties.kind==='micro_area'&&String(f.properties.id)===data.assigned_micro_area_id)?.properties.name||t('micro_none'));
     };
-    // Geometry belongs to the site catalog; saving it must not submit or discard
-    // the observation draft (including when this observation has no stored ID).
+    // Only the list map writes directly. The editor owns its unsaved draft.
     let savingSite=false;
+    async function persist(event,mode){
+      event.preventDefault();
+      if(savingSite||event.target.closest('[inert]')||modal.id==='observation-map-draft')return;
+      savingSite=true;
+      try {await saveMapChanges(card,event.target,mode,features);}
+      finally {savingSite=false;}
+    }
+    form.addEventListener('submit',event=>{
+      if(!modal.rainmapperDraftForm){
+        dialog.hidden=true;
+        persist(event,'point');
+      }
+    },{signal:lifetime.signal});
     assignment.addEventListener('submit',async event=>{
       const mode=assignment.elements.new_site_kind.value,draft=modal.rainmapperDraftForm;
-      if(!modal.rainmapperDraftForm||!mode)return;
+      if(!draft)return persist(event,mode);
+      if(!mode)return;
       event.preventDefault();event.stopPropagation();if(savingSite)return;
       const geometryText=assignment.elements.new_site_geometry_json.value;if(!geometryText)return;
       const geometry=JSON.parse(geometryText),kind=mode.includes('micro_area')?'micro_area':'area',creating=!mode.startsWith('edit_');

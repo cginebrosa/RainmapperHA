@@ -10197,6 +10197,156 @@
     "ca": "La microàrea ha de contenir el punt de l’observació.",
     "en": "The microarea must contain the observation point."
   },
+  "ui.observation_map_site_hide": {
+    "es": "Ocultar progreso",
+    "ca": "Amaga el progrés",
+    "en": "Hide progress"
+  },
+  "ui.observation_map_site_wait": {
+    "es": "El guardado continuará aunque ocultes esta ventana.",
+    "ca": "El desament continuarà encara que amaguis aquesta finestra.",
+    "en": "Saving will continue if you hide this window."
+  },
+  "ui.observation_map_site_processing": {
+    "es": "El cálculo de altitud y suelo puede tardar varios minutos.",
+    "ca": "El càlcul de l’altitud i del sòl pot trigar uns quants minuts.",
+    "en": "Elevation and soil calculations may take several minutes."
+  },
+  "ui.observation_map_site_confirmed": {
+    "es": "Microárea asignada a la observación",
+    "ca": "Microàrea assignada a l’observació",
+    "en": "Microarea assigned to the observation"
+  },
+  "ui.observation_map_site_area_saved": {
+    "es": "Área guardada",
+    "ca": "Àrea desada",
+    "en": "Area saved"
+  },
+  "ui.observation_map_site_unknown": {
+    "es": "No se pudo confirmar el guardado. Comprueba la observación antes de repetirlo.",
+    "ca": "No s’ha pogut confirmar el desament. Comprova l’observació abans de repetir-lo.",
+    "en": "Save not confirmed. Check the observation before trying again."
+  },
+  "ui.observation_map_site_view": {
+    "es": "Ver observación",
+    "ca": "Mostra l’observació",
+    "en": "View observation"
+  },
+  "ui.observation_map_site_map": {
+    "es": "Volver al mapa",
+    "ca": "Torna al mapa",
+    "en": "Back to map"
+  },
+  "ui.observation_map_site_conflict": {
+    "es": "Ya existe una microárea con ese identificador. Revisa el nombre y el polígono.",
+    "ca": "Ja existeix una microàrea amb aquest identificador. Revisa el nom i el polígon.",
+    "en": "A microarea with this ID already exists. Check the name and polygon."
+  },
+  "ui.observation_map_site_create_assign": {
+    "es": "Crear y asignar",
+    "ca": "Crea i assigna",
+    "en": "Create and assign"
+  },
+  "ui.observation_map_site_edit_assign": {
+    "es": "Guardar y asignar microárea",
+    "ca": "Desa i assigna la microàrea",
+    "en": "Save and assign microarea"
+  },
+  "ui.observation_map_site_create_area": {
+    "es": "Crear área",
+    "ca": "Crea una àrea",
+    "en": "Create area"
+  },
+  "ui.observation_map_site_save_area": {
+    "es": "Guardar cambios en el área",
+    "ca": "Desa els canvis a l’àrea",
+    "en": "Save area changes"
+  },
+  "ui.observation_map_point_saving": {
+    "es": "Guardando ubicación…",
+    "ca": "Desant la ubicació…",
+    "en": "Saving location…"
+  },
+  "ui.observation_map_point_saved": {
+    "es": "Ubicación guardada",
+    "ca": "Ubicació desada",
+    "en": "Location saved"
+  },
+  "ui.observation_map_point_save_failed": {
+    "es": "No se pudo guardar la ubicación.",
+    "ca": "No s’ha pogut desar la ubicació.",
+    "en": "Could not save location."
+  },
+  "ui.observation_map_site_pick_area": {
+    "es": "Pulsa el área que quieres editar.",
+    "ca": "Prem l’àrea que vols editar.",
+    "en": "Select the area to edit."
+  },
+  "ui.observation_map_site_pick_micro": {
+    "es": "Pulsa la microárea que quieres editar.",
+    "ca": "Prem la microàrea que vols editar.",
+    "en": "Select the microarea to edit."
+  },
+  "ui.observation_map_site_pick_parent": {
+    "es": "Pulsa el área que contendrá la nueva microárea.",
+    "ca": "Prem l’àrea que contindrà la nova microàrea.",
+    "en": "Select the parent area for the new microarea."
+  },
+  "ui.observation_map_site_draw_area": {
+    "es": "Dibuja el límite de la nueva área.",
+    "ca": "Dibuixa el límit de la nova àrea.",
+    "en": "Draw the boundary of the new area."
+  },
+  "ui.observation_map_site_draw_micro": {
+    "es": "Dibuja la microárea dentro del área seleccionada y alrededor de la observación.",
+    "ca": "Dibuixa la microàrea dins de l’àrea seleccionada i al voltant de l’observació.",
+    "en": "Draw the microarea inside the selected area and around the observation."
+  },
+  "ui.observation_map_site_adjust": {
+    "es": "Ajusta los vértices para incluir la observación.",
+    "ca": "Ajusta els vèrtexs per incloure l’observació.",
+    "en": "Adjust the vertices to include the observation."
+  },
+  "ui.observation_map_site_uneditable": {
+    "es": "No se puede editar esta geometría aquí. Se conserva el original.",
+    "ca": "No es pot editar aquesta geometria aquí. Es conserva l’original.",
+    "en": "This geometry cannot be edited here. The original is unchanged."
+  },
+  "ui.observation_map_site_parent": {
+    "es": "Área superior",
+    "ca": "Àrea superior",
+    "en": "Parent area"
+  },
+  "ui.observation_map_site_selected": {
+    "es": "Microárea seleccionada",
+    "ca": "Microàrea seleccionada",
+    "en": "Selected microarea"
+  },
+  "ui.observation_map_site_area_selected": {
+    "es": "Área seleccionada",
+    "ca": "Àrea seleccionada",
+    "en": "Selected area"
+  },
+  "ui.observation_map_site_area_name": {
+    "es": "Nombre de la nueva área",
+    "ca": "Nom de la nova àrea",
+    "en": "New area name"
+  },
+  "ui.observation_map_site_micro_name": {
+    "es": "Nombre de la nueva microárea",
+    "ca": "Nom de la nova microàrea",
+    "en": "New microarea name"
+  },
+  "ui.observation_map_loading": {
+    "es": "Cargando mapa…",
+    "ca": "Carregant el mapa…",
+    "en": "Loading map…"
+  },
+  "ui.observation_map_unavailable": {
+    "es": "No se pudo iniciar el mapa. Cierra y vuelve a abrirlo.",
+    "ca": "No s’ha pogut iniciar el mapa. Tanca’l i torna’l a obrir.",
+    "en": "Could not start the map. Close it and open it again."
+  },
   "ui.observation_map_site_saving": {
     "es": "Guardando setal…",
     "ca": "Desant el setal…",

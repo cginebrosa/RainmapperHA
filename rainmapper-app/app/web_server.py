@@ -5,6 +5,7 @@ import calendar
 import csv
 import base64
 import cgi
+import copy
 import hashlib
 import html
 import io
@@ -25184,9 +25185,7 @@ class RainmapperHandler(BaseHTTPRequestHandler):
                     "source": "dem",
                     "resolved_at": datetime.now(UTC).date().isoformat(),
                 }
-                source = observation.get("source") if isinstance(observation.get("source"), dict) else {}
-                source.update({"type": "personal_observation", "label": ""})
-                observation["source"] = source
+                # Moving a point changes location provenance, not who reported it.
                 metadata = observation.get("metadata") if isinstance(observation.get("metadata"), dict) else {}
                 metadata.update({"updated_at": datetime.now(UTC).date().isoformat(), "updated_by": "rainmapper_ui"})
                 observation["metadata"] = metadata
@@ -25198,6 +25197,7 @@ class RainmapperHandler(BaseHTTPRequestHandler):
                     raise ValueError("; ".join(message.message for message in result.errors[:3]))
                 species_id = str(observation.get("species_id", species_id))
                 mushroom_model_state.mark_species_pending({species_id})
+                self.profile_action_result.update(observation_id=observation_id)
                 set_mushroom_profiles_flash(f"Updated coordinates and DEM altitude for observation {observation_id}.")
                 return observations_return_url(
                     form,
@@ -25217,6 +25217,14 @@ class RainmapperHandler(BaseHTTPRequestHandler):
                 selected_micro_id = catalog_form_string(form, "micro_area_id")
                 new_name = catalog_form_string(form, "new_site_name")
                 new_site_kind = catalog_form_string(form, "new_site_kind")
+                if new_site_kind not in {"", "area", "micro_area", "edit_area", "edit_micro_area"}:
+                    raise ValueError("Invalid site action.")
+                if not new_site_kind and (new_name or not selected_micro_id):
+                    raise ValueError("Select a micro-area before assigning it.")
+                if new_site_kind.startswith("edit_") and new_name:
+                    raise ValueError("Cannot create and edit a site in the same request.")
+                if new_site_kind in {"area", "micro_area"} and not new_name:
+                    raise ValueError("Enter a name before creating the site.")
                 original_sites_payload: dict[str, object] | None = None
                 if new_site_kind == "edit_micro_area":
                     micro_id = catalog_form_string(form, "edit_site_id")
@@ -25227,20 +25235,15 @@ class RainmapperHandler(BaseHTTPRequestHandler):
                     if not mushroom_known_sites.point_in_geometry(lon, lat, geometry):
                         raise ValueError("The edited micro-area must contain the observation point.")
                     sites_payload = mushroom_known_sites.load_payload()
-                    original_sites_payload = json.loads(json.dumps(sites_payload))
                     micro_rows = sites_payload.get("micro_areas") if isinstance(sites_payload.get("micro_areas"), list) else []
-                    micro = next((row for row in micro_rows if isinstance(row, dict) and str(row.get("micro_area_id", "")) == micro_id), None)
-                    original_micro = next(
-                        (
-                            row
-                            for row in original_sites_payload.get("micro_areas", [])
-                            if isinstance(row, dict)
-                            and str(row.get("micro_area_id", "")) == micro_id
-                        ),
-                        None,
-                    )
-                    if micro is None or micro.get("archived"):
+                    original_micro = next((row for row in micro_rows if isinstance(row, dict) and str(row.get("micro_area_id", "")) == micro_id), None)
+                    if original_micro is None or original_micro.get("archived"):
                         raise ValueError(f"Micro-area {micro_id} was not found or is archived.")
+                    original_sites_payload = sites_payload
+                    micro = copy.deepcopy(original_micro)
+                    sites_payload = {**sites_payload, "micro_areas": [
+                        micro if row is original_micro else row for row in micro_rows
+                    ]}
                     derived_context = dict(micro.get("derived_context", {})) if isinstance(micro.get("derived_context"), dict) else {}
                     derived_context.update(mushroom_known_sites.derive_geometry_context(geometry))
                     derived_context.pop("gis_dem", None)
@@ -25278,6 +25281,7 @@ class RainmapperHandler(BaseHTTPRequestHandler):
                     area["metadata"] = metadata
                     mushroom_known_sites.save_payload(sites_payload)
                     species_id = str(observation.get("species_id", species_id))
+                    self.profile_action_result.update(observation_id=observation_id, area_id=area_id)
                     set_mushroom_profiles_flash(f"Updated area {area_id}. You can now create the micro-area.")
                     return observations_return_url(
                         form,
@@ -25293,7 +25297,6 @@ class RainmapperHandler(BaseHTTPRequestHandler):
                     if not mushroom_known_sites.point_in_geometry(lon, lat, geometry):
                         raise ValueError("The new polygon must contain the observation point.")
                     sites_payload = mushroom_known_sites.load_payload()
-                    original_sites_payload = json.loads(json.dumps(sites_payload))
                     areas = sites_payload.get("areas") if isinstance(sites_payload.get("areas"), list) else []
                     derived = mushroom_known_sites.derive_geometry_context(geometry)
                     if new_site_kind == "area":
@@ -25311,6 +25314,7 @@ class RainmapperHandler(BaseHTTPRequestHandler):
                         sites_payload["areas"] = areas
                         mushroom_known_sites.save_payload(sites_payload)
                         species_id = str(observation.get("species_id", species_id))
+                        self.profile_action_result.update(observation_id=observation_id, area_id=area_id)
                         set_mushroom_profiles_flash(f"Created area {area_id}. You can now draw its micro-area from the observation map.")
                         return observations_return_url(
                             form,
@@ -25326,7 +25330,20 @@ class RainmapperHandler(BaseHTTPRequestHandler):
                     micro_rows = sites_payload.get("micro_areas") if isinstance(sites_payload.get("micro_areas"), list) else []
                     generated_id = normalize_known_site_id(new_name)
                     selected_micro_id = f"{area_id}_{generated_id}"
-                    if any(isinstance(row, dict) and str(row.get("micro_area_id", "")) == selected_micro_id for row in micro_rows):
+                    existing = next((row for row in micro_rows if isinstance(row, dict)
+                                     and row.get("micro_area_id") == selected_micro_id), None)
+                    if existing is not None:
+                        # A long GIS lookup can outlast the first HTTP connection.
+                        # Only acknowledge a retry of the exact, already committed pair.
+                        if (not existing.get("archived") and existing.get("area_id") == area_id
+                                and existing.get("name") == new_name and existing.get("geometry") == geometry
+                                and observation.get("micro_area_id") == selected_micro_id):
+                            self.profile_action_result.update(observation_id=observation_id, micro_area_id=selected_micro_id)
+                            return observations_return_url(
+                                form, str(observation.get("species_id", species_id)), obs_id=observation_id,
+                                anchor=mushroom_profiles_ui.observation_map_modal_id(observation_id),
+                            )
+                        self.profile_action_result["site_conflict"] = True
                         raise ValueError(f"Micro-area {selected_micro_id} already exists.")
                     new_micro = mushroom_known_sites.empty_micro_area(selected_micro_id, area_id)
                     new_micro.update({
@@ -25337,10 +25354,10 @@ class RainmapperHandler(BaseHTTPRequestHandler):
                     })
                     refresh_micro_area_dem_altitude(new_micro)
                     refresh_micro_area_soilgrids_context(new_micro)
-                    micro_rows.append(new_micro)
-                    sites_payload["micro_areas"] = micro_rows
+                    original_sites_payload = sites_payload
+                    sites_payload = {**sites_payload, "micro_areas": [*micro_rows, new_micro]}
                     mushroom_known_sites.save_payload(sites_payload)
-                elif selected_micro_id:
+                elif not new_site_kind:
                     sites_payload = mushroom_known_sites.load_payload()
                     if not any(isinstance(row, dict) and str(row.get("micro_area_id", "")) == selected_micro_id and not row.get("archived") for row in sites_payload.get("micro_areas", [])):
                         raise ValueError(f"Micro-area {selected_micro_id} was not found or is archived.")
@@ -25349,11 +25366,15 @@ class RainmapperHandler(BaseHTTPRequestHandler):
                 if isinstance(metadata, dict):
                     metadata["updated_at"] = datetime.now(UTC).date().isoformat()
                     metadata["updated_by"] = "rainmapper_ui"
-                result = store.replace("observations", observations_payload)
-                if not result.ok:
+                try:
+                    result = store.replace("observations", observations_payload)
+                    if not result.ok:
+                        raise ValueError("; ".join(message.message for message in result.errors[:3]))
+                except Exception:
                     if original_sites_payload is not None:
                         mushroom_known_sites.save_payload(original_sites_payload)
-                    raise ValueError("; ".join(message.message for message in result.errors[:3]))
+                    raise
+                self.profile_action_result.update(observation_id=observation_id, micro_area_id=selected_micro_id)
                 species_id = str(observation.get("species_id", species_id))
                 set_mushroom_profiles_flash(
                     f"{'Created and assigned' if new_name else 'Assigned'} micro-area {selected_micro_id or 'none'} to {observation_id}."
@@ -25932,7 +25953,7 @@ class RainmapperHandler(BaseHTTPRequestHandler):
                 set_mushroom_profiles_flash("Unknown species maintenance action.")
                 return profile_message_url(species_id)
         except json.JSONDecodeError as exc:
-            set_mushroom_profiles_flash(f"Invalid JSON: line {exc.lineno}, column {exc.colno}: {exc.msg}")
+            set_mushroom_profiles_flash(f"Invalid JSON: line {exc.lineno}, column {exc.colno}: {exc.msg}", error=True)
             return profile_message_url(species_id)
         except Exception as exc:
             set_mushroom_profiles_flash(f"Species action failed: {exc}", error=True)

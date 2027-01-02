@@ -1,9 +1,14 @@
-# Contexto activo — actualización del 01/01/2027
+# Contexto activo — actualización del 02/01/2027
 
 Leer con [codex-start-here.md](codex-start-here.md) y [todo.md](todo.md).
 
-**[HA 0.2.352](reports/release-ha-0.2.352-2027-01-01.md)** publicada y verificada
-en GHCR. Carlos se encarga de instalarla y probar el GPS en el iPhone desde el
+**[HA 0.2.353](reports/release-ha-0.2.353-2027-01-02.md)** verificada en GHCR.
+Pendiente de instalación por Carlos y de comprobar en Safari el mapa abierto
+desde Observaciones tras guardar un área o asignar una microárea. Ocultar el
+progreso permite que el guardado continúe. La consulta de altitud y suelo
+sigue siendo síncrona.
+
+De [HA 0.2.352](reports/release-ha-0.2.352-2027-01-01.md) queda probar el GPS en el iPhone desde el
 icono de inicio y Safari. El registro permite consultar las capturas propias.
 El permiso de setales es independiente, incluso con acceso general. Revisar
 `maplibre_observations_mobile_enabled` para ver la capa en móvil. Gestionar

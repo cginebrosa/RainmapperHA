@@ -1,4 +1,4 @@
-# TODO — revisión 01/01/2027
+# TODO — revisión 02/01/2027
 
 Arranque: [codex-start-here](codex-start-here.md) y [active-context](active-context.md).
 Las prioridades ordenan posibles próximos encargos; **no autorizan ejecutarlos**.
@@ -10,6 +10,8 @@ Los datos y medidas antiguos son evidencia fechada, que se revalida al retomar.
 - [x] Publicar la primera ficha de [HA 0.2.350](reports/release-ha-0.2.350-2027-01-01.md).
 - [x] Publicar [HA 0.2.351](reports/release-ha-0.2.351-2027-01-01.md) con selector cerrado, datos GPS y previsualización del archivo.
 - [x] Publicar [HA 0.2.352](reports/release-ha-0.2.352-2027-01-01.md) con Mis observaciones, permiso independiente para setales y traducciones en el mapa y la app. Probar dos cuentas homónimas, incluida la consulta directa de fotos y detalles.
+- [x] Publicar [HA 0.2.353](reports/release-ha-0.2.353-2027-01-02.md) con progreso y confirmación de guardado desde el mapa de una observación.
+- [ ] Comprobar en Safari que al guardar un área reaparece el mapa y que al asignar una microárea se puede volver a la observación actualizada.
 - [ ] Probar GPS del móvil desde el icono de inicio y Safari con la misma cuenta en el iPhone.
 - [ ] Revisar con Carlos las correspondencias históricas entre observadores y cuentas antes de vincular registros.
 - [ ] Instalar desde HA y comprobar los permisos con las cuentas de campo.

@@ -7,6 +7,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 FILES = [
     "web_server.py", "mushroom_prediction_map_ui.py", "mushroom_profiles_ui.py",
+    "observation-map-workspace.js", "observation-map-workspace.css",
     "rainmapper_core/mushroom_read_field.py", "mushroom_observation_gis_ui.py", "observation-gis.js",
     "mushroom_gbif_ui.py", "mushroom-data/mushroom_labels.json",
     "rainmapper_core/mushroom_map_known_sites.py", "rainmapper_core/mushroom_read_geometry.py",
@@ -195,6 +196,50 @@ def verify():
         headers.update(original)
         web.update_user('tester','Mar','','free','true','1','','','',can_record_observations='false')
         request(capture.PREFIX+'save',body,403)
+        from urllib.parse import urlencode
+        from unittest.mock import patch
+        headers.clear()
+        headers.update({'Content-Type':'application/x-www-form-urlencoded','X-Rainmapper-Async':'1'})
+        target = '/mushrooms/profiles?section=observations'
+        request(target,b'profile_action=assign_observation_site',404)
+        web.HOME_ASSISTANT_INGRESS_PROXY_IP = '127.0.0.1'
+        headers['X-Remote-User-Id'] = 'test'
+        geometry = sites['micro_areas'][0]['geometry']
+        fields = dict(profile_action='assign_observation_site',observation_id=receipt['observation'],
+                      new_site_kind='micro_area',new_site_area_id='area',new_site_name='Barranc',
+                      new_site_geometry_json=json.dumps(geometry))
+        def assign(want=200,**changes):
+            return request(target,urlencode(fields | changes).encode(),want)
+        with patch.object(web,'refresh_micro_area_dem_altitude') as dem, \
+                patch.object(web,'refresh_micro_area_soilgrids_context') as soil:
+            assert not assign(422,new_site_kind='',new_site_name='',micro_area_id='')['ok']
+            area = assign(new_site_kind='area',new_site_name='Second')
+            assert area['area_id']=='second' and area['observation_id']==receipt['observation']
+            assert assign(new_site_kind='edit_area',new_site_area_id='second',new_site_name='')['area_id']=='second'
+            assert not assign(422,new_site_name=' ')['ok']
+            assert not assign(422,new_site_geometry_json='{')['ok']
+            saved = assign()
+            assert saved['ok'] and saved['observation_id']==receipt['observation']
+            assert saved['micro_area_id']=='area_barranc'
+            assert assign()==saved
+            other = json.dumps(dict(type='Polygon',coordinates=[[[1,42],[2,42],[2,44],[1,44],[1,42]]]))
+            assert assign(422,new_site_geometry_json=other)['site_conflict']
+            dem.assert_called_once()
+            soil.assert_called_once()
+            with patch.object(type(store),'replace',side_effect=OSError('write failed')):
+                assert not assign(422,new_site_name='Rollback')['ok']
+            assert len(web.mushroom_known_sites.load_payload()['micro_areas'])==2
+            assert store.load('observations')['observations'][0]['micro_area_id']=='area_barranc'
+            edited = assign(new_site_kind='edit_micro_area',edit_site_id='area_barranc',
+                            new_site_name='',new_site_geometry_json=other)
+            assert edited['micro_area_id']=='area_barranc'
+            assert web.mushroom_known_sites.load_payload()['micro_areas'][-1]['geometry']==json.loads(other)
+            assert assign(new_site_kind='',new_site_name='',micro_area_id='test_patch')['micro_area_id']=='test_patch'
+            assert assign(422,new_site_geometry_json=other)['site_conflict']
+            assert store.load('observations')['observations'][0]['micro_area_id']=='test_patch'
+        for key in ('site_hide','site_confirmed','site_processing','site_unknown','site_conflict'):
+            assert labels['ui.observation_map_'+key][os.environ['RAINMAPPER_MUSHROOM_UI_LANGUAGE']] in web.mushroom_profiles_ui.observation_map_workspace_assets()
+        print('Site assignment, replay, conflict, rollback and progress labels OK')
         server.shutdown()
         print('HTTP, media, author, pending status, validation, replay, revocation OK')
 

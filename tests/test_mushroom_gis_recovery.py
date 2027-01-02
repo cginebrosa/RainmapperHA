@@ -79,6 +79,7 @@ class RecoveryFormTests(unittest.TestCase):
         for lat in (42., 42.1):
             with self.subTest(lat=lat):
                 row = {'observation_id': 'map_move', 'species_id': 'boletus_edulis',
+                       'source': {'type': 'personal_observation', 'label': 'Rainmapper · Mapa'},
                        'location': {'lat': 42., 'lon': 2.}, 'site_context': {
                            'observed_host_ids': ['host_quercus_spp'],
                            'gis_recovery': RecoveryTests().report()}}
@@ -97,6 +98,8 @@ class RecoveryFormTests(unittest.TestCase):
                 store.replace.assert_called_once()
                 saved = store.replace.call_args.args[1]['observations'][0]
                 self.assertEqual(saved['location']['lat'], lat)
+                self.assertEqual(saved['source']['label'], 'Rainmapper · Mapa')
+                self.assertEqual(handler.profile_action_result['observation_id'], 'map_move')
                 self.assertEqual(saved['altitude']['meters'], 800)
                 self.assertEqual(saved['site_context']['observed_host_ids'], ['host_quercus_spp'])
                 self.assertEqual(saved['site_context'].get('gis_recovery'),

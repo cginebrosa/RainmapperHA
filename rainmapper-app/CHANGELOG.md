@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.353
+
+- Wait for the observation map to load before drawing it after area and micro-area changes.
+- Show elapsed time and the save result in Spanish, Catalan and English. Hide and reopen the progress window while saving continues.
+- Prevent double submissions and recognize an identical retry after a confirmed micro-area assignment. Keep the drawing and name available when a save fails.
+- Return to the map after saving an area and to the selected observation after an assignment or location change. Preserve the original source when moving a point.
+
 ## 0.2.352
 
 - Let users with recording permission view their own map submissions, including pending observations and photos. Filter by the signed-in account. Keep older records identified only by observer name unassigned.

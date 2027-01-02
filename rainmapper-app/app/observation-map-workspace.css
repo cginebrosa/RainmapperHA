@@ -18,6 +18,7 @@ html:has(.observation-map-layer:target),body:has(.observation-map-layer:target){
 .observation-map-workspace .observation-map-photo-strip .observation-photo-link{width:52px;height:52px;border-radius:9px}
 .modal-card.observation-map-workspace>.modal-header>[data-modal-history-close]{margin:0;flex:none}
 .observation-map-workspace>.observation-site-map-shell{height:auto;min-height:0;border:0;border-radius:0}
+.observation-map-loading{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--card,#1c232a);padding:10px 14px;border-radius:8px;pointer-events:none}
 .observation-map-workspace>.observation-map-footer{padding:10px 16px;background:var(--card,#fff);border-top:1px solid var(--line,#ccd5dd);max-height:34dvh;overflow:auto}
 .observation-map-workspace .observation-coordinate-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 8px}
 .observation-map-workspace .observation-coordinate-toolbar button{min-height:36px;font-size:12px;padding:7px 12px;border-radius:8px}
@@ -25,6 +26,20 @@ html:has(.observation-map-layer:target),body:has(.observation-map-layer:target){
 .observation-map-workspace:not(.is-coordinate-editing) [data-coordinate-cancel]{display:none}
 .observation-map-workspace .observation-coordinate-toolbar [data-coordinate-value]{flex:1;min-width:180px;font-size:12px;color:var(--muted,#55616a)}
 .observation-map-workspace .observation-site-assignment{margin:0;padding:0;border:0;background:none}
+.site-save-dialog,.site-save-indicator{
+  background:var(--card,#1c232a);color:var(--fg,#fff);border:1px solid var(--line,#50616e);
+  border-radius:12px;padding:20px;box-shadow:0 10px 40px #0006;overflow-wrap:anywhere;
+}
+.site-save-dialog[open]{display:grid;grid-template-columns:1fr auto;align-items:center;gap:14px;width:min(410px,calc(100vw - 72px))}
+.site-save-dialog::backdrop{background:#0009}
+.site-save-dialog :is(h2,strong,p,button){grid-column:1/-1;margin:0}
+.site-save-dialog h2{font-size:19px}
+.site-save-dialog p{color:var(--muted,#bbc8d0);line-height:1.45}
+.site-save-dialog p:empty,.site-save-indicator[hidden]{display:none}
+.site-save-dialog progress{width:100%;accent-color:#03a9f4}
+.site-save-dialog span{font-variant-numeric:tabular-nums}
+.site-save-dialog button{justify-self:end}
+button.site-save-indicator{position:fixed;z-index:1800;top:12px;left:50%;transform:translateX(-50%);max-width:70vw;padding:10px 16px;border:1px solid #03a9f4;white-space:normal}
 .observation-map-workspace .observation-site-modes{gap:4px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:3px}
 .observation-map-workspace .observation-site-modes button{flex:none;border-radius:7px;font-size:12px;padding:7px 10px;min-height:34px}
 .observation-map-workspace .observation-site-context{margin-top:5px;padding-top:7px;min-height:32px;font-size:13px;border-color:var(--line,#ccd5dd)}
