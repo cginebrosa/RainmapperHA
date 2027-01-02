@@ -11,6 +11,8 @@ Los datos y medidas antiguos son evidencia fechada, que se revalida al retomar.
 - [x] Publicar [HA 0.2.351](reports/release-ha-0.2.351-2027-01-01.md) con selector cerrado, datos GPS y previsualización del archivo.
 - [x] Publicar [HA 0.2.352](reports/release-ha-0.2.352-2027-01-01.md) con Mis observaciones, permiso independiente para setales y traducciones en el mapa y la app. Probar dos cuentas homónimas, incluida la consulta directa de fotos y detalles.
 - [x] Publicar [HA 0.2.353](reports/release-ha-0.2.353-2027-01-02.md) con progreso y confirmación de guardado desde el mapa de una observación.
+- [x] Publicar [HA 0.2.354](reports/release-ha-0.2.354-2027-01-02.md) con Setales en la misma pestaña y las zonas actualizadas al volver.
+- [ ] Probar en Safari que al volver de Setales se conservan los cambios y la foto, y que la nueva microárea aparece en el mapa y el selector.
 - [ ] Comprobar en Safari que al guardar un área reaparece el mapa y que al asignar una microárea se puede volver a la observación actualizada.
 - [ ] Probar GPS del móvil desde el icono de inicio y Safari con la misma cuenta en el iPhone.
 - [ ] Revisar con Carlos las correspondencias históricas entre observadores y cuentas antes de vincular registros.

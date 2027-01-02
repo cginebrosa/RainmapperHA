@@ -367,7 +367,7 @@ def render_page(payload: dict[str, object], observations_payload: dict[str, obje
                    "sites_circle_edit", "sites_circle_edit_help", "sites_circle_center", "sites_circle_radius",
                    "sites_edit_shape", "cancel")
     data["translations"] = {language: {key: mushroom_profiles_ui.ui_label("ui." + key, language)
-                                      for key in (*data["labels"], *circle_keys)}
+                                      for key in ("back", *data["labels"], *circle_keys)}
                             for language in ("en", "es", "ca")}
     data["soilgrids_warning"] = label("ui.soilgrids_pending") if any(r["soilgrids_pending"] for r in data["rows"]) else ""
     data["return_to"] = (query.get("return_to") or ["./profiles?section=observations"])[0]
@@ -377,7 +377,7 @@ def render_page(payload: dict[str, object], observations_payload: dict[str, obje
     initial_json = json.dumps(initial, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     return f'''
     <section id="sites-app" aria-label="Mantenimiento de setales">
-      <header class="sites-header"><div class="sites-heading"><a class="button-link" href="{_text(data['return_to'])}">← Volver</a><h1>{html.escape(label('ui.known_sites'))}</h1><span id="sites-counts"></span></div>
+      <header class="sites-header"><div class="sites-heading"><a class="button-link" href="{_text(data['return_to'])}">← <span data-site-label="back">{_text(label('ui.back'))}</span></a><h1>{html.escape(label('ui.known_sites'))}</h1><span id="sites-counts"></span></div>
       <div class="sites-actions"><button type="button" id="sites-list-toggle" aria-expanded="true">☰ Lista</button><button type="button" data-new="area">+ Área</button><button type="button" data-new="micro_area">+ Microárea</button><button type="button" id="site-archive" disabled>Archivar</button><button type="button" id="site-delete" class="danger" hidden>Borrar…</button><button type="button" id="site-detail-toggle" disabled>Ficha</button></div></header>
       <div class="sites-stage"><div id="known-site-map"></div>
         <aside id="sites-list" class="sites-floating"><div class="sites-list-tools"><input id="sites-filter" type="search" placeholder="Buscar setal…" aria-label="Buscar setal"><select id="sites-status" aria-label="Estado"><option value="active">Activos</option><option value="all">Todos</option><option value="archived">Archivados</option></select></div><nav id="sites-tree" aria-label="Áreas y microáreas"></nav></aside>

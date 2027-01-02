@@ -17,6 +17,8 @@
   }
   const observationContext = data.observation;
   const contextParams = new URLSearchParams(location.search);
+  // Only the observation editor supplies this same-origin return hook.
+  const editor = window.frameElement?.returnToObservation ? window.frameElement : null;
   const initial = JSON.parse($('sites-initial').textContent);
   const stage = document.querySelector('.sites-stage');
   const endpoint = name => location.pathname.replace(/\/mushrooms\/known-sites\/?$/, '') + '/api/mushrooms/' + name;
@@ -73,7 +75,13 @@
     for(const value of [observationContext.id, observationContext.coordinates.slice().reverse().map(v=>v.toFixed(6)).join(', ')]){if(value){const line=document.createElement('p');line.textContent=value;popup.append(line);}}
     const dl=document.createElement('dl');for(const [key,value] of observationContext.details){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=key;dd.textContent=value;dl.append(dt,dd);}popup.append(dl);
     if(observationContext.draft_position){const hint=document.createElement('small');hint.textContent=text('sites_observation_draft_position');popup.append(hint);}
-    if(observationContext.href){const link=document.createElement('a');link.href=observationContext.href;link.textContent=text('observation_detail');link.onclick=async e=>{e.preventDefault();if(await mayLeave()){dirty(false);location.href=link.href;}};popup.append(link);}
+    if(observationContext.href){
+      const link=document.createElement('a');
+      link.href=observationContext.href;
+      link.textContent=text('observation_detail');
+      link.onclick=openObservation;
+      popup.append(link);
+    }
     const marker=new maplibregl.Marker({element:button}).setLngLat(observationContext.coordinates).setPopup(new maplibregl.Popup({maxWidth:'320px'}).setDOMContent(popup)).addTo(map);
     button.addEventListener('click',e=>{e.stopPropagation();marker.togglePopup();});
     $('site-focus-observation').hidden=false;$('site-focus-observation').onclick=focusObservation;
@@ -154,13 +162,32 @@
   const environment=new Set(['altitude_min_m','altitude_max_m','altitude_source','aspect_ids','slope_notes','exposure_notes','host_ids','forest_type_ids','soil_tendency_ids','habitat_feature_ids','ecology_notes']);
   const notes=new Set(['notes','access_difficulty','access_notes','provenance_source','provenance_confidence','provenance_notes']);
   async function tab(name){document.querySelectorAll('.sites-tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));state.form.hidden=name==='observations';$('site-observations').hidden=name!=='observations';if(name==='observations'){await observations(0);return;}state.form.querySelectorAll('details').forEach(d=>d.open=true);state.form.querySelectorAll('.admin-field').forEach(field=>{const input=field.querySelector('[name]'),n=input?.name;field.hidden=n==='geometry_json'||(environment.has(n)?name!=='environment':notes.has(n)?name!=='notes':name!=='general');});}
-  async function observations(offset){const target=$('site-observations'),seq=state.seq;target.textContent='Cargando observaciones…';try{const q=new URLSearchParams({kind:state.selection.kind,id:state.selection.id,offset});const result=await request(endpoint('known-site-observations')+'?'+q);if(seq!==state.seq)return;target.replaceChildren();const title=document.createElement('p');title.textContent=`${result.total} observaciones vinculadas`;target.append(title);for(const r of result.items){const link=document.createElement('a');link.className='site-observation';link.href=r.href;link.textContent=r.date+' · '+r.species.replaceAll('_',' ');const small=document.createElement('small');small.textContent=r.abundance;link.append(small);link.onclick=async e=>{e.preventDefault();if(await mayLeave()){dirty(false);location.href=link.href;}};target.append(link);}for(const [text,value] of [['← Anteriores',offset>=50?offset-50:null],['Siguientes →',result.next]])if(value!==null){const b=document.createElement('button');b.textContent=text;b.onclick=()=>observations(value);target.append(b);}}catch(e){if(seq===state.seq)target.textContent=e.message;}}
+  async function openObservation(event){
+    event.preventDefault();
+    const href=event.currentTarget.href;
+    if(editor&&observationContext?.id&&new URL(href).searchParams.get('obs_id')===observationContext.id){
+      return leaveSites();
+    }
+    if(await mayLeave()){dirty(false);location.href=href;}
+  }
+  async function observations(offset){const target=$('site-observations'),seq=state.seq;target.textContent='Cargando observaciones…';try{const q=new URLSearchParams({kind:state.selection.kind,id:state.selection.id,offset});const result=await request(endpoint('known-site-observations')+'?'+q);if(seq!==state.seq)return;target.replaceChildren();const title=document.createElement('p');title.textContent=`${result.total} observaciones vinculadas`;target.append(title);for(const r of result.items){const link=document.createElement('a');link.className='site-observation';link.href=r.href;link.textContent=r.date+' · '+r.species.replaceAll('_',' ');const small=document.createElement('small');small.textContent=r.abundance;link.append(small);link.onclick=openObservation;target.append(link);}for(const [text,value] of [['← Anteriores',offset>=50?offset-50:null],['Siguientes →',result.next]])if(value!==null){const b=document.createElement('button');b.textContent=text;b.onclick=()=>observations(value);target.append(b);}}catch(e){if(seq===state.seq)target.textContent=e.message;}}
   function applyFragment(fragment){stopDrawing();state.selection=fragment.selection;$('sites-detail').innerHTML=fragment.editor_html;$('sites-detail').hidden=false;state.form=$('sites-detail').querySelector('form');state.form.addEventListener('input',()=>dirty());state.form.addEventListener('change',()=>dirty());state.form.addEventListener('submit',e=>{e.preventDefault();save();});originalGeometry=geometry();geometryChanged=false;dirty(fragment.selection.dirty);document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));$('site-save').onclick=()=>save();$('site-cancel').onclick=()=>cancelEdit();document.querySelector('[data-close-detail]').onclick=async()=>{if(await mayLeave()){await cancelEdit(true);$('sites-detail').hidden=true;}};tab('general');selectionControls();geomStatus();renderTree();showDraft();$('sites-tree').querySelector('.selected')?.scrollIntoView({block:'nearest'});if(innerWidth<=760)setList(false);$('site-gis-review').innerHTML=fragment.gis_html||'';wireGIS();}
-  function updateURL(params){const q=new URLSearchParams(params);for(const k of ['observation_id','observation_lat','observation_lon'])if(contextParams.has(k))q.set(k,contextParams.get(k));q.set('return_to',data.return_to);history.pushState({},'',location.pathname+'?'+q);}
+  function updateURL(params){const q=new URLSearchParams(params);for(const k of ['observation_id','observation_lat','observation_lon'])if(contextParams.has(k))q.set(k,contextParams.get(k));q.set('return_to',data.return_to);
+    const url=location.pathname+'?'+q;
+    if(editor)history.replaceState({},'',url);
+    else history.pushState({},'',url);
+  }
   async function select(kind,id,{skipGuard=false,fitMap=true,create=false,parent='',history=true}={}){if(!skipGuard&&!await mayLeave())return false;state.request?.abort();const controller=new AbortController();state.request=controller;const seq=++state.seq;message('Cargando ficha…');const q=new URLSearchParams({kind,id,return_to:data.return_to});if(create){q.set('new','1');q.set('parent',parent);}try{const fragment=await request(endpoint('known-site-detail')+'?'+q,{signal:controller.signal});if(seq!==state.seq)return false;applyFragment(fragment);if(history)updateURL(Object.fromEntries(q));if(fitMap){const g=featureFor(keyOf(state.selection))?.geometry||fragment.selection.parent_geometry;fit(g);}message(create?'Escribe el nombre y dibuja el polígono. Después pulsa Crear setal.':'Ficha lista. Los cambios se aplican al guardar.');return true;}catch(e){if(e.name!=='AbortError')message(e.message,true);return false;}}
   async function cancelEdit(skipGuard=false){if(!skipGuard&&!await mayLeave())return;const s=state.selection;dirty(false);if(s?.create){if(state.previous)await select(state.previous.kind,state.previous.id,{skipGuard:true,fitMap:false});else{stopDrawing();state.selection=null;state.form=null;$('sites-detail').hidden=true;selectionControls();updateMap();map.getSource('site-draft')?.setData({type:'FeatureCollection',features:[]});history.replaceState({},'',location.pathname);}}else if(s)await select(s.kind,s.id,{skipGuard:true,fitMap:false});}
   document.querySelectorAll('[data-new]').forEach(b=>b.onclick=async()=>{if(!await mayLeave())return;state.previous=state.selection&&!state.selection.create?{...state.selection}:null;const parent=state.selection?.kind==='area'?state.selection.id:state.selection?.parent||'';if(b.dataset.new==='micro_area'&&!data.rows.some(r=>r.kind==='area'&&!r.archived)){message('Crea primero un área para alojar la microárea.',true);return;}if(await select(b.dataset.new,'',{skipGuard:true,fitMap:false,create:true,parent})){dirty(true);state.form.querySelector('[name=name]').focus();startDrawing();}});
-  async function refreshData(){const fresh=await request(endpoint('known-sites-workspace'));data={...data,...fresh.workspace};renderTree();}
+  let refreshPending=false;
+  async function refreshData(){
+    refreshPending=true;
+    const fresh=await request(endpoint('known-sites-workspace'),{cache:'no-store'});
+    data={...data,...fresh.workspace};
+    refreshPending=false;
+    renderTree();
+  }
   async function post(form,action){const body=new URLSearchParams(new FormData(form));if(action)body.set('known_site_action',action);body.set('save_confirmation','1');return request(location.pathname,{method:'POST',headers:{Accept:'application/json'},body});}
   async function save(){if(state.busy||!state.form)return false;if(!state.form.reportValidity()){await tab('general');state.form.reportValidity();return false;}syncGeometry();const s={...state.selection};const calc=s.kind==='micro_area'&&JSON.stringify(originalGeometry)!==JSON.stringify(geometry());busy(calc?'Guardando la microárea y recuperando datos DEM / SoilGrids. Puede tardar unos instantes.':'Guardando el setal…');let persisted=false;try{const r=await post(state.form);persisted=true;dirty(false);stopDrawing();const q=new URL(r.redirect,location.href).searchParams;await refreshData();await select(q.get('kind'),q.get('id'),{skipGuard:true,fitMap:false});message('Setal guardado.');return true;}catch(e){message((persisted?'El setal se guardó, pero no se pudo actualizar la vista. Recarga la página. ': 'No se ha guardado. ')+e.message,true);return false;}finally{busy(null);}}
   async function lifecycle(action){if(!await mayLeave())return;const s=state.selection;if(!s||s.create)return;const deleting=action==='delete',restoring=s.archived&&action==='archive';const title=deleting?'Borrar definitivamente':restoring?'Restaurar setal':'Archivar setal';const text=deleting?`Se borrará «${s.name}». Solo es posible si está archivado y no tiene observaciones ni microáreas vinculadas.`:`${title}: «${s.name}». Se comprobarán sus vínculos antes de aplicar el cambio.`;if(await dialog('site-confirm',title,text)!=='confirm')return;busy(title+'…');try{const body=new URLSearchParams({known_site_action:deleting?`delete_${s.kind}`:`toggle_${s.kind}_archive`,[s.kind==='area'?'area_id':'micro_area_id']:s.id,return_to:data.return_to});await request(location.pathname,{method:'POST',headers:{Accept:'application/json'},body});dirty(false);await refreshData();if(deleting){stopDrawing();state.selection=null;state.form=null;$('sites-detail').hidden=true;selectionControls();showDraft();updateMap();history.replaceState({},'',location.pathname);}else{if(!restoring)$('sites-status').value='all';await select(s.kind,s.id,{skipGuard:true,fitMap:false});}message(title+': completado.');}catch(e){message(e.message,true);}finally{busy(null);}}
@@ -234,7 +261,28 @@
   map.on('mousemove',e=>{if(!ready||state.editing)return;map.getCanvas().style.cursor=map.queryRenderedFeatures(e.point,{layers:['sites-fill','sites-point']}).length?'pointer':'';});
   window.addEventListener('beforeunload',e=>{if(state.dirty||state.busy){e.preventDefault();e.returnValue='';}});
   window.addEventListener('popstate',async()=>{const q=new URLSearchParams(location.search);if(q.get('id')===state.selection?.id&&q.get('kind')===state.selection?.kind)return;if(q.has('id')){if(!await select(q.get('kind'),q.get('id'),{history:false})&&state.selection)updateURL({kind:state.selection.kind,id:state.selection.id});}});
-  document.querySelector('.sites-heading a').onclick=async e=>{e.preventDefault();const href=e.currentTarget.href;if(await mayLeave()){dirty(false);location.href=href;}};
+  const back=document.querySelector('.sites-heading a');
+  async function leaveSites(){
+    if(!await mayLeave())return;
+    if(editor){
+      // A write can succeed even if its follow-up catalogue request failed.
+      if(refreshPending){
+        try {await refreshData();}
+        catch(error){message(error.message,true);return;}
+      }
+      dirty(false);
+      editor.returnToObservation(data);
+    }else{
+      dirty(false);
+      location.href=back.href;
+    }
+  }
+  back.onclick=e=>{e.preventDefault();leaveSites();};
+  if(editor){
+    editor.leaveSites=leaveSites;
+    window.addEventListener('pagehide',()=>{delete editor.leaveSites;});
+    window.addEventListener('pageshow',()=>{editor.leaveSites=leaveSites;});
+  }
   if(innerWidth<=760)setList(false);
   new ResizeObserver(()=>map.resize()).observe(stage);
   renderTree();

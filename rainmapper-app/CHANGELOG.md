@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.354
+
+- Open **Manage known sites** in the same tab. Return to the observation with unsaved edits, selected files and list filters intact.
+- Refresh the map and micro-area dropdown when returning from **Mushroom sites**. Choose the new micro-area and save the observation to confirm the assignment.
+- Translate **Back** in the site manager into Spanish, Catalan and English.
+
 ## 0.2.353
 
 - Wait for the observation map to load before drawing it after area and micro-area changes.

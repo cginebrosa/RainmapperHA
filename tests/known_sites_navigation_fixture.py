@@ -50,7 +50,7 @@ class Handler(web.RainmapperHandler):
         elif urlparse(self.path).path == '/mushrooms/fixture-observation':
             form=ui.render_observation_form_modal(store.load('profiles')['species_profiles'],store.load('catalogs')['catalogs'],row,
                 modal_id='edit-fixture',action='update_observation',title='Fixture',selected_species_id='amanita_caesarea')
-            self.send_bytes(200,web.html_page('Fixture',form,auto_refresh=False),'text/html; charset=utf-8')
+            self.send_bytes(200,web.html_page('Fixture',form+ui.render_observation_map_modals([row]),auto_refresh=False),'text/html; charset=utf-8')
         elif urlparse(self.path).path == '/mushrooms/fixture-filters':
             q=parse_qs(urlparse(self.path).query)
             form='<form class="observations-filters">'+''.join(ui.render_observation_date_filter(name,name,(q.get(name) or [''])[0]) for name in ('date_from','date_to'))+'<button type="button" id="outside">Outside</button></form>'

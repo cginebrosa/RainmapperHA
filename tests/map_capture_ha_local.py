@@ -7,6 +7,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 FILES = [
     "web_server.py", "mushroom_prediction_map_ui.py", "mushroom_profiles_ui.py",
+    "known-sites.js", "mushroom_known_sites_ui.py",
     "observation-map-workspace.js", "observation-map-workspace.css",
     "rainmapper_core/mushroom_read_field.py", "mushroom_observation_gis_ui.py", "observation-gis.js",
     "mushroom_gbif_ui.py", "mushroom-data/mushroom_labels.json",

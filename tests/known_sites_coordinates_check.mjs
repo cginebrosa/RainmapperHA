@@ -56,7 +56,7 @@ console.log(`PASS ${file}: ${valid.length} valid decimal/DMS inputs, ${invalid.l
 }
 
 // Microarea assignment uses full geometry, independent of visible map tiles.
-const context=vm.createContext({window:{},document:{getElementById:()=>({textContent:'{}'})}});
+const context=vm.createContext({window:{},document:{getElementById:()=>({textContent:'{}'}),addEventListener(){}}});
 vm.runInContext(fs.readFileSync(new URL('../rainmapper-app/app/observation-map-workspace.js',import.meta.url),'utf8'),context);
 const contains=context.window.rainmapperObservationMapWorkspace.containsPoint;
 const outer=[[0,0],[4,0],[4,4],[0,4],[0,0]],hole=[[1,1],[3,1],[3,3],[1,3],[1,1]];

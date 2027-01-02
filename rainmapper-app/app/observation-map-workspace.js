@@ -104,6 +104,67 @@
     return {close,dispose(){close();marker?.remove();toggle.remove();}};
   }
   // Hiding the dialog never cancels a write already in progress on HA.
+  // Reuse the saved workspace, including sites without polygons in the selector.
+  // The parent editor stays mounted so file inputs and unsaved evidence survive.
+  function syncKnownSites({rows,geojson}) {
+    const active=rows.filter(row=>!row.archived);
+    const areas=new Map(active.filter(row=>row.kind==='area').map(row=>[row.id,row.name]));
+    const choices=active.filter(row=>row.kind==='micro_area')
+      .map(row=>[row.id,(areas.get(row.parent)||row.parent)+' · '+row.name])
+      .sort((a,b)=>a[1].localeCompare(b[1]));
+    const geometry=new Map(geojson.features.map(feature=>[feature.properties.key,feature.geometry]));
+    const sites=active.filter(row=>row.has_geometry&&geometry.has(row.key)).map(row=>({
+      kind:row.kind,id:row.id,name:row.name,area_id:row.kind==='area'?row.id:row.parent,
+      geometry:geometry.get(row.key)
+    }));
+    document.getElementById('observation-known-sites-data').textContent=JSON.stringify(sites);
+    for(const field of document.querySelectorAll('form.observation-form select[name="micro_area_id"]')){
+      const selected=field.value;
+      const options=choices.map(([id,label])=>new Option(label,id));
+      if(selected&&!choices.some(([id])=>id===selected)){
+        options.push(new Option(selected+' ('+t('archived')+')',selected));
+      }
+      field.replaceChildren(field.options[0],...options);
+      field.value=selected;
+    }
+  }
+  function manageSites(link){
+    const fields=link.closest('form').elements,url=new URL(link.href);
+    for(const axis of ['lat','lon'])url.searchParams.set('observation_'+axis,fields['location_'+axis]?.value||'');
+    const micro=fields.micro_area_id?.value;
+    if(micro){url.searchParams.set('kind','micro_area');url.searchParams.set('id',micro);}
+    else {url.searchParams.delete('kind');url.searchParams.delete('id');}
+    const dialog=element('dialog'),frame=element('iframe'),back=element('button','← '+t('back'));
+    const loading=element('span',t('loading'));
+    loading.setAttribute('role','status');
+    dialog.className='observation-sites-dialog';
+    frame.title=link.textContent.trim();
+    dialog.setAttribute('aria-label',frame.title);
+    frame.returnToObservation=workspace=>{
+      if(workspace)syncKnownSites(workspace);
+      dialog.close();
+      dialog.remove();
+      link.focus({preventScroll:true});
+    };
+    // Keep an exit available even if Ingress fails to load the workspace.
+    const leave=()=>frame.leaveSites?frame.leaveSites():frame.returnToObservation();
+    back.onclick=leave;
+    dialog.oncancel=event=>{event.preventDefault();leave();};
+    frame.onload=()=>{
+      loading.remove();
+      back.hidden=!!frame.leaveSites;
+    };
+    frame.src=url.href;
+    dialog.append(back,loading,frame);
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+  document.addEventListener('click',event=>{
+    const link=event.target.closest('.observation-manage-sites-link');
+    if(!link||event.defaultPrevented||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    event.preventDefault();
+    manageSites(link);
+  });
   function siteProgress(card, name, calculate, moving) {
     const dialog=element('dialog'),title=element('h2',t(moving?'point_saving':'site_saving')),detail=element('p'),
           meter=element('progress'),clock=element('span'),action=element('button',t('site_hide')),

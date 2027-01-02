@@ -75,6 +75,8 @@ class ObservationLazyEditorTests(unittest.TestCase):
             self.assertIn('name="observation_exif_images"', payload["html"])
             self.assertIn('data-observation-gis-recover', payload["html"])
             self.assertIn('data-observation-draft-map', payload["html"])
+            self.assertIn('class="observation-manage-sites-link" aria-haspopup="dialog"', payload["html"])
+            self.assertNotRegex(payload["html"], r'observation-manage-sites-link[^>]*target="_blank"')
             archive.assert_not_called()
             for query, expected in (({}, 400), ({"obs_id": ["missing"]}, 404)):
                 handler.serve_mushroom_observation_detail(query, editor=True)

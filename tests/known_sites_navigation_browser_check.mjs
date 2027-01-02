@@ -24,11 +24,71 @@ try{
  await send('Runtime.enable');await send('Page.enable');
  await send('Page.addScriptToEvaluateOnNewDocument',{source:`Object.defineProperty(navigator,'language',{get:()=> 'es-ES'});let lib;Object.defineProperty(window,'maplibregl',{configurable:true,get:()=>lib,set:v=>{lib=v;const Original=v.Map;v.Map=new Proxy(Original,{construct(T,args){const m=new T(...args);window.__map=m;const add=m.addControl.bind(m);m.addControl=(c,...r)=>{const v=add(c,...r);if(c.getTerraDrawInstance)window.__draw=c;return v;};return m;}});}});`});
  await send('Emulation.setDeviceMetricsOverride',{width:1600,height:1000,deviceScaleFactor:1,mobile:false});
- await send('Page.navigate',{url:base+'/mushrooms/fixture-observation#edit-fixture'});await until("!!document.querySelector('.observation-manage-sites-link')");
- // Prevent opening a second tab in the test; exercise the actual onclick URL construction.
+ await send('Page.navigate',{url:base+'/mushrooms/fixture-observation?page=3&dir=asc#edit-fixture'});await until("!!document.querySelector('.observation-manage-sites-link')");
+ // Keep the draft, selected file and filter URL in the original tab.
  await input('[name=location_lat]','42.1501');
- const href=await evaluate(`(()=>{const a=document.querySelector('.observation-manage-sites-link');a.addEventListener('click',e=>e.preventDefault());a.click();return a.href;})()`);
+ const originalURL=await evaluate(`(()=>{
+   window.draft=document.querySelector('form.observation-form');
+   const files=new DataTransfer();files.items.add(new File(['fixture'],'draft.jpg',{type:'image/jpeg'}));
+   draft.elements.observation_exif_images.files=files.files;
+   window.sites=()=>document.querySelector('.observation-sites-dialog iframe')?.contentWindow;
+   return location.href;
+ })()`);
+ await click('.observation-manage-sites-link');
+ await until("sites()?.__draw && sites().document.querySelector('.sites-observation-marker')");
+ const href=await evaluate('sites().location.href');
  const url=new URL(href);assert.equal(url.searchParams.get('id'),'fixture_micro');assert.equal(url.searchParams.get('observation_id'),'fixture_obs');assert.equal(url.searchParams.get('observation_lat'),'42.1501');
+ const inside=selector=>evaluate(`sites().document.querySelector(${JSON.stringify(selector)}).click()`);
+ await inside('[data-new=area]');
+ await until("sites().document.querySelector('[name=known_site_action][value=create_area]')");
+ await inside('#site-finish-geometry');
+ await evaluate(`(()=>{
+   const f=sites().document.querySelector('#sites-detail form').elements;
+   f.name.value='New draft area';
+   f.geometry_json.value=JSON.stringify({type:'Polygon',coordinates:[[[1.43,42.14],[1.45,42.14],[1.45,42.16],[1.43,42.16],[1.43,42.14]]]});
+ })()`);
+ await inside('#site-save');
+ await until("sites().document.querySelector('.selected[data-site-key*=new_draft_area]') && !sites().document.getElementById('site-busy').open");
+ await inside('[data-new=micro_area]');
+ await until("sites().document.querySelector('[name=known_site_action][value=create_micro_area]')");
+ await inside('.sites-heading a');
+ await until("sites().document.getElementById('site-unsaved').open");
+ await inside('#site-unsaved [data-choice=cancel]');
+ await inside('#site-finish-geometry');
+ await evaluate(`(()=>{
+   const f=sites().document.querySelector('#sites-detail form').elements;
+   f.name.value='New draft micro';
+   f.geometry_json.value=JSON.stringify({type:'Polygon',coordinates:[[[1.437,42.147],[1.448,42.147],[1.448,42.153],[1.437,42.153],[1.437,42.147]]]});
+ })()`);
+ await inside('#site-save');
+ await until("sites().document.querySelector('[data-site-key*=new_draft_micro]') && !sites().document.getElementById('site-busy').open");
+ await inside('.sites-heading a');
+ await until('!sites()');
+ assert.equal(await evaluate('location.href'),originalURL);
+ assert.deepEqual(await evaluate(`[draft.isConnected,draft.elements.location_lat.value,draft.elements.observation_exif_images.files[0].name,draft.elements.micro_area_id.value]`),[true,'42.1501','draft.jpg','fixture_micro']);
+ const added=await evaluate("[...draft.elements.micro_area_id.options].find(o=>o.text==='New draft area · New draft micro')?.value");
+ assert.ok(added);
+ assert.equal((await send('Target.getTargets')).targetInfos.filter(t=>t.type==='page').length,1);
+ await click('[data-observation-draft-map]');
+ await until(`window.__map?.getSource('known-sites') && __map.querySourceFeatures('known-sites').some(f=>f.properties.id===${JSON.stringify(added)})`);
+ await until("__map.querySourceFeatures('known-sites').some(f=>f.properties.id==='new_draft_area') && !__map.isMoving()");
+ await mapClick([1.446,42.1501]);
+ await until("!document.querySelector('#observation-map-draft [data-site-assign]').hidden");
+ await click('#observation-map-draft [data-site-assign]');
+ await click('#observation-map-draft [data-modal-history-close]');
+ await until("location.hash==='#edit-fixture'");
+ assert.equal(await evaluate('draft.elements.micro_area_id.value'),added);
+ await click('.observation-manage-sites-link');
+ await until("sites()?.__draw && sites().document.querySelector('.sites-observation-marker')");
+ assert.equal(await evaluate("new URL(sites().location.href).searchParams.get('id')"),added);
+ await inside('.sites-observation-marker');
+ await until("sites().document.querySelector('.sites-observation-popup a')");
+ await inside('.sites-observation-popup a');
+ await until('!sites()');
+ assert.equal(await evaluate('draft.elements.micro_area_id.value'),added);
+ assert.equal(JSON.parse(await fs.readFile(path.join(temp,'data/mushroom_observations.json'),'utf8')).observations[0].micro_area_id,'fixture_micro');
+ console.log('PASS same tab, unsaved guard, preserved draft and file, new area and micro-area, assignment to draft only');
+ // Also exercise the standalone workspace and its normal URL history.
  await send('Page.navigate',{url:href});await until("!!window.__draw && !!document.querySelector('.sites-observation-marker')");await pause(800);
  assert.equal(await evaluate("document.querySelector('.site-row.selected').dataset.siteKey"),'micro_area:fixture_micro');
  const center=await evaluate('({lat:__map.getCenter().lat,lon:__map.getCenter().lng})');assert.ok(Math.abs(center.lat-42.1501)<1e-6&&Math.abs(center.lon-1.44)<1e-6);
@@ -115,6 +175,7 @@ try{
    await send('Page.navigate',{url:base+'/mushrooms/known-sites?kind=area&id=circle_fixture&observation_id=fixture_obs&observation_lat=42.1501&observation_lon=1.44'});
    await until("!!window.__draw && !!document.querySelector('[name=geometry_json]')");
    await until(`document.getElementById('site-draw-circle').textContent===${JSON.stringify(draw)}`);
+   assert.equal(await evaluate("document.querySelector('.sites-heading a span').textContent"),{es:'Volver',ca:'Tornar',en:'Back'}[language]);
    await click('#site-edit-geometry');assert.equal(await evaluate("document.getElementById('site-edit-polygon').textContent"),edit);
    assert.equal(await evaluate("document.querySelector('.site-circle-center').title"),center);
    assert.equal(await evaluate("document.querySelector('.site-circle-radius').title"),radius);

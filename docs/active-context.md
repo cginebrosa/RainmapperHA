@@ -2,8 +2,13 @@
 
 Leer con [codex-start-here.md](codex-start-here.md) y [todo.md](todo.md).
 
-**[HA 0.2.353](reports/release-ha-0.2.353-2027-01-02.md)** verificada en GHCR.
-Pendiente de instalación por Carlos y de comprobar en Safari el mapa abierto
+**[HA 0.2.354](reports/release-ha-0.2.354-2027-01-02.md)** verificada en GHCR.
+Pendiente de instalación por Carlos y de probar en Safari que Gestionar zonas
+conocidas conserva el borrador y la foto en la misma pestaña. Al volver, la
+microárea debe aparecer en el selector y en el mapa. Para asignarla hay que
+seleccionarla y guardar la observación.
+
+De [HA 0.2.353](reports/release-ha-0.2.353-2027-01-02.md) queda comprobar en Safari el mapa abierto
 desde Observaciones tras guardar un área o asignar una microárea. Ocultar el
 progreso permite que el guardado continúe. La consulta de altitud y suelo
 sigue siendo síncrona.
